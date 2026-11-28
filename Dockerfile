@@ -3,7 +3,7 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --fetch-retries=4 && npm rebuild better-sqlite3 esbuild
+RUN --mount=type=cache,id=dtu-npm-cache,target=/root/.npm npm ci --ignore-scripts --fetch-retries=4 && npm rebuild better-sqlite3 esbuild
 COPY . .
 RUN npm run build && npm prune --omit=dev --ignore-scripts
 
