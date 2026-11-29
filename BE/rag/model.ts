@@ -57,5 +57,8 @@ export function academicModel() {
     );
   // Cấu hình cũ có thời gian chờ dài hơn để tương thích cách vận hành hiện tại.
   if (providers[0]?.id === "savegate") providers[0].modelSettings.timeout.stepMs = 60000;
+  if (providers[0]?.id === "savegate") {
+    add("xkiro", process.env.XKIRO_API_KEY, "qwen/qwen3.8-max:free", "https://api.xkiro.com/v1");
+  }
   return providers;
 }
