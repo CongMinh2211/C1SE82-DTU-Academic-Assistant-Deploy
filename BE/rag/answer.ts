@@ -24,6 +24,7 @@ import type { Turn } from "./dialogue";
 import {
   explicitTopicShift,
   tuitionFollowUp,
+  rewriteAcademicFollowUp,
   vagueWithoutContext,
 } from "./context";
 import { universityDate } from "./date";
@@ -175,7 +176,7 @@ export async function answerQuestion(
     return answerFromDocuments(question, {
       faq: lookupApprovedFaq,
       resolve: async () => {
-        let resolved = tuitionFollowUp(question, history) || question;
+        let resolved = tuitionFollowUp(question, history) || rewriteAcademicFollowUp(question, history) || question;
         if ((history.length || /[\u0900-\u097f]/u.test(question)) && resolved === question && !explicitTopicShift(question, history)) {
           try {
             const plan = await planRequest(question, history, signal);
@@ -264,7 +265,7 @@ export async function answerQuestion(
   let contextQuestion = question;
   let searchQueries: string[] = [];
   try {
-    const tuitionContext = tuitionFollowUp(question, history);
+    const followUpQuery = tuitionFollowUp(question, history) || rewriteAcademicFollowUp(question, history);
     const plan =
       asksForContact(question) ||
       (explicitTopicShift(question, history) &&
@@ -282,12 +283,12 @@ export async function answerQuestion(
               resolvedQuestion: question,
               searchQueries: [],
             }
-          : tuitionContext
+          : followUpQuery
             ? {
                 mode: "lookup" as const,
                 reply: "",
-                resolvedQuestion: tuitionContext,
-                searchQueries: [tuitionContext.slice(0, 120)],
+                resolvedQuestion: followUpQuery,
+                searchQueries: [followUpQuery.slice(0, 120)],
               }
             : await planRequest(question, history, signal);
     // Câu Hindi cần câu truy vấn đã chuyển ngữ ngay cả khi là lượt đầu.
