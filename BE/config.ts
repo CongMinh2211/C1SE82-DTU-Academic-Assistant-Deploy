@@ -17,7 +17,7 @@ export const appOrigins = Array.from(
     "https://c1se82-dtu-academic-assistant-deploy.onrender.com",
     // Hai tên miền production chính thức của dự án; không mở wildcard.
     "https://c1-se-82-dtu-academic-assistant-dep.vercel.app",
-    "https://c1se82-dtu-academic-assistant-deploy-production.up.railway.app",
+    "https://dtu-academic-assistant.up.railway.app",
     "http://localhost:3000",
     "http://localhost:10000",
     "http://127.0.0.1:3000",
