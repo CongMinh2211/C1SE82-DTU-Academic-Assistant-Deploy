@@ -43,9 +43,12 @@ export async function extractExcel(bytes: Buffer): Promise<string> {
       }
       const cells: string[] = [];
       row.eachCell((cell, column) => {
+        if (cell.isMerged && cell.master.address !== cell.address) return;
         const text = cell.value instanceof Date
           ? `${String(cell.value.getUTCDate()).padStart(2, "0")}/${String(cell.value.getUTCMonth() + 1).padStart(2, "0")}/${cell.value.getUTCFullYear()}`
-          : cell.text.trim().replace(/\s+/g, " ");
+          : (cell.value && typeof cell.value === "object" && "richText" in cell.value
+            ? cell.value.richText.map(part => part.text).join("")
+            : cell.text).trim().replace(/\s+/g, " ");
         if (text) cells.push(`${headers.has(column) ? `${headers.get(column)} (${cell.address})` : cell.address}: ${text}`);
       });
       if (!cells.length) return;

@@ -1,5 +1,6 @@
 // Mục đích file: Hiển thị chi tiết nguồn của câu trả lời và mở tài liệu tại trang được trích dẫn.
 "use client";
+import { ExcelSource } from "./excel-source";
 import { useSearchParams } from "next/navigation";
 import { routes } from "@/lib/routes";
 import { useResource, dateText } from "@/lib/api-client";
@@ -28,6 +29,7 @@ export function SourceDetail() {
         : null,
   );
   const c = resource.data?.citation;
+  const excelSource = resource.data?.mime?.includes("spreadsheetml") || c?.quote.includes("[Sheet ");
   const wordSource = resource.data?.mime?.includes("wordprocessingml") || resource.data?.mime === "text/markdown" || resource.data?.mime === "text/plain";
   // Nếu trích đoạn đã bằng toàn bộ nội dung trang thì tránh hiển thị lặp.
   const quoteIsWholePage =
@@ -80,7 +82,7 @@ export function SourceDetail() {
             {!quoteIsWholePage && (
               <>
                 <h3>Đoạn được trích dẫn</h3>
-                <blockquote className="source-quote">{c.quote}</blockquote>
+                {excelSource ? <ExcelSource text={c.quote} /> : <blockquote className="source-quote">{c.quote}</blockquote>}
               </>
             )}
             <h3>
@@ -92,11 +94,11 @@ export function SourceDetail() {
               <section key={p.page}>
                 {!resource.data?.web && (
                   <h4>
-                    {wordSource ? "Văn bản tài liệu" : `Trang nguồn ${p.page}`}
+                    {excelSource ? "Nội dung bảng tính" : wordSource ? "Văn bản tài liệu" : `Trang nguồn ${p.page}`}
                   </h4>
                 )}
                 {p.ocr && <p>Trang có nội dung nhận diện từ ảnh; hãy đối chiếu bản gốc.</p>}
-                <pre className="source-page">{p.text}</pre>
+                {excelSource ? <ExcelSource text={p.text} /> : <pre className="source-page">{p.text}</pre>}
               </section>
             ))}
           </Card>
@@ -140,8 +142,8 @@ export function SourceDetail() {
                 href={
                   // Fragment #page giúp trình đọc PDF mở gần vị trí trích dẫn.
                   faq
-                    ? `/api/app/faq-source/${faq}/file${wordSource ? "" : `#page=${c.page}`}`
-                    : `/api/app/sources/${message}/${citationId}/file${wordSource ? "" : `#page=${c.page}`}`
+                    ? `/api/app/faq-source/${faq}/file${wordSource || excelSource ? "" : `#page=${c.page}`}`
+                    : `/api/app/sources/${message}/${citationId}/file${wordSource || excelSource ? "" : `#page=${c.page}`}`
                 }
                 target="_blank"
                 rel="noreferrer"

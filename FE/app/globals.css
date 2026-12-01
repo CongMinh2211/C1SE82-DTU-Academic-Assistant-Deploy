@@ -4379,3 +4379,13 @@ html[data-theme="dark"] .account-note { background:#22354d; color:#c6d6ec; }
 .notification-toggle[aria-checked="true"] { justify-content:flex-end; background:#244bb7; border-color:#244bb7; }
 .notification-toggle:focus-visible { outline:3px solid #547bff; outline-offset:4px; }
 .notification-toggle:disabled { opacity:.55; cursor:not-allowed; }
+
+.excel-source-records { display: grid; gap: 12px; margin: 16px 0; }
+.excel-source-record { border: 1px solid var(--border, #dce5f2); border-radius: 12px; overflow: hidden; background: var(--surface, #fff); }
+.excel-source-record summary { cursor: pointer; padding: 14px 18px; font-weight: 600; line-height: 1.6; background: var(--surface-soft, #f3f7fc); }
+.excel-source-record dl { margin: 0; padding: 4px 18px 12px; }
+.excel-source-record dl > div { display: grid; grid-template-columns: minmax(120px, 30%) 1fr; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border, #e5ebf4); }
+.excel-source-record dl > div:last-child { border-bottom: 0; }
+.excel-source-record dt { font-weight: 600; overflow-wrap: anywhere; }
+.excel-source-record dd { margin: 0; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
+@media(max-width: 600px) { .excel-source-record dl > div { grid-template-columns: 1fr; gap: 4px; } }
