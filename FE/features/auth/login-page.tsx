@@ -6,6 +6,7 @@ import { config } from "@fortawesome/fontawesome-svg-core";
 import { faGoogle } from "@fortawesome/free-brands-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { authClient } from "@/lib/auth-client";
+import { GoogleLinkRecovery } from "./google-link-recovery";
 import { OtpForm } from "./otp-form";
 import { api } from "@/lib/api-client";
 import { routes } from "@/lib/routes";
@@ -45,10 +46,11 @@ export function LoginPage({
     [forgot, setForgot] = useState(false),
     [showPassword, setShowPassword] = useState(false);
   const [otpMode, setOtpMode] = useState<"reset" | null>(null);
+  const [googleRecovery, setGoogleRecovery] = useState(params.get("error") === "account_not_linked" && otpEnabled);
   const [otpEmail, setOtpEmail] = useState("");
   const oauthError = params.get("error");
   const loginError = error || (oauthError === "account_not_linked"
-    ? "Email Google này đã có tài khoản ứng dụng nhưng chưa liên kết Google. Hãy đăng nhập bằng email và mật khẩu, sau đó vào Cài đặt → Tài khoản → Liên kết Google. Nếu quên mật khẩu, chọn Quên mật khẩu để lấy lại quyền truy cập email của bạn."
+    ? "Email Google này đã có tài khoản ứng dụng. Chọn Tài khoản cũ chưa liên kết Google để xác minh email rồi tiếp tục đăng nhập Google."
     : oauthError ? "Đăng nhập Google chưa hoàn tất. Vui lòng thử lại hoặc dùng email và mật khẩu." : "");
 
   // Ngăn tải lại trang, khóa nút gửi và xóa lỗi cũ trước mỗi lần xác thực.
@@ -173,7 +175,7 @@ export function LoginPage({
           </div>
           <small>DTU Academic Assistant • C1SE.82</small>
         </section>
-        {otpMode ? <OtpForm key={`${otpMode}-${otpEmail}`} mode={otpMode} initialEmail={otpEmail} onBack={() => { setOtpMode(null); router.replace(loginReturn); }} /> : <form className="login-form" onSubmit={submit}>
+        {googleRecovery ? <GoogleLinkRecovery onGoogle={signInWithGoogle} onBack={() => setGoogleRecovery(false)} /> : otpMode ? <OtpForm key={`${otpMode}-${otpEmail}`} mode={otpMode} initialEmail={otpEmail} onBack={() => { setOtpMode(null); router.replace(loginReturn); }} /> : <form className="login-form" onSubmit={submit}>
           <div className="login-form-spacer" />
           <Badge>
             {register
@@ -266,6 +268,7 @@ export function LoginPage({
               </button>
             </div>
           )}
+          {otpEnabled && !register && !reset && <Button type="button" variant="outline" disabled={busy} onClick={()=>setGoogleRecovery(true)}>Tài khoản cũ chưa liên kết Google?</Button>}
           {loginError && (
             <p className="form-error" role="alert">
               {loginError}

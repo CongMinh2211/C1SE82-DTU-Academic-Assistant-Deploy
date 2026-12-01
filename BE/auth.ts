@@ -21,8 +21,8 @@ function createAuth() {
     database: authDatabase(),
     trustedOrigins: appOrigins,
     socialProviders: google ? { google } : {},
-    // Không tự liên kết tài khoản khác khi chưa có luồng liên kết rõ ràng.
-    account: { accountLinking: { disableImplicitLinking: true } },
+    // Chỉ liên kết cùng email sau khi cả tài khoản cũ và email Google đã được xác minh.
+    account: { accountLinking: { enabled: true, disableImplicitLinking: false, requireLocalEmailVerified: true, trustedProviders: [] } },
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: false,
@@ -93,7 +93,7 @@ function createAuth() {
     // Chặn xóa trực tiếp qua Better Auth; API ứng dụng kiểm tra dữ liệu và ghi nhật ký.
     disabledPaths: [
       "/admin/remove-user",
-      ...(otpEnabled ? ["/sign-in/email-otp", "/send-verification-email", "/verify-email", "/email-otp/send-verification-otp", "/email-otp/verify-email"] : []),
+      ...(otpEnabled ? ["/sign-in/email-otp", "/send-verification-email", "/verify-email"] : []),
     ],
     plugins: [
       admin({ defaultRole: "user", adminRoles: ["admin"] }),
@@ -107,9 +107,9 @@ function createAuth() {
               resendStrategy: "rotate",
               rateLimit: { window: 60, max: 3 },
               sendVerificationOTP: async ({ email, otp, type }) => {
-                if (type !== "forget-password")
+                if (type !== "forget-password" && type !== "email-verification")
                   throw new Error("Loại mã không được hỗ trợ.");
-                await sendMail(otpMessage(email, otp));
+                await sendMail(otpMessage(email, otp, type === "email-verification"));
               },
             }),
           ]
