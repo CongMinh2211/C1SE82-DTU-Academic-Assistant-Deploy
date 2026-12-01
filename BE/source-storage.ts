@@ -10,7 +10,7 @@ export const cloudSourceStorage = () => process.env.SOURCE_STORAGE === "blob";
 
 export function sourcePath(relative: string) {
   // Chỉ cho phép tên file và phần mở rộng đã quy định trong thư mục sources.
-  if (!/^sources\/[a-zA-Z0-9._-]+\.(pdf|txt|html|docx|md)$/.test(relative))
+  if (!/^sources\/[a-zA-Z0-9._-]+\.(pdf|txt|html|docx|xlsx|md)$/.test(relative))
     throw new Error("Invalid stored source path");
   // Kiểm tra đường dẫn sau khi chuẩn hóa để tránh truy cập ra ngoài kho dữ liệu.
   const resolved = path.resolve(dataDir, relative);

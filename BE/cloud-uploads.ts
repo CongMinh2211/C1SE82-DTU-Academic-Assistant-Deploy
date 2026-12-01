@@ -7,7 +7,7 @@ import { maxUploadBytes } from "./config";
 import { HttpError, jsonBody, rateLimit, sameOrigin, session } from "./http";
 import { saveRevision } from "./knowledge";
 import { uploadSourceUrl } from "./source-metadata";
-import { docxMime, uploadMime } from "./document-format";
+import { docxMime, xlsxMime, uploadMime } from "./document-format";
 
 // Giới hạn tiêu đề, phạm vi và tên file trước khi cấp quyền upload.
 const metadata = z.object({
@@ -48,8 +48,8 @@ export async function createUpload(request: Request) {
         ? "md"
       : input.filename.toLowerCase().endsWith(".docx")
         ? "docx"
-        : null;
-  if (!extension) throw new HttpError(415, "Chỉ nhận PDF, DOCX, TXT hoặc Markdown.");
+        : input.filename.toLowerCase().endsWith(".xlsx") ? "xlsx" : null;
+  if (!extension) throw new HttpError(415, "Chỉ nhận PDF, DOCX, XLSX, TXT hoặc Markdown.");
   // Sinh đường dẫn riêng cho lượt upload để tránh ghi đè file khác.
   const key = id(),
     pathname = `uploads/${user.id}/${key}.${extension}`;
@@ -69,7 +69,7 @@ export async function createUpload(request: Request) {
     id: key,
     pathname,
     contentType:
-      extension === "pdf"
+      extension === "xlsx" ? xlsxMime : extension === "pdf"
         ? "application/pdf"
         : extension === "docx"
           ? docxMime
@@ -100,7 +100,7 @@ export async function uploadToken(request: Request) {
       )
         throw new HttpError(403, "Phiên tải lên không hợp lệ hoặc đã hết hạn.");
       return {
-        allowedContentTypes: ["application/pdf", "text/plain", "text/markdown", docxMime],
+        allowedContentTypes: ["application/pdf", "text/plain", "text/markdown", docxMime, xlsxMime],
         maximumSizeInBytes: maxUploadBytes,
         validUntil: grant.expires_at,
         addRandomSuffix: false,

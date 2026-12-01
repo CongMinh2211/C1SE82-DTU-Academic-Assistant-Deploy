@@ -106,7 +106,7 @@ export function AddSource() {
               aria-pressed={kind === "file"}
               onClick={() => setKind("file")}
             >
-              Tải tệp PDF / Word / TXT / Markdown
+              Tải tệp PDF / Word / Excel / TXT / Markdown
             </button>
             <button
               aria-pressed={kind === "url"}
@@ -175,11 +175,11 @@ export function AddSource() {
                 <input
                   type="file"
                   name="file"
-                  accept=".pdf,.docx,.txt,.md,.markdown,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                  accept=".xlsx,.pdf,.docx,.txt,.md,.markdown,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
                   required
                 />
                 <small>
-                  PDF, DOCX, TXT hoặc Markdown (.md, .markdown) UTF-8. Sau khi xử lý cần kiểm tra và xuất bản thì trợ lý mới tra cứu. Markdown không có số trang cố định. Trang PDF scan và ảnh trong DOCX được OCR khi máy chủ hỗ trợ; nội dung nhận diện cần rà soát. DOCX chưa có trích dẫn theo trang.
+                  PDF, DOCX, XLSX, TXT hoặc Markdown (.md, .markdown) UTF-8. Sau khi xử lý cần kiểm tra và xuất bản thì trợ lý mới tra cứu. Markdown không có số trang cố định. Trang PDF scan và ảnh trong DOCX được OCR khi máy chủ hỗ trợ; nội dung nhận diện cần rà soát. DOCX và Excel chưa có trích dẫn theo trang. Nội dung Excel giữ tên sheet, hàng và địa chỉ ô; chỉ đọc các sheet hiển thị và kết quả công thức đã lưu.
                 </small>
               </label>
             ) : (

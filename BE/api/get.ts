@@ -97,7 +97,7 @@ export const getResource = async (request: Request) => {
           "Content-Type": source.mime.startsWith("text/")
             ? `${source.mime}; charset=utf-8`
             : source.mime,
-          "Content-Disposition": `inline; filename="source-${source.document_id}.${source.mime === "application/pdf" ? "pdf" : source.mime === "text/html" ? "html" : source.mime.includes("wordprocessingml") ? "docx" : source.mime === "text/markdown" ? "md" : "txt"}"`,
+          "Content-Disposition": `inline; filename="source-${source.document_id}.${source.mime === "application/pdf" ? "pdf" : source.mime === "text/html" ? "html" : source.mime.includes("spreadsheetml") ? "xlsx" : source.mime.includes("wordprocessingml") ? "docx" : source.mime === "text/markdown" ? "md" : "txt"}"`,
           "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": "sandbox",
         },
@@ -164,7 +164,7 @@ export const getResource = async (request: Request) => {
           "Content-Type": revision.mime.startsWith("text/")
             ? `${revision.mime}; charset=utf-8`
             : revision.mime,
-          "Content-Disposition": `inline; filename="source-${citation.documentId}.${revision.mime === "application/pdf" ? "pdf" : revision.mime === "text/html" ? "html" : revision.mime.includes("wordprocessingml") ? "docx" : revision.mime === "text/markdown" ? "md" : "txt"}"`,
+          "Content-Disposition": `inline; filename="source-${citation.documentId}.${revision.mime === "application/pdf" ? "pdf" : revision.mime === "text/html" ? "html" : revision.mime.includes("spreadsheetml") ? "xlsx" : revision.mime.includes("wordprocessingml") ? "docx" : revision.mime === "text/markdown" ? "md" : "txt"}"`,
           "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": "sandbox",
         },

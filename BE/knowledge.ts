@@ -1,3 +1,4 @@
+import { extractExcel } from "./excel-extract";
 // Mục đích file: Tiếp nhận, lập chỉ mục, xuất bản và quản lý các phiên bản tài liệu học vụ.
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -12,7 +13,7 @@ import { vectors, vectorIndex } from "./rag/vectors";
 import { HttpError } from "./http";
 import { readableHtml } from "./official-web";
 import { validateSourceValidity } from "./rag/source-validity";
-import { docxMime } from "./document-format";
+import { docxMime, xlsxMime } from "./document-format";
 import { extractPdfPages, recognizeImage } from "./ocr";
 import { extractDocx, docxImages } from "./docx-extract";
 export type Revision = {
@@ -79,7 +80,7 @@ export async function saveRevision(
       409,
       "Nội dung này đã có trong tài liệu. Bạn có thể lập chỉ mục lại phiên bản hiện tại.",
     );
-  const relative = `sources/${revisionId}${input.mime === "application/pdf" ? ".pdf" : input.mime === "text/html" ? ".html" : input.mime === docxMime ? ".docx" : input.mime === "text/markdown" ? ".md" : ".txt"}`;
+  const relative = `sources/${revisionId}${input.mime === "application/pdf" ? ".pdf" : input.mime === "text/html" ? ".html" : input.mime === xlsxMime ? ".xlsx" : input.mime === docxMime ? ".docx" : input.mime === "text/markdown" ? ".md" : ".txt"}`;
   // Lưu file gốc, rồi ghi tài liệu, phiên bản và công việc lập chỉ mục trong một giao dịch.
   await writeSource(relative, input.bytes, input.mime);
   await db().transaction(async () => {
@@ -243,6 +244,7 @@ export async function extract(revision: Revision) {
   if (revision.pages_json)
     return JSON.parse(revision.pages_json) as SourcePage[];
   const bytes = await readSource(revision.raw_path);
+  if (revision.mime === xlsxMime) return [{ page: 1, text: await extractExcel(bytes) }];
   if (revision.mime === docxMime) {
     // DOCX không có số trang ổn định: lưu toàn bộ chữ ở vị trí tổng hợp, không giả vờ định vị trang.
     const text = await extractDocx(bytes, true);
