@@ -1,4 +1,5 @@
-import { examQuery } from "./exam-query";
+import { examQuery, resolveExamQuestion } from "./exam-query";
+import { normalize } from "./parser";
 // Mục đích file: Điều phối nhận diện câu hỏi, truy xuất và kiểm tra bằng chứng trước khi tạo câu trả lời.
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
@@ -170,10 +171,20 @@ export async function answerQuestion(
   // Ưu tiên các hướng dẫn và FAQ đã kiểm chứng trước khi gọi mô hình AI.
   signal?.throwIfAborted();
   const english = isEnglish(question);
-  // Tra mã môn/lớp nguyên gốc trước bước AI viết lại truy vấn để tránh mất hậu tố lớp.
-  if (examQuery(question)) {
-    const examEvidence = await retrieve(question);
-    if (examEvidence.some(e => e.score === 1)) return groundAnswer(question, history, examEvidence, { resolvedQuestion: question, signal, webStatus: "not_needed" });
+  // Giữ mã môn khi sinh viên bổ sung lớp ở lượt tiếp theo.
+  const examQuestion = resolveExamQuestion(question, history);
+  if (examQuestion) {
+    const query = examQuery(examQuestion)!;
+    const examEvidence = (await retrieve(examQuestion)).filter(e => e.score === 1);
+    if (examEvidence.length) {
+      const allGroupsRequested = /tat ca|all classes/i.test(normalize(question));
+      const schedules = new Set(examEvidence.map(e => e.text.match(/Ngày thi \([A-Z]+\d+\):\s*([^|]+)/)?.[1] + " " + e.text.match(/Giờ thi \([A-Z]+\d+\):\s*([^|]+)/)?.[1]));
+      if (!query.group && schedules.size > 1 && !allGroupsRequested) return {
+        status: "clarification", content: `${query.course} có ${schedules.size} lịch thi theo nhóm lớp. Bạn thuộc lớp/khối nào? Bạn có thể gửi mã lớp, ví dụ Q hoặc lớp AA.`,
+        citations: [], retrieval: [], reason: "exam_class_required", webStatus: "not_needed",
+      };
+      return groundAnswer(question, history, examEvidence, { resolvedQuestion: examQuestion, signal, webStatus: "not_needed" });
+    }
   }
 
   const recalled = conversationRecall(question, history);
