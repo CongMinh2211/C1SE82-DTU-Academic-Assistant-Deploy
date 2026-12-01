@@ -11,6 +11,16 @@ export function conversationRecall(question: string, history: Turn[]): string | 
   return previous ? `Trong cuộc hội thoại này, câu bạn vừa hỏi là: “${previous}”.` : "Trong cuộc hội thoại này bạn chưa hỏi câu nào trước đó.";
 }
 
+// Tóm lược trích xuất từ hội thoại, không gọi tìm web hay suy diễn quy định mới.
+export function conversationSummary(question: string, history: Turn[]): string | null {
+  const q = normalize(question).trim();
+  if (!/^(?:(?:hay|giup|ban|vui long)\s+)*(?:tom tat|summari[sz]e|summary)(?:\s|$)/.test(q)) return null;
+  const answers = history.filter(turn => turn.role === "assistant" && turn.content.trim() && !/^(Mình đang gặp lỗi|Dịch vụ AI tạm thời|Bạn thuộc|Bạn muốn|Mình chưa)/.test(turn.content.trim()));
+  if (!answers.length) return "Chưa có nội dung trả lời trước đó để tóm tắt trong hội thoại này.";
+  const points = answers.slice(-4).flatMap(turn => turn.content.replace(/\[\*?\[?\d+\]?\*?\]/g, "").split(/\n+|(?<=[.!?])\s+/).map(part => part.trim()).filter(Boolean).slice(0, 2));
+  return "Tóm tắt nội dung đã trao đổi gần đây\n\n" + [...new Set(points)].slice(0,6).map(point => `• ${point}`).join("\n");
+}
+
 export function accountNameReply(question: string, accountName: string | undefined): string | null {
   const q = normalize(question).replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
   if (!/^(?:toi|minh|em) (?:ten (?:la )?gi|la ai)$/.test(q)) return null;

@@ -238,6 +238,7 @@ function ChatView({
           />
         </Card>
         <Sources
+          messages={conversation?.messages}
           answer={sourceAnswer}
           reveal={sourceReveal}
           question={sourceQuestion}

@@ -1,5 +1,6 @@
 // Mục đích file: Hiển thị danh sách nguồn gắn với câu trả lời để người dùng đối chiếu.
 "use client";
+import { recentSources } from "../source-list";
 import Link from "next/link";
 import { useApp } from "@/components/app-provider";
 import { studentCopy } from "@/lib/student-copy";
@@ -28,11 +29,14 @@ export function Sources({
   answer,
   reveal,
   question,
+  messages = [],
 }: {
   answer?: Message;
   reveal: number;
   question?: string;
+  messages?: Message[];
 }) {
+  const sources = recentSources(answer, messages);
   const { language } = useApp();
   const copy = studentCopy[language];
   const [open, setOpen] = useState(true);
@@ -69,23 +73,23 @@ export function Sources({
           <Icon name="file" size={20} />
           <strong>{copy.sources}</strong>
         </span>
-        <Badge tone="blue">{answer?.citations.length || 0}</Badge>
+        <Badge tone="blue">{sources.length}</Badge>
         <span className="source-chevron" aria-hidden="true">
           ⌄
         </span>
       </summary>
       <div className="sources-body">
-        {!!answer?.citations.length && question && (
+        {!!sources.length && question && (
           <p className="source-question" title={question}>
-            <small>{copy.sourceFor}</small>
+            <small>{language === "en" ? "Recent conversation sources" : "Nguồn gần đây trong hội thoại"}</small>
             {question}
           </p>
         )}
-        {answer?.citations.map((c) => (
+        {sources.map(({citation: c, messageId}) => (
           <Link
             className="citation-card"
-            key={c.id}
-            href={`${routes.source}?message=${answer.id}&citation=${c.id}`}
+            key={`${messageId}-${c.id}`}
+            href={`${routes.source}?message=${messageId}&citation=${c.id}`}
           >
             <div className="citation-meta">
               <span
@@ -107,13 +111,13 @@ export function Sources({
             </span>
           </Link>
         ))}
-        {!answer?.citations.length && (
+        {!sources.length && (
           <div className="sources-empty">
             <IconTile name="file" tone="muted" size={40} />
             <p>{copy.emptySources}</p>
           </div>
         )}
-        {!!answer?.citations.length && (
+        {!!sources.length && (
           <p className="source-note">
             {copy.scope}
           </p>

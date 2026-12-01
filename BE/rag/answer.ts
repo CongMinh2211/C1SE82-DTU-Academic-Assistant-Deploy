@@ -20,6 +20,7 @@ import {
   obviousStudyTask,
   asksForContact,
   conversationRecall,
+  conversationSummary,
   accountNameReply,
 } from "./dialogue";
 import type { Turn } from "./dialogue";
@@ -187,6 +188,8 @@ export async function answerQuestion(
     }
   }
 
+  const summary = conversationSummary(question, history);
+  if (summary) return {status:"conversation",content:summary,citations:[],retrieval:[],reason:"conversation_summary",webStatus:"not_needed"};
   const recalled = conversationRecall(question, history);
   if (recalled) return {status:"conversation",content:recalled,citations:[],retrieval:[],reason:"conversation_recall",webStatus:"not_needed"};
   const nameReply = accountNameReply(question, accountName);
