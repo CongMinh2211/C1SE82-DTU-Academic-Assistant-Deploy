@@ -2,10 +2,10 @@
 import { db, row, now, id, audit } from "./db";
 import { HttpError } from "./http";
 import { appUrl } from "./config";
-import { feedbackResolvedMessage, mailConfig, sendMail } from "./mail";
+import { feedbackResolvedMessage, mailReady, sendMail } from "./mail";
 
 // Vercel chưa có consumer hàng đợi email; chỉ bật nơi có worker chạy nền.
-export function feedbackEmailAvailable() { return !process.env.VERCEL && !!mailConfig(); }
+export function feedbackEmailAvailable() { return !process.env.VERCEL && mailReady(); }
 
 export async function notificationPreferences(userId: string) {
   const saved = await row<{ feedback_email: number }>(

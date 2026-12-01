@@ -29,10 +29,11 @@ test("đăng ký không gửi email xác minh và cho phép đăng nhập", asyn
   assert.equal(lastText, "");
   assert.ok((await auth.api.signInEmail({ body: { email, password } })).user);
 });
-test("không mở API gửi mã xác minh email", async () => {
+test("cho gửi mã xác minh tài khoản cũ để liên kết Google", async () => {
   const response = await auth.handler(new Request("http://localhost:3000/api/auth/email-otp/send-verification-otp", {method:"POST", headers:{"Content-Type":"application/json", Origin:"http://localhost:3000"}, body:JSON.stringify({email,type:"email-verification"})}));
-  assert.equal(response.status, 404);
-  assert.equal(lastText, "");
+  assert.equal(response.status, 200);
+  assert.ok(currentOtp());
+  assert.match(lastText, /liên kết Google/);
 });
 test("đặt lại mật khẩu cần OTP và mã không dùng lại được", async () => {
   await auth.api.requestPasswordResetEmailOTP({ body: { email } });

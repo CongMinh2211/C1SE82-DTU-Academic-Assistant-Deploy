@@ -1,19 +1,20 @@
 // Mục đích file: Cấu hình xác thực tài khoản, phiên đăng nhập và các tùy chọn bảo mật của ứng dụng.
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { admin, emailOTP } from "better-auth/plugins";
 import { authDatabase } from "./db";
 import { appUrl, appOrigins, requiredEnv } from "./config";
 import { profileSchema } from "@/lib/profile";
 import { googleOAuthConfig } from "./google-config";
-import { mailConfig, otpMessage, passwordResetMessage, sendMail } from "./mail";
+import { mailReady, otpMessage, passwordResetMessage, sendMail } from "./mail";
 
 function createAuth() {
   // Google chỉ bật khi đủ cấu hình; các bí mật được đọc từ môi trường máy chủ.
   const google = googleOAuthConfig();
   const otpEnabled = process.env.EMAIL_OTP_ENABLED === "true";
-  // OTP chỉ phục vụ quên mật khẩu; đăng ký không yêu cầu xác minh email.
-  if (otpEnabled && !mailConfig())
-    throw new Error("Cấu hình OTP yêu cầu SMTP đầy đủ.");
+  // OTP phục vụ quên mật khẩu và xác minh tài khoản cũ để liên kết Google.
+  if (otpEnabled && !mailReady())
+    throw new Error("Cấu hình OTP yêu cầu dịch vụ email đầy đủ.");
   return betterAuth({
     appName: "DTU Academic Assistant",
     baseURL: appUrl,
@@ -29,7 +30,7 @@ function createAuth() {
       minPasswordLength: 12,
       maxPasswordLength: 128,
       revokeSessionsOnPasswordReset: true,
-      ...(mailConfig()
+      ...(mailReady()
         ? {
             sendResetPassword: async ({
               user,
@@ -96,6 +97,14 @@ function createAuth() {
       ...(otpEnabled ? ["/sign-in/email-otp", "/send-verification-email", "/verify-email"] : []),
     ],
     plugins: [
+      {
+        id: "await-email-delivery",
+        // Better Auth mặc định nuốt lỗi gửi thư; phải báo lỗi trước khi UI hiện ô OTP.
+        init: () => ({ context: { runInBackgroundOrAwait: async (promise: void | Promise<unknown>) => {
+          try { await promise; }
+          catch { throw new APIError("SERVICE_UNAVAILABLE", { message: "Không thể gửi email. Vui lòng thử lại sau." }); }
+        } } }),
+      },
       admin({ defaultRole: "user", adminRoles: ["admin"] }),
       ...(otpEnabled
         ? [

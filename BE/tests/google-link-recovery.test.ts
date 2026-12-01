@@ -15,7 +15,8 @@ process.env.SMTP_HOST = "smtp.example.test";
 process.env.SMTP_USER = "test@example.test";
 process.env.SMTP_PASSWORD = "test-only";
 let sent = "";
-nodemailer.createTransport = (() => ({sendMail: async (mail:{text:string}) => {sent=mail.text;}, close(){}})) as unknown as typeof nodemailer.createTransport;
+let failDelivery = false;
+nodemailer.createTransport = (() => ({sendMail: async (mail:{text:string}) => {if (failDelivery) throw Object.assign(new Error("private smtp details"),{code:"ETIMEDOUT"}); sent=mail.text;}, close(){}})) as unknown as typeof nodemailer.createTransport;
 const {getAuth} = await import("../auth");
 const auth = getAuth();
 await (await getMigrations(auth.options)).runMigrations();
@@ -37,4 +38,13 @@ test("existing account requires email verification and OTP verifies the same use
   assert.equal(verified.id,user.user.id);
   assert.ok(verified.emailVerified);
   assert.notEqual((await request("verify-email",{email,otp})).status,200);
+});
+
+test("mail delivery failure must not report OTP success", async () => {
+  failDelivery = true;
+  try {
+    const response = await request("send-verification-otp",{email,type:"email-verification"});
+    assert.equal(response.status,503);
+    assert.ok(!(await response.text()).includes("private smtp details"));
+  } finally { failDelivery = false; }
 });

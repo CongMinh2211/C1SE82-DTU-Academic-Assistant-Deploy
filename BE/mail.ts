@@ -7,6 +7,15 @@ import { z } from "zod";
 const emailSchema = z.string().trim().email().max(254);
 export type MailMessage = { to: string; subject: string; text: string; html: string };
 
+function resendConfig(env: Record<string, string | undefined> = process.env) {
+  const apiKey = env.RESEND_API_KEY?.trim(), from = env.EMAIL_FROM?.trim();
+  return apiKey && from ? { apiKey, from } : null;
+}
+
+export function mailReady(env: Record<string, string | undefined> = process.env) {
+  return !!resendConfig(env) || !!mailConfig(env);
+}
+
 // Thông báo rõ cấu hình thiếu mà không đưa giá trị bí mật vào lỗi hoặc log.
 export function mailConfig(env: Record<string, string | undefined> = process.env) {
   const host = env.SMTP_HOST?.trim(), user = env.SMTP_USER?.trim(), password = env.SMTP_PASSWORD?.trim();
@@ -57,18 +66,40 @@ export function feedbackResolvedMessage(to: string, url: string): MailMessage {
 }
 
 export async function sendMail(message: MailMessage) {
-  const config = mailConfig();
-  if (!config) throw new Error("Dịch vụ email chưa được cấu hình đầy đủ.");
   const to = emailSchema.parse(message.to);
   if (!message.subject.trim() || /[\r\n]/.test(message.subject)) throw new Error("Tiêu đề email không hợp lệ.");
+  const resend = resendConfig();
+  if (resend) {
+    try {
+      // Railway Trial chặn SMTP; HTTPS không cần mở cổng SMTP.
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST", signal: AbortSignal.timeout(15000),
+        headers: { Authorization: `Bearer ${resend.apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from: resend.from, to: [to], subject: message.subject, text: message.text,
+          html: message.html.replace(/<img\b[^>]*src="cid:dtu-academic-logo"[^>]*>/g, "") }),
+      });
+      const result = await response.json() as { id?: unknown };
+      if (!response.ok || typeof result.id !== "string" || !result.id) {
+        console.error("mail_delivery_failed", { provider: "resend", status: response.status });
+        throw new Error("Mail provider rejected message");
+      }
+      return;
+    } catch {
+      throw new Error("Không thể gửi email. Vui lòng thử lại sau.");
+    }
+  }
+  const config = mailConfig();
+  if (!config) throw new Error("Dịch vụ email chưa được cấu hình đầy đủ.");
   const transporter = nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, requireTLS: !config.secure, auth: config.auth, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000 });
   try {
     // Đính kèm logo nội tuyến để ứng dụng email không cần tải ảnh từ website bên ngoài.
     const logo = [path.resolve(process.cwd(), "FE/public/figma/dtu-logo.png"), path.resolve(process.cwd(), "public/figma/dtu-logo.png")].find(existsSync);
     const attachments = message.html.includes("cid:dtu-academic-logo") && logo ? [{ filename: "dtu-logo.png", path: logo, cid: "dtu-academic-logo", contentType: "image/png" }] : [];
     await transporter.sendMail({ from: config.from, to, subject: message.subject, text: message.text, html: message.html, attachments });
-  } catch {
+  } catch (error) {
     // Tránh ghi lỗi gốc vì dịch vụ SMTP có thể trả lại dữ liệu nhạy cảm.
+    const code = (error as { code?: unknown })?.code;
+    console.error("mail_delivery_failed", { provider: "smtp", code: typeof code === "string" && /^[A-Z_]+$/.test(code) ? code : "UNKNOWN" });
     throw new Error("Không thể gửi email. Vui lòng thử lại sau.");
   } finally {
     transporter.close();
