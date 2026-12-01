@@ -15,9 +15,9 @@ export function conversationRecall(question: string, history: Turn[]): string | 
 export function conversationSummary(question: string, history: Turn[]): string | null {
   const q = normalize(question).trim();
   if (!/^(?:(?:hay|giup|ban|vui long)\s+)*(?:tom tat|summari[sz]e|summary)(?:\s|$)/.test(q)) return null;
-  const answers = history.filter(turn => turn.role === "assistant" && turn.content.trim() && !/^(Mình đang gặp lỗi|Dịch vụ AI tạm thời|Bạn thuộc|Bạn muốn|Mình chưa)/.test(turn.content.trim()));
+  const answers = history.filter(turn => turn.role === "assistant" && turn.content.trim() && !/^(Tóm tắt nội dung|Ý chính của đoạn chat|Mình đang gặp lỗi|Dịch vụ AI tạm thời|Bạn thuộc|Bạn muốn|Mình chưa)/.test(turn.content.trim()));
   if (!answers.length) return "Chưa có nội dung trả lời trước đó để tóm tắt trong hội thoại này.";
-  const points = answers.slice(-4).flatMap(turn => turn.content.replace(/\[\*?\[?\d+\]?\*?\]/g, "").split(/\n+|(?<=[.!?])\s+/).map(part => part.trim()).filter(Boolean).slice(0, 2));
+  const points = answers.slice(-4).flatMap(turn => turn.content.replace(/\[\*?\[?\d+\]?\*?\]/g, "").split(/\n+|(?<=[.!?])\s+/).map(part => part.trim()).filter(part => !!part && !part.endsWith("?") && !part.endsWith(":" )).slice(0, 2));
   return "Tóm tắt nội dung đã trao đổi gần đây\n\n" + [...new Set(points)].slice(0,6).map(point => `• ${point}`).join("\n");
 }
 
