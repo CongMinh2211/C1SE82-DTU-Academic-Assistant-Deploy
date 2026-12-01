@@ -1,3 +1,4 @@
+import { examQuery, matchesExamRow } from "./exam-query";
 // Mục đích file: Truy xuất bằng chứng từ kho dữ liệu, giữ phạm vi và số trang của đoạn được chọn.
 import { row, rows } from "../db";
 import { normalize, type SourcePage } from "./parser";
@@ -192,6 +193,19 @@ export async function exactTuitionEvidence(
 
 // Kết hợp các cách tìm kiếm để lấy những đoạn nguồn liên quan đến câu hỏi.
 export async function retrieve(question: string): Promise<Evidence[]> {
+  const exam = examQuery(question);
+  if (exam) {
+    const records = await rows<ChunkRow>(`${select} AND c.text LIKE ?`, `%${exam.course}%`);
+    const exact = records.filter(c => usable(c, question) && matchesExamRow(c.text, exam));
+    if (exact.length) return exact.map((c, index) => ({
+      id: `E${index + 1}`, chunkId: c.id, documentId: c.document_id,
+      revisionId: c.revision_id, title: c.title, version: c.version,
+      page: c.page, pageEnd: c.page_end, section: c.section,
+      text: c.text, scope: c.scope, score: 1, ...validity(c),
+      ...(c.source_url ? {url: c.source_url} : {}),
+    }));
+  }
+
   // Chỉ đưa các phiên bản đang hoạt động vào tập tìm kiếm của sinh viên.
   const activeRows = (
     await rows<{
