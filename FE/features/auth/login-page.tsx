@@ -46,6 +46,11 @@ export function LoginPage({
     [showPassword, setShowPassword] = useState(false);
   const [otpMode, setOtpMode] = useState<"reset" | null>(null);
   const [otpEmail, setOtpEmail] = useState("");
+  const oauthError = params.get("error");
+  const loginError = error || (oauthError === "account_not_linked"
+    ? "Email Google này đã có tài khoản ứng dụng nhưng chưa liên kết Google. Hãy đăng nhập bằng email và mật khẩu, sau đó vào Cài đặt → Tài khoản → Liên kết Google. Nếu quên mật khẩu, chọn Quên mật khẩu để lấy lại quyền truy cập email của bạn."
+    : oauthError ? "Đăng nhập Google chưa hoàn tất. Vui lòng thử lại hoặc dùng email và mật khẩu." : "");
+
   // Ngăn tải lại trang, khóa nút gửi và xóa lỗi cũ trước mỗi lần xác thực.
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -261,9 +266,9 @@ export function LoginPage({
               </button>
             </div>
           )}
-          {error && (
+          {loginError && (
             <p className="form-error" role="alert">
-              {error}
+              {loginError}
             </p>
           )}
           <Button type="submit" disabled={busy}>
