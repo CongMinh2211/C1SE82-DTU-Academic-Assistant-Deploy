@@ -19,6 +19,7 @@ test("Google chỉ được bật khi có đủ client ID và secret", () => {
     {
       clientId: "id",
       clientSecret: "secret",
+      prompt: "select_account",
     },
   );
 });

@@ -6,5 +6,5 @@ export function googleOAuthConfig(
   // Loại khoảng trắng thừa và chỉ trả cấu hình khi cả ID lẫn secret đều tồn tại.
   const clientId = env.GOOGLE_CLIENT_ID?.trim();
   const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
-  return clientId && clientSecret ? { clientId, clientSecret } : null;
+  return clientId && clientSecret ? { clientId, clientSecret, prompt: "select_account" as const } : null;
 }

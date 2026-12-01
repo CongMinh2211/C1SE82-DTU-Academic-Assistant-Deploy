@@ -123,12 +123,21 @@ export function LoginPage({
       }
       const result = await authClient.signIn.social({
         provider: "google",
+        disableRedirect: true,
         callbackURL: loginReturn,
         errorCallbackURL: loginReturn,
       });
       if (result.error) {
         throw new Error("Không thể đăng nhập bằng Google. Vui lòng thử lại.");
       }
+      // Chuyển trong cùng tab để Safari không phụ thuộc cửa sổ bật lên sau yêu cầu bất đồng bộ.
+      const destination = result.data?.url;
+      if (!destination) throw new Error("Chưa nhận được liên kết đăng nhập Google. Vui lòng thử lại.");
+      const googleUrl = new URL(destination);
+      if (googleUrl.protocol !== "https:" || googleUrl.hostname !== "accounts.google.com") {
+        throw new Error("Liên kết đăng nhập Google không hợp lệ.");
+      }
+      window.location.assign(googleUrl.href);
     } catch (error) {
       setError(error instanceof Error ? error.message : "Không thể đăng nhập bằng Google.");
       setBusy(false);
