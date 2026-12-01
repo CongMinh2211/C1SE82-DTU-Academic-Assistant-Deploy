@@ -50,7 +50,7 @@ export function LoginPage({
   const [otpEmail, setOtpEmail] = useState("");
   const oauthError = params.get("error");
   const loginError = error || (oauthError === "account_not_linked"
-    ? "Email Google này đã có tài khoản ứng dụng. Chọn Tài khoản cũ chưa liên kết Google để xác minh email rồi tiếp tục đăng nhập Google."
+    ? "Email Google này đã có tài khoản ứng dụng. Xác minh email để tiếp tục đăng nhập Google."
     : oauthError ? "Đăng nhập Google chưa hoàn tất. Vui lòng thử lại hoặc dùng email và mật khẩu." : "");
 
   // Ngăn tải lại trang, khóa nút gửi và xóa lỗi cũ trước mỗi lần xác thực.
@@ -268,7 +268,6 @@ export function LoginPage({
               </button>
             </div>
           )}
-          {otpEnabled && !register && !reset && <Button type="button" variant="outline" disabled={busy} onClick={()=>setGoogleRecovery(true)}>Tài khoản cũ chưa liên kết Google?</Button>}
           {loginError && (
             <p className="form-error" role="alert">
               {loginError}
