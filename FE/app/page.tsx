@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 import { routes } from "@/lib/routes";
-export default function Page() {
-  redirect(routes.login);
+import { pageSession } from "@/lib/server-api";
+import { LandingPage } from "@/features/landing/landing-page";
+export default async function Page() {
+  if (await pageSession()) redirect(routes.chat);
+  return <LandingPage />;
 }

@@ -4413,3 +4413,76 @@ html[data-theme="dark"] .document-tuition-table tbody tr:nth-child(even) { backg
 .document-table-scroll:focus-visible { outline: 3px solid #547bff; outline-offset: 3px; }
 .document-data-table tbody tr:hover { background: #edf3fb; }
 html[data-theme="dark"] .document-data-table tbody tr:hover { background: #2b4665; }
+/* Landing công khai dùng cùng banner/tài nguyên DTU, tách khỏi khung tài khoản. */
+.landing-page { color: #173153; background: #fff; min-height: 100vh; }
+.landing-page *, .landing-page *::before, .landing-page *::after { box-sizing: border-box; }
+.landing-page main { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+.landing-header { max-width: 1240px; margin: auto; padding: 20px 28px; display: flex; align-items: center; justify-content: space-between; gap: 28px; border-bottom: 1px solid #e7edf5; }
+.landing-logo { display: flex; align-items: center; gap: 14px; text-decoration: none; color: #173e70; font-size: 13px; line-height: 1.5; }
+.landing-logo img { width: 116px; height: auto; object-fit: contain; }
+.landing-logo > span { border-left: 1px solid #d8e2ee; padding-left: 14px; }
+.landing-header nav { display: flex; gap: 28px; }
+.landing-header nav a { color: #405875; text-decoration: none; font-size: 14px; font-weight: 600; padding: 10px 0; }
+.landing-header nav a:hover { color: #b8243c; }
+.landing-auth { display: flex; gap: 10px; }
+.landing-auth .btn { min-height: 42px; padding: 10px 18px; font-size: 14px; }
+.landing-skip { position: absolute; top: -80px; left: 16px; z-index: 50; padding: 12px; background: #fff; }
+.landing-skip:focus { top: 10px; }
+.landing-intro { padding: 34px 0 20px; }
+.landing-intro > span, .landing-eyebrow, .landing-section-heading > span { font-size: 11px; font-weight: 700; letter-spacing: .14em; color: #9a2438; }
+.landing-intro p { margin-top: 8px; font-size: 15px; color: #61738c; }
+.landing-page .student-hero { border-radius: 24px; padding: 36px; }
+.landing-page .student-hero h1 { font-size: clamp(30px,3.2vw,42px); }
+.landing-page .student-hero .welcome-copy { flex-basis: 58%; }
+.landing-page .student-hero .student-hero-visual { flex-basis: 36%; min-width: 230px; }
+.landing-page .student-hero .hero-brand-logos { gap: 16px; }
+.landing-page .hero-question-hint { margin-top: 14px; }
+.landing-privacy { margin: 16px 0 0; text-align: center; color: #61738c; font-size: 13px; line-height: 1.7; }
+.landing-section { padding: 68px 0 0; scroll-margin-top: 24px; }
+.landing-section-heading { margin-bottom: 25px; max-width: 690px; }
+.landing-section h2 { font-size: clamp(25px,3vw,33px); line-height: 1.3; letter-spacing: -.025em; margin: 10px 0 12px; color: #173153; }
+.landing-section-heading p, .landing-section article p, .landing-steps p, .landing-about p { color: #60718a; line-height: 1.8; font-size: 15px; }
+.landing-page .topic-card { text-align: left; font: inherit; cursor: pointer; padding: 24px; }
+.landing-page .topic-card:focus-visible, .landing-page a:focus-visible { outline: 3px solid #507cea; outline-offset: 4px; }
+.landing-feature-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; }
+.landing-feature-grid article { padding: 28px; background: #f7f9fc; border: 1px solid #e8eef6; border-radius: 18px; }
+.landing-feature-grid h3, .landing-steps h3 { font-size: 18px; margin: 16px 0 12px; }
+.landing-about { display: grid; grid-template-columns: 1.1fr 1fr; gap: 50px; align-items: center; }
+.landing-about p { margin-bottom: 16px; }
+.landing-about img { width: 100%; height: 340px; object-fit: cover; border-radius: 24px; }
+.landing-about .btn { margin-top: 4px; }
+.landing-steps { list-style: none; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 30px; padding: 0; }
+.landing-steps li { padding: 25px 0; border-top: 2px solid #d7e3f2; }
+.landing-steps li > span { font-size: 30px; font-weight: 700; color: #b52b43; }
+.landing-page .student-contact-footer { margin: 50px 0 0; border-radius: 24px 24px 0 0; padding: 34px; }
+.landing-copyright { max-width: 1184px; margin: auto; border-top: 1px solid #dce5f0; padding: 20px 28px; text-align: center; font-size: 12px; color: #61738c; }
+.auth-continuing { padding: 60px 24px; text-align: center; }
+@media(max-width:1000px) {
+ .landing-header { flex-wrap: wrap; gap: 16px; }
+ .landing-header nav { order: 3; width: 100%; justify-content: center; gap: 40px; }
+ .landing-page .topic-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+ .landing-page .student-hero .student-hero-visual { min-width: 190px; }
+ .landing-about { gap: 25px; }
+}
+@media(max-width:760px) {
+ .landing-page main { padding: 0 16px; }
+ .landing-header { padding: 16px; gap: 12px; }
+ .landing-logo img { width: 88px; }
+ .landing-logo > span { display: none; }
+ .landing-auth { gap: 6px; }
+ .landing-auth .btn { font-size: 12px; padding: 9px 12px; }
+ .landing-header nav { gap: 30px; }
+ .landing-intro { padding-top: 24px; }
+ .landing-page .student-hero { padding: 24px 20px; border-radius: 18px; }
+ .landing-page .student-hero .student-hero-visual { min-width: 0; flex-basis: auto; }
+ .landing-page .student-hero h1 { font-size: 30px; }
+ .landing-page .question-composer { flex-wrap: wrap; gap: 8px; padding: 10px; }
+ .landing-page .question-composer input { min-width: 0; width: 120px; flex: 1; }
+ .landing-page .question-composer .btn { padding: 10px 12px; font-size: 13px; }
+ .landing-section { padding-top: 44px; }
+ .landing-feature-grid, .landing-steps, .landing-about { grid-template-columns: 1fr; gap: 16px; }
+ .landing-about img { height: 260px; }
+ .landing-page .student-contact-footer { padding: 24px 18px; }
+ .landing-page .student-contact-grid { grid-template-columns: 1fr; }
+}
+@media(max-width:420px) { .landing-page .topic-grid { grid-template-columns: 1fr; } .landing-header nav { gap: 24px; } }

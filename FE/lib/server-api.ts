@@ -16,6 +16,8 @@ type Session = Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"
 export const pageSession = cache(async (): Promise<Session> => {
   try {
     const requestHeaders = await headers();
+    // Landing công khai không cần gọi backend xác thực khi trình duyệt chưa có cookie.
+    if (!requestHeaders.get("cookie")) return null as Session;
     return await read<Session>("/api/auth/get-session", requestHeaders.get("cookie") || "");
   } catch {
     // Tránh crash Next.js SSR khi Backend chưa sẵn sàng hoặc kết nối bị gián đoạn.

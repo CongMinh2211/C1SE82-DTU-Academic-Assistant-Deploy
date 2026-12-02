@@ -47,9 +47,17 @@ export function AppProvider({
   // Mỗi lần cập nhật thông báo hoặc hộp thoại sẽ làm các thành phần đang dùng context nhận trạng thái mới.
   const [studentLanguage, setLanguageState] = useState<UiLanguage>("vi");
   const [answerLanguage, setAnswerLanguageState] = useState<AnswerLanguage>("auto");
-  const [languageReady, setLanguageReady] = useState(false);
+  const [languageReady, setLanguageReady] = useState(!user?.id);
+  const [languageOwner, setLanguageOwner] = useState(user?.id);
+  // Đổi tài khoản phải xóa lựa chọn của phiên trước ngay trước khi hiển thị nội dung.
+  if (languageOwner !== user?.id) {
+    setLanguageOwner(user?.id);
+    setLanguageState("vi");
+    setAnswerLanguageState("auto");
+    setLanguageReady(!user?.id);
+  }
   const pathname = usePathname();
-  const isAuthPage = pathname === routes.login || pathname === routes.register || pathname === routes.resetPassword;
+  const isAuthPage = pathname === "/" || pathname === routes.login || pathname === routes.register || pathname === routes.resetPassword;
   const language: UiLanguage = pathname?.startsWith("/quan-tri") ? "vi" : studentLanguage;
   const [toast, setToast] = useState(""),
     [modal, setModal] = useState<Modal>(null);
@@ -61,8 +69,7 @@ export function AppProvider({
   // Đọc cài đặt từ tài khoản. Khi nâng cấp lần đầu, giữ lựa chọn cũ của trình duyệt nếu có.
   useEffect(() => {
     let active = true;
-    setLanguageState("vi"); setAnswerLanguageState("auto"); setLanguageReady(false);
-    if (!user?.id) { setLanguageReady(true); return; }
+    if (!user?.id) return;
     (async () => {
       try {
         const response = await fetch("/api/app/language-preferences", { credentials:"same-origin", cache:"no-store" });

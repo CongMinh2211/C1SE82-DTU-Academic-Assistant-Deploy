@@ -1,4 +1,5 @@
 export const routes = {
+  authContinue: "/tiep-tuc",
   login: "/dang-nhap",
   register: "/dang-ky",
   resetPassword: "/dat-lai-mat-khau",

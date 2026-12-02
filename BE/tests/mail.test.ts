@@ -47,6 +47,9 @@ test("thư OTP đính kèm logo nội tuyến", async () => {
     assert.equal(sent?.attachments?.[0]?.cid, "dtu-academic-logo");
   } finally {
     nodemailer.createTransport=original;
-    for (const key of keys) previous[key] === undefined ? delete process.env[key] : process.env[key]=previous[key];
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key]=previous[key];
+    }
   }
 });

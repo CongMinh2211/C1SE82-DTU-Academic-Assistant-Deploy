@@ -13,6 +13,7 @@ import { api, useResource } from "@/lib/api-client";
 import { conversationText } from "@/lib/conversation-export";
 import type { Conversation } from "@/lib/contracts";
 import { useApp } from "@/components/app-provider";
+import { takePendingQuestion, sessionStore } from "@/lib/pending-question";
 
 function subscribeDraft(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -121,7 +122,7 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
     async (text: string) => {
       // Không gửi câu hỏi trống hoặc gửi trùng khi yêu cầu trước còn đang chạy.
       const question = text.trim();
-      if (!question || inFlight.current) return;
+      if (!question || inFlight.current || !user?.id) return;
       inFlight.current = true;
       const origin = cid;
       setBusy(true);
@@ -183,8 +184,17 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
         }
       }
     },
-    [cid, web, voiceMode, onVoiceRequest, router, draftKey, setInput],
+    [cid, web, voiceMode, onVoiceRequest, router, draftKey, setInput,user?.id],
   );
+  useEffect(() => {
+    if (cid || q || !user?.id || inFlight.current) return;
+    const queued=takePendingQuestion(sessionStore());
+    if (!queued) return;
+    // Chỉ chạy trong trang chat đã xác thực; giữ bản nháp nếu kết nối hoặc AI thất bại.
+    try { sessionStorage.setItem(draftKey,queued.question); } catch {}
+    attempt.current={question:queued.question,conversation:null,id:queued.id};
+    void send(queued.question);
+  }, [cid,q,user?.id,draftKey,send]);
   useEffect(() => {
     if (!q) autoAsked.current = "";
     else if (autoAsked.current !== q) {

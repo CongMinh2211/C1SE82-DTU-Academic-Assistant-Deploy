@@ -10,6 +10,7 @@ import { GoogleLinkRecovery } from "./google-link-recovery";
 import { OtpForm } from "./otp-form";
 import { api } from "@/lib/api-client";
 import { routes } from "@/lib/routes";
+import { readPendingQuestion, sessionStore } from "@/lib/pending-question";
 import { feedbackLoginPath, feedbackPath, validFeedbackId } from "@/lib/feedback-link";
 import { useApp } from "@/components/app-provider";
 import {
@@ -109,7 +110,7 @@ export function LoginPage({
       // Lấy vai trò đã được máy chủ xác nhận để chuyển tới khu vực phù hợp.
       const profile = await api<{ user: { role: string } }>("me");
       router.replace(
-        notificationFeedback ? feedbackPath(notificationFeedback) : profile.user.role === "admin" ? routes.dashboard : routes.home,
+        readPendingQuestion(sessionStore()) ? routes.chat : notificationFeedback ? feedbackPath(notificationFeedback) : profile.user.role === "admin" ? routes.dashboard : routes.home,
       );
       router.refresh();
     } catch (e) {
@@ -131,7 +132,7 @@ export function LoginPage({
       const result = await authClient.signIn.social({
         provider: "google",
         disableRedirect: true,
-        callbackURL: loginReturn,
+        callbackURL: notificationFeedback ? loginReturn : routes.authContinue,
         errorCallbackURL: loginReturn,
       });
       if (result.error) {

@@ -40,7 +40,8 @@
     "export:handover": "node scripts/handover/export.mjs",
     "package:handover": "node scripts/handover/package.mjs",
     "setup:canonical": "node --env-file=.env.local --import tsx scripts/bootstrap.ts --index --publish-seed && node --env-file=.env.local --import tsx scripts/seed-faq.ts",
-    "start:be": "node --env-file=.env.local --import tsx BE/server.ts"
+    "start:be": "node --env-file=.env.local --import tsx BE/server.ts",
+    "test:landing": "node tests/landing.e2e.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
@@ -86,6 +87,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "16.4.3",
     "jszip": "^3.10.2",
+    "playwright": "^1.62.1",
     "prettier": "^3.9.10",
     "tailwindcss": "^4",
     "typescript": "^5"
