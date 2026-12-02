@@ -1,6 +1,7 @@
 // Mục đích file: Hiển thị chi tiết nguồn của câu trả lời và mở tài liệu tại trang được trích dẫn.
 "use client";
 import { ExcelSource } from "./excel-source";
+import { DocumentText } from "./document-text";
 import { useSearchParams } from "next/navigation";
 import { routes } from "@/lib/routes";
 import { useResource, dateText } from "@/lib/api-client";
@@ -82,7 +83,7 @@ export function SourceDetail() {
             {!quoteIsWholePage && (
               <>
                 <h3>Đoạn được trích dẫn</h3>
-                {excelSource ? <ExcelSource text={c.quote} /> : <blockquote className="source-quote">{c.quote}</blockquote>}
+                {excelSource ? <ExcelSource text={c.quote} /> : <DocumentText text={c.quote} quote />}
               </>
             )}
             <h3>
@@ -98,7 +99,7 @@ export function SourceDetail() {
                   </h4>
                 )}
                 {p.ocr && <p>Trang có nội dung nhận diện từ ảnh; hãy đối chiếu bản gốc.</p>}
-                {excelSource ? <ExcelSource text={p.text} /> : <pre className="source-page">{p.text}</pre>}
+                {excelSource ? <ExcelSource text={p.text} /> : <DocumentText text={p.text} />}
               </section>
             ))}
           </Card>

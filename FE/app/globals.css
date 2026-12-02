@@ -4389,3 +4389,20 @@ html[data-theme="dark"] .account-note { background:#22354d; color:#c6d6ec; }
 .excel-source-record dt { font-weight: 600; overflow-wrap: anywhere; }
 .excel-source-record dd { margin: 0; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
 @media(max-width: 600px) { .excel-source-record dl > div { grid-template-columns: 1fr; gap: 4px; } }
+
+/* Bảng học phí trích từ tài liệu: giữ nguyên số liệu, cuộn ngang trên màn hình nhỏ. */
+.document-table-content { min-width: 0; }
+.document-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid #dbe4f0; border-radius: 12px; margin: 16px 0; background: var(--surface, #fff); }
+.document-tuition-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14px; line-height: 1.6; color: inherit; }
+.document-tuition-table caption { text-align: left; padding: 16px 18px; font-weight: 700; }
+.document-tuition-table th, .document-tuition-table td { padding: 13px 16px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+.document-tuition-table thead { background: #edf3fb; color: #173e70; }
+.document-tuition-table thead th { font-size: 13px; font-weight: 700; }
+.document-tuition-table th:nth-child(2), .document-tuition-table td:nth-child(2) { min-width: 230px; }
+.document-tuition-table tbody tr:nth-child(even) { background: #f7f9fc; }
+.document-tuition-table .tuition-section { background: #e5edf8; color: #173e70; }
+.document-tuition-table td.tuition-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.document-tuition-table tbody tr:last-child > * { border-bottom: 0; }
+html[data-theme="dark"] .document-table-scroll { background: #172a40; border-color: #38516c; }
+html[data-theme="dark"] .document-tuition-table :is(thead,.tuition-section) { background: #243e5c; color: #e5efff; }
+html[data-theme="dark"] .document-tuition-table tbody tr:nth-child(even) { background: #1d334d; }

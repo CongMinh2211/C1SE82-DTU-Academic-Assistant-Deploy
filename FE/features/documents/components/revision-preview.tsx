@@ -5,6 +5,7 @@ import { api, useResource, dateText } from "@/lib/api-client";
 import type { DocumentRecord } from "@/lib/contracts";
 import { ResourceState } from "@/components/live-shared";
 import { Button, Select } from "@/components/ui";
+import { DocumentText } from "@/features/sources/document-text";
 
 export function RevisionPreview({ revisionId }: { revisionId: string }) {
   // Lấy văn bản đã trích xuất của phiên bản để quản trị viên đối chiếu theo từng trang.
@@ -21,7 +22,7 @@ export function RevisionPreview({ revisionId }: { revisionId: string }) {
         <section key={p.page}>
           <h4>{r.data?.mime === "application/pdf" ? `Trang ${p.page}` : "Nội dung tài liệu (không định vị trang)"}</h4>
           {p.ocr && <p role="note">Nội dung có nhận diện từ ảnh (OCR); hãy đối chiếu bản gốc trước khi duyệt.</p>}
-          <pre className="source-page">{p.text}</pre>
+          <DocumentText text={p.text} />
         </section>
       ))}
     </>
