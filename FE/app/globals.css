@@ -4406,3 +4406,10 @@ html[data-theme="dark"] .account-note { background:#22354d; color:#c6d6ec; }
 html[data-theme="dark"] .document-table-scroll { background: #172a40; border-color: #38516c; }
 html[data-theme="dark"] .document-tuition-table :is(thead,.tuition-section) { background: #243e5c; color: #e5efff; }
 html[data-theme="dark"] .document-tuition-table tbody tr:nth-child(even) { background: #1d334d; }
+.document-data-table { min-width: 640px; white-space: normal; }
+.document-data-table :is(th,td) { min-width: 110px; max-width: 360px; overflow-wrap: anywhere; }
+.document-data-table :is(th,td):nth-child(2) { min-width: 160px; }
+.document-data-table :is(th,td):first-child { min-width: 60px; }
+.document-table-scroll:focus-visible { outline: 3px solid #547bff; outline-offset: 3px; }
+.document-data-table tbody tr:hover { background: #edf3fb; }
+html[data-theme="dark"] .document-data-table tbody tr:hover { background: #2b4665; }

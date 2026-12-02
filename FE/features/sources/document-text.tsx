@@ -1,8 +1,12 @@
 import { tuitionTable } from "@/lib/tuition-table";
+import { documentTables } from "@/lib/document-tables";
+import { DataTable } from "./data-table";
 
 export function DocumentText({text, quote=false}: {text:string;quote?:boolean}) {
   const parsed=tuitionTable(text);
-  if (!parsed) return quote ? <blockquote className="source-quote">{text}</blockquote> : <pre className="source-page">{text}</pre>;
+  if (!parsed) return <>{documentTables(text).map((block,i)=>'headers' in block
+    ? <DataTable key={i} headers={block.headers} rows={block.rows} caption="Bảng dữ liệu tài liệu" />
+    : quote ? <blockquote className="source-quote" key={i}>{block.text}</blockquote> : <pre className="source-page" key={i}>{block.text}</pre>)}</>;
   return <div className="document-table-content">
     {parsed.before && <pre className="source-page">{parsed.before}</pre>}
     <div className="document-table-scroll" role="region" aria-label="Bảng học phí" tabIndex={0}>
