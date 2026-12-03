@@ -62,7 +62,7 @@ test("worker lập chỉ mục nhiều lô và chỉ tra cứu hàng Excel sau k
   const bytes = Buffer.from(await book.xlsx.writeBuffer());
   const question = "Tra tuyển sinh Emerald";
   const created = await saveRevision({
-    title: "Bảng tham chiếu", topic: "Học vụ", scope: "Dữ liệu thử",
+    title: "Bảng tham chiếu nội bộ", topic: "Học vụ", scope: "Dữ liệu thử",
     filename: "test.xlsx", kind: "upload", bytes, mime: xlsxMime,
   }, "test-admin");
   assert.equal(await runNextJob(), true);
@@ -79,6 +79,10 @@ test("worker lập chỉ mục nhiều lô và chỉ tra cứu hàng Excel sau k
   assert.equal(found.section, "Sheet Hồ sơ");
   assert.match(found.text, /Hàng 106[\s\S]*424242/);
   assert.doesNotMatch(found.text, /Danh mục thông thường/);
+  // Mô phỏng nguồn cũ có chỉ mục không chứa tên tài liệu.
+  await dbx.prepare("UPDATE chunks_fts SET text='legacy' WHERE id IN (SELECT id FROM chunks WHERE revision_id=?)").run(created.revisionId);
+  const byTitle = await retrieve("Bảng tham chiếu nội bộ");
+  assert.equal(byTitle[0]?.revisionId, created.revisionId);
 });
 
 test("lập chỉ mục lại PDF tạo bản chờ duyệt và chạy OCR lại", async () => {

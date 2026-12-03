@@ -192,6 +192,10 @@ export async function exactTuitionEvidence(
 }
 
 // Kết hợp các cách tìm kiếm để lấy những đoạn nguồn liên quan đến câu hỏi.
+function titleWords(text: string) {
+  return (normalize(text).match(/[a-z0-9]+/g) || []).join(" ");
+}
+
 export async function retrieve(question: string): Promise<Evidence[]> {
   const exam = examQuery(question);
   if (exam) {
@@ -209,16 +213,17 @@ export async function retrieve(question: string): Promise<Evidence[]> {
   // Chỉ đưa các phiên bản đang hoạt động vào tập tìm kiếm của sinh viên.
   const activeRows = (
     await rows<{
-      active_revision: string; issued_on: string | null; effective_from: string | null; effective_until: string | null; scope_key: string | null;
+      active_revision: string; document_title: string; revision_title: string;
+      issued_on: string | null; effective_from: string | null; effective_until: string | null; scope_key: string | null;
     }>(
-      "SELECT d.active_revision,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
+      "SELECT d.active_revision,d.title document_title,r.title_snapshot revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
     )
   ).filter(r => usable(r, question));
   // Nếu không còn phiên bản phù hợp, dừng ngay để không truy vấn toàn bộ kho vector.
   const active = activeRows.map((r) => r.active_revision);
   if (!active.length) return [];
   // Kiểm tra trạng thái nguồn mỗi lượt; khóa đổi ngay khi duyệt, gỡ hay sửa ngày/phạm vi.
-  const fingerprint = activeRows.map(r => [r.active_revision,r.issued_on,r.effective_from,r.effective_until,r.scope_key]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
+  const fingerprint = activeRows.map(r => [r.active_revision,r.document_title,r.revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
   return retrievalCache.get(question, [universityDate(), fingerprint], async () => {
   // Mở rộng cách diễn đạt và tách khóa/mã ngành nhằm hỗ trợ cả từ khóa lẫn ngữ nghĩa.
   const query = expand(question),
@@ -287,6 +292,28 @@ export async function retrieve(question: string): Promise<Evidence[]> {
       )
     : [];
   const byId = new Map(matched.map((c) => [c.id, c]));
+  // Khi người hỏi ghi nguyên tên nguồn, giữ vài đoạn từ nguồn đó dù tìm toàn kho bị lấn bởi tài liệu dài.
+  const normalizedQuestion = ` ${titleWords(question)} `;
+  const named = activeRows.map((source) => ({
+    revision: source.active_revision,
+    name: [source.document_title, source.revision_title].map(titleWords)
+      .filter((title) => title.split(" ").length >= 4 && normalizedQuestion.includes(` ${title} `))
+      .sort((a, b) => b.length - a.length)[0],
+  })).filter((source) => source.name).sort((a, b) => b.name.length - a.name.length).slice(0, 2);
+  const namedRevisions = new Set(named.map((source) => source.revision));
+  const sectionHint = question.split(" — ").slice(1).join(" — ").trim();
+  const namedChunks = await Promise.all(named.map(({ revision }) =>
+    rows<ChunkRow>(
+      `${select} AND c.revision_id=? ORDER BY CASE WHEN c.section=? THEN 0 ELSE 1 END,c.page,c.rowid LIMIT 5`,
+      revision, sectionHint,
+    ),
+  ));
+  for (const chunks of namedChunks) {
+    for (const [index, chunk] of chunks.entries()) {
+      byId.set(chunk.id, chunk);
+      if (!scores.has(chunk.id)) scores.set(chunk.id, 1 / (100 + index));
+    }
+  }
   // Tìm riêng dòng có mã ngành chính xác để không bỏ sót khi dòng nằm ngoài top 100.
   // Câu hỏi diễn đạt lại vẫn có thể tìm được mã nếu dữ liệu nguồn thực sự chứa mã đó.
   if (tuitionQuestion(question) && majorCodes.length) {
@@ -302,6 +329,7 @@ export async function retrieve(question: string): Promise<Evidence[]> {
   for (const [chunkId, score] of scores) {
     const c = byId.get(chunkId);
     if (!c || !usable(c, question)) continue;
+    const namedSource = namedRevisions.has(c.revision_id);
     if (
       tuitionQuestion(question) &&
       cohorts.length &&
@@ -313,7 +341,7 @@ export async function retrieve(question: string): Promise<Evidence[]> {
       continue;
     // Đoạn ít từ trùng cần điểm ngữ nghĩa cao hơn để giảm nguồn không liên quan.
     const lexicalHits = terms.filter((t) => c.search_text.includes(t)).length;
-    if (lexicalHits < 2 && (semanticScores.get(chunkId) || 0) < 0.81) continue;
+    if (!namedSource && lexicalHits < 2 && (semanticScores.get(chunkId) || 0) < 0.81) continue;
     const rowCode = c.text
       .split("\n")
       .find((line) => /^\d+\s*\|/.test(line))
@@ -344,7 +372,7 @@ export async function retrieve(question: string): Promise<Evidence[]> {
       text: c.text,
       scope: c.scope + (c.effective_from && c.effective_until ? "" : " [Chưa xác minh đầy đủ thời hạn hiệu lực; không khẳng định đang có hiệu lực.]"),
       ...(c.source_url ? { url: c.source_url } : {}),
-      score: score + exactBoost,
+      score: score + exactBoost + (namedSource ? 0.06 : 0),
       ...validity(c),
     });
   }

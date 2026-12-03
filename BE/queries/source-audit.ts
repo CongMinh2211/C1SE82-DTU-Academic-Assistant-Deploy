@@ -14,6 +14,7 @@ type Source = {
   section: string | null;
   chunk_count: number;
   indexed_count: number;
+  error: string | null;
   issued_on: string | null;
   effective_from: string | null;
   effective_until: string | null;
@@ -26,7 +27,7 @@ export async function auditSources(page: number) {
     "SELECT COUNT(*) AS total FROM documents WHERE deleted_at IS NULL",
   ))?.total || 0;
   const sources = await rows<Source>(`
-    SELECT d.id,d.title,d.active_revision,r.status,r.raw_path,r.pages_json,
+    SELECT d.id,d.title,d.active_revision,r.status,r.raw_path,r.pages_json,r.error,
       r.issued_on,r.effective_from,r.effective_until,r.scope_key,
       (SELECT COUNT(*) FROM chunks c WHERE c.revision_id=r.id) chunk_count,
       (SELECT COUNT(*) FROM chunks c JOIN chunks_fts f ON f.id=c.id WHERE c.revision_id=r.id) indexed_count,
@@ -65,7 +66,8 @@ export async function auditSources(page: number) {
         retrievalMs = Math.round(performance.now() - started);
       }
     }
-    return { id, title, status, original, pages, chunks, indexed, question, retrieval, retrievalMs };
+    return { id, title, status, original, pages, chunks, indexed, question, retrieval, retrievalMs,
+      ...(status === "failed" ? { error: source.error } : {}) };
   }
   const reports = [];
   for (let offset = 0; offset < sources.length; offset += 3)
