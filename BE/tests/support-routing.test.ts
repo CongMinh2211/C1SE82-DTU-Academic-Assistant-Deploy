@@ -1,3 +1,4 @@
+import { registrationInquiryDraft } from "../../BE/rag/email-context";
 // Mục đích file: Kiểm thử: Phân biệt yêu cầu hỗ trợ học tập với yêu cầu cần truy xuất nguồn.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -33,4 +34,13 @@ test("short SQL practice plans respect both numbers without consulting a model",
   assert.match(plan || "", /5 phút xem lại.*15 phút tự viết.*5 phút chạy thử/);
   assert.equal(sqlStudyPlan("lập lịch ôn SQL trong 3 ngày mỗi ngày 25 phút và cho mình lịch thi DTU"), null);
   assert.equal(sqlStudyPlan("lập kế hoạch ôn thi SQL trong 3 ngày mỗi ngày 02 phút"), null);
+});
+
+test("a routine registration inquiry is a draft with no fabricated university details", () => {
+  const reply = registrationInquiryDraft("Soạn giúp mình email ngắn hỏi Ban Đào tạo về cách đăng ký học phần học lại. Để trống tên, mã sinh viên và thông tin lớp.");
+  assert.match(reply || "", /Kính gửi Ban Đào tạo/);
+  assert.match(reply || "", /đăng ký học phần học lại/);
+  assert.match(reply || "", /\[Mã sinh viên\].*\[Lớp\]/);
+  assert.doesNotMatch(reply || "", /@|https?:|\b20\d{2}\b/);
+  assert.equal(registrationInquiryDraft("Đăng ký học phần học lại ở đâu?"), null);
 });

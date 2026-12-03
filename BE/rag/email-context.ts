@@ -119,3 +119,19 @@ export function fillKnownEmailContext(
   }
   return result;
 }
+
+// Mẫu thư chỉ hỏi quy trình và để người dùng điền thông tin cá nhân.
+export function registrationInquiryDraft(question: string) {
+  const q = normalize(question).replace(/[!?.,]+/g, " ").replace(/\s+/g, " ").trim();
+  const request = q.match(/^(?:soan|viet)(?: giup)?(?: minh| em| toi)? (?:mot )?email(?: ngan)? hoi ban dao tao (?:ve )?(?:cach |thu tuc )?dang ky hoc phan(?: (hoc lai|hoc ghep))?(?: de trong ten ma sinh vien va thong tin lop)?$/);
+  if (!request) return null;
+  const mode = request[1] === "hoc lai" ? " học lại" : request[1] === "hoc ghep" ? " học ghép" : "";
+  const topic = "đăng ký học phần" + mode;
+  return [
+    "Tiêu đề: Xin hướng dẫn " + topic,
+    "Kính gửi Ban Đào tạo,",
+    "Em là [Họ và tên], mã sinh viên [Mã sinh viên], lớp [Lớp]. Em muốn hỏi về cách " + topic + " cho học phần [Tên hoặc mã học phần].",
+    "Em mong Ban Đào tạo hướng dẫn kênh đăng ký, thời hạn và giấy tờ cần chuẩn bị nếu có.",
+    "Em cảm ơn quý Ban.\nTrân trọng,\n[Họ và tên]",
+  ].join("\n\n");
+}

@@ -25,6 +25,7 @@ import {
   accountNameReply,
 } from "./dialogue";
 import type { Turn } from "./dialogue";
+import { registrationInquiryDraft } from "./email-context";
 import {
   explicitTopicShift,
   asksForWebEvidence,
@@ -224,9 +225,9 @@ export async function answerQuestion(
   question = expandAcademicShorthand(question);
   history = history.map(turn => turn.role === "user" ? { ...turn, content: expandAcademicShorthand(turn.content) } : turn);
   const english = isEnglish(question);
-  const studyPlan = documentOnly ? null : sqlStudyPlan(question);
-  if (studyPlan) return {
-    content: studyPlan, status: "conversation", citations: [], retrieval: [],
+  const studyReply = documentOnly ? null : sqlStudyPlan(question) ?? registrationInquiryDraft(question);
+  if (studyReply) return {
+    content: studyReply, status: "conversation", citations: [], retrieval: [],
     reason: "study_support", webStatus: "not_needed",
   };
   // Giữ mã môn khi sinh viên bổ sung lớp ở lượt tiếp theo.

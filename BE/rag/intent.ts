@@ -122,6 +122,7 @@ export async function writeStudySupport(
       modelSettings: { maxOutputTokens: 1600, maxRetries: 0 },
       structuredOutput: {
         schema: z.object({ reply: z.string().min(1).max(6500) }),
+        jsonPromptInjection: true,
       },
     },
   );
