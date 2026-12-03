@@ -32,11 +32,11 @@ function topics(text: string): string[] {
 export function standaloneAcademicLookup(question: string, history: Turn[]) {
   if (history.length) return false;
   const text = normalize(question).trim();
-  if (!topics(text).some((topic) => topic !== "contact") && !/\bquy che dao tao\b/.test(text))
+  if (!topics(text).some((topic) => topic !== "contact") && !/\b(?:quy che dao tao|hoan thi|thi ghep)\b/.test(text))
     return false;
   if (/\b(?:viet|soan|lap ke hoach|tom tat|dich|giai thich (?:doan|phan|van ban)|write|draft|summari[sz]e|translate|explain (?:this|the) (?:text|passage)|make a plan)\b/.test(text))
     return false;
-  return /\b(?:la gi|bao nhieu|the nao|lam sao|o dau|khi nao|gom nhung gi|can gi|dieu kien|thu tuc|co duoc|what|when|where|how|requirements?)\b/.test(text);
+  return /\b(?:la gi|bao nhieu|the nao|lam sao|o dau|khi nao|gom nhung gi|can gi|can lam gi|dieu kien|thu tuc|co duoc|what|when|where|how|requirements?)\b/.test(text);
 }
 
 export function asksForWebEvidence(question: string) {

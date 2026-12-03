@@ -51,7 +51,12 @@ async function withProvider(
     for await (const _ of req) {
       void _;
     }
-    const content = responses[count++];
+    const content = responses[count++] ?? null;
+    if (content === null) {
+      res.writeHead(503, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "fixture unavailable" } }));
+      return;
+    }
     res.writeHead(200, { "content-type": "application/json" });
     res.end(
       JSON.stringify({
@@ -141,4 +146,21 @@ test("invented citation IDs cannot survive a retry or reach a user", async () =>
       assert.ok(!/999|INVENTED/.test(answer.content));
     },
   );
+});
+
+test("provider failure shows relevant original excerpts and ignores unverified websites", async () => {
+  const unofficial: Evidence = {
+    ...evidence[0], id: "W1", chunkId: "web-unverified", documentId: "web",
+    title: "Mức thử nghiệm", sourceTier: "other",
+    text: "Mức thử nghiệm trong bài đăng này là 999 đơn vị.",
+  };
+  await withProvider([null], async () => {
+    const answer = await groundAnswer("Mức thử nghiệm bao nhiêu?", [], [unofficial, ...evidence]);
+    assert.equal(answer.status, "insufficient");
+    assert.equal(answer.reason, "provider_unavailable_sources_shown");
+    assert.equal(answer.citations.length, 1);
+    assert.equal(answer.citations[0].quote, evidence[0].text);
+    assert.match(answer.content, /100 đơn vị.*\[1\]/);
+    assert.doesNotMatch(answer.content, /999/);
+  });
 });

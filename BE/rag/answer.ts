@@ -55,6 +55,7 @@ import {
 } from "./retrieve";
 import { searchUniversityWeb } from "../web-search";
 import { publicWebUrl } from "../official-web";
+import { webRelevance } from "../web-sources";
 import type { Citation } from "@/lib/contracts";
 
 const evidenceSchema = z.object({
@@ -161,6 +162,40 @@ function fallback(
     retrieval: [],
     reason,
     webStatus,
+  };
+}
+
+function sourceFallback(question: string, evidence: Evidence[], english: boolean) {
+  const ranked = evidence
+    .filter((item) => item.documentId !== "web" || item.sourceTier === "official")
+    .map((item) => {
+      const paragraphs = item.text.split(/\n\s*\n/).map((part) => part.trim());
+      const passages = paragraphs
+        .flatMap((part) => part.length > 650 ? part.split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u) : [part])
+        .filter((part) => part.trim().length >= 35)
+        .map((part) => ({ part, score: webRelevance(part, question) }))
+        .sort((a, b) => b.score - a.score);
+      const passage = passages[0];
+      const score = 2 * webRelevance(item.title + " " + item.section, question) + (passage?.score || 0);
+      const quote = passage?.part.trim() || "";
+      return { item, quote: quote.length > 650 ? quote.slice(0, 650) + "…" : quote, score };
+    })
+    .filter(({ quote, score }) => quote && score >= 2)
+    .sort((a, b) => b.score - a.score);
+  const seen = new Set<string>();
+  const citations = ranked.flatMap(({ item, quote }) => {
+    const key = item.url || item.documentId;
+    if (seen.size >= 3 || seen.has(key)) return [];
+    seen.add(key);
+    return [citationFromEvidence({ ...item, text: quote }, String(seen.size))];
+  });
+  if (!citations.length) return null;
+  const introduction = english
+    ? "I found these relevant excerpts. I couldn't finish verifying a complete answer."
+    : "Mình tìm được các đoạn nguồn dưới đây. Mình chưa xác minh xong câu trả lời đầy đủ.";
+  return {
+    citations,
+    content: [introduction, ...citations.map((item) => `“${item.quote}” [${item.id}]`)].join("\n\n"),
   };
 }
 export async function answerQuestion(
@@ -506,24 +541,25 @@ export async function groundAnswer(
       return rest;
     }),
   });
-  const agent = new Agent({
-    id: "academic-grounded-answer",
-    name: "DTU Academic Assistant",
-    instructions: system,
-    model: academicModel(),
-  });
-  const mastra = new Mastra({ agents: { answer: agent }, logger: false });
-  const abortSignal = modelDeadline(24000, signal);
+  const abortSignal = modelDeadline(18000, signal);
   try {
+    const agent = new Agent({
+      id: "academic-grounded-answer",
+      name: "DTU Academic Assistant",
+      instructions: system,
+      model: academicModel(),
+    });
+    const mastra = new Mastra({ agents: { answer: agent }, logger: false });
     const generate = async (input: string) => {
       abortSignal.throwIfAborted();
+      const phase = modelDeadline(12000, abortSignal);
       const result = await mastra.getAgent("answer").generate(input, {
         maxSteps: 1,
-        abortSignal: modelDeadline(17000, abortSignal),
+        abortSignal: phase,
         modelSettings: { maxOutputTokens: 2000, maxRetries: 0 },
         structuredOutput: { schema: draftSchema, jsonPromptInjection: true },
       });
-      abortSignal.throwIfAborted();
+      phase.throwIfAborted();
       return result;
     };
     let draft: Draft | undefined = (await generate(payload)).object;
@@ -629,6 +665,7 @@ export async function groundAnswer(
         );
         continue;
       }
+      const verificationSignal = modelDeadline(8000, abortSignal);
       const checked = await verificationMastra.getAgent("verifier").generate(
         JSON.stringify({
           today: universityDate(),
@@ -648,12 +685,12 @@ export async function groundAnswer(
         }),
         {
           maxSteps: 1,
-          abortSignal: modelDeadline(11000, abortSignal),
+          abortSignal: verificationSignal,
           modelSettings: { maxOutputTokens: 850, maxRetries: 0 },
           structuredOutput: { schema: verdictSchema, jsonPromptInjection: true },
         },
       );
-      abortSignal.throwIfAborted();
+      verificationSignal.throwIfAborted();
       const checks = checked.object?.checks || [];
       review = { attempt, complete: checked.object?.complete === true, checks };
       followUpSafe = checked.object?.followUpSafe === true;
@@ -674,11 +711,15 @@ export async function groundAnswer(
           ).object,
         );
     }
-    if (!accepted || !draft)
+    if (!accepted || !draft) {
+      const excerpts = validationErrors.length > 0
+        && validationErrors.every((error) => error === "no_structured_draft")
+        ? sourceFallback(contextQuestion, evidence, english)
+        : null;
       return {
         ...fallback(
           english,
-          validationErrors.length && !review
+          excerpts ? "provider_unavailable_sources_shown" : validationErrors.length && !review
             ? "invalid_evidence"
             : "grounding_rejected",
           webStatus,
@@ -687,7 +728,9 @@ export async function groundAnswer(
         webCoverage,
         retrieval,
         review,
+        ...excerpts,
       };
+    }
     const citations: Citation[] = [];
     const paragraphs = draft.claims.map((claim) => {
       const refs: string[] = [];
@@ -719,7 +762,14 @@ export async function groundAnswer(
       review,
     };
   } catch (error) {
-    if (signal?.aborted) throw error;
+    if (signal?.aborted && signal.reason?.name !== "TimeoutError") throw error;
+    const excerpts = sourceFallback(contextQuestion, evidence, english);
+    if (excerpts) return {
+      ...fallback(english, "provider_unavailable_sources_shown", webStatus),
+      ...excerpts,
+      webCoverage,
+      retrieval,
+    };
     return {
       ...fallback(english, "provider_unavailable", webStatus),
       webCoverage,
