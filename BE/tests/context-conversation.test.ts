@@ -20,6 +20,9 @@ test("giải thích nối tiếp tra lại đúng câu FAQ của người dùng"
   const history = [user("Điều kiện xét tốt nghiệp?"), ai("Các điều kiện gồm..."),
     user("Tôi chưa hiểu"), ai("Mình tách lại từng ý.")];
   assert.equal(faqExplanationQuestion("Giải thích rõ hơn", history), "Điều kiện xét tốt nghiệp?");
+  assert.equal(faqExplanationQuestion("Giải thích rõ hơn câu trả lời vừa rồi và giữ đúng nguồn nếu có.", history), "Điều kiện xét tốt nghiệp?");
+  assert.equal(faqExplanationQuestion("Tôi chưa hiểu câu trả lời vừa rồi, hãy giải thích dễ hiểu hơn.", history), "Điều kiện xét tốt nghiệp?");
+  assert.match(rewriteAcademicFollowUp("Cho ví dụ minh họa dễ hiểu cho câu trả lời vừa rồi; ghi rõ đó là ví dụ và không bịa quy định.", history) || "", /Điều kiện xét tốt nghiệp/);
   assert.equal(faqExplanationQuestion("Nộp hồ sơ khi nào?", history), undefined);
   assert.equal(faqExplanationQuestion("Giải thích rõ hơn", []), undefined);
 });

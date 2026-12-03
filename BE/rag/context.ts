@@ -108,22 +108,33 @@ export function vagueWithoutContext(question: string, history: Turn[]) {
   );
 }
 
-const followUpFacet = /^(?:tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?|giai thich(?: ro| ky)? hon(?: (?:giup|cho) (?:minh|toi|em))?|(?:toi |minh |em )?chua hieu|cho(?: minh| toi| em)? vi du(?: cu the)?|han (?:nop|chot)(?: la)? (?:khi nao|ngay nao)|nop (?:don |ho so )?o dau|can (?:nop |mang )?(?:nhung )?giay to gi|what is the deadline|explain (?:it|that|further)|where (?:do i|can i) (?:submit|apply))$/;
+const followUpFacet = /^(?:tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?|giai thich(?: ro| ky)? hon(?: (?:giup|cho) (?:minh|toi|em))?|(?:toi |minh |em )?chua hieu|cho(?: minh| toi| em)? vi du(?: cu the)?|dieu kien lien quan|han (?:nop|chot)(?: la)? (?:khi nao|ngay nao)|nop (?:don |ho so )?o dau|can (?:nop |mang )?(?:nhung )?giay to gi|what is the deadline|explain (?:it|that|further)|where (?:do i|can i) (?:submit|apply))$/;
+
+const followUpButtons = new Map([
+  ["giai thich ro hon cau tra loi vua roi va giu dung nguon neu co", "giai thich ro hon"],
+  ["toi chua hieu cau tra loi vua roi hay giai thich de hieu hon", "toi chua hieu"],
+  ["cho vi du minh hoa de hieu cho cau tra loi vua roi ghi ro do la vi du va khong bia quy dinh", "cho vi du"],
+  ["nhung dieu kien lien quan den noi dung vua hoi la gi", "dieu kien lien quan"],
+]);
+
+function followUpKey(text: string) {
+  const key = normalize(text).replace(/[?!.;,]+/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/^(?:vay |the )/, "").replace(/ (?:a|nhe|voi)$/, "").trim();
+  return followUpButtons.get(key) || key;
+}
 
 export function faqExplanationQuestion(question: string, history: Turn[]) {
   const isExplanation = (text: string) =>
-    /^(?:giai thich(?: ro| ky)? hon|(?:toi |minh |em )?chua hieu|explain (?:it|that|further))[\s?.!]*$/.test(normalize(text).trim());
+    /^(?:giai thich(?: ro| ky)? hon|(?:toi |minh |em )?chua hieu|explain (?:it|that|further))$/.test(followUpKey(text));
   if (!isExplanation(question)) return undefined;
-  return history.filter((turn) => turn.role === "user" && !isExplanation(turn.content)).at(-1)?.content;
+  return history.filter((turn) => turn.role === "user" && !followUpFacet.test(followUpKey(turn.content))).at(-1)?.content;
 }
 
 // Chỉ lấy chủ đề từ câu sinh viên đã hỏi trong hội thoại hiện tại. Không dùng nội dung AI làm bằng chứng.
 export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
-  const clean = (text: string) => normalize(text).trim().replace(/[?!.]+$/g, "")
-    .replace(/^(?:vay |the )/, "").replace(/ (?:a|nhe|voi)$/, "").trim();
-  if (!followUpFacet.test(clean(question))) return null;
+  if (!followUpFacet.test(followUpKey(question))) return null;
   const users = history.filter(turn => turn.role === "user").map(turn => turn.content);
-  const anchor = users.findLastIndex(text => !followUpFacet.test(clean(text)));
+  const anchor = users.findLastIndex(text => !followUpFacet.test(followUpKey(text)));
   if (anchor < 0 || (!topics(users[anchor]).length && !standaloneAcademicLookup(users[anchor], [])
       && !/\b(?:hoan thi|thi ghep|bao luu|rut hoc phan|ren luyen|khoa luan|do an|capstone)\b/.test(normalize(users[anchor])))) return null;
   return [users[anchor], users.slice(anchor + 1).at(-1), question].filter(Boolean).join(" — ");
