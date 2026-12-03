@@ -76,7 +76,7 @@ export async function chat(request: Request) {
     return await conversationDetail(prior.conversation_id, user.id);
   }
   // Áp dụng giới hạn theo người dùng sau khi loại các lần gửi lại cùng requestId.
-  await rateLimit(`chat:${user.id}`, 20, 3600);
+  await rateLimit(`chat:${user.id}`, 40, 3600);
   const conversationId = input.conversationId || id();
   // Chỉ lấy một phần lịch sử của chính người dùng để duy trì ngữ cảnh và giới hạn dữ liệu gửi AI.
   const previous = input.conversationId

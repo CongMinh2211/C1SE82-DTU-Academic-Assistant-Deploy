@@ -2835,6 +2835,12 @@ textarea:focus,
     animation: home-question-glow 2s ease-in-out 280ms 1;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-composer:not(:focus-within) {
+    animation: home-question-glow 1.8s ease-in-out 200ms 1;
+  }
+}
+
 @keyframes home-question-glow {
   0%, 100% { box-shadow: 0 0 0 0 #3b84ff00, 0 8px 24px #2866aa26; }
   32% { border-color: #438cff; box-shadow: 0 0 0 5px #3b84ff38, 0 6px 30px #3b84ff52; }

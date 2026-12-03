@@ -14,7 +14,7 @@ function pdfMarkdown(text: string) {
 // Chạy OCR cục bộ trong worker; không gửi hình ảnh hoặc nội dung ra mạng.
 export async function recognizeImage(image: Uint8Array): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn("tesseract", ["stdin", "stdout", "-l", "vie+eng", "--psm", "3"], { windowsHide: true });
+    const child = spawn("tesseract", ["stdin", "stdout", "-l", "vie+eng", "--psm", "3"], { windowsHide: true, env: { ...process.env, OMP_THREAD_LIMIT: "1" } });
     let result = "";
     // Nhiều sự kiện của tiến trình có thể cùng xảy ra; chỉ hoàn tất Promise một lần.
     let settled = false;
@@ -49,9 +49,11 @@ export async function extractPdfPages(parser: Parser, recognize = recognizeImage
   let ocrPages = 0;
   // Xử lý từng trang riêng để giữ đúng số trang phục vụ trích dẫn về sau.
   for (const page of result.pages) {
-    const embedded = await parser.getImage({ partial: [page.num], imageThreshold: 160, imageBuffer: false, imageDataUrl: false });
-    // Trang ít chữ hoặc chứa ảnh lớn cần OCR, kể cả khi PDF có sẵn một phần văn bản.
-    const needsOcr = page.text.trim().length < 25 || embedded.pages.some((p) => p.images.length > 0);
+    const original = page.text.trim();
+    // Bỏ bước giải mã ảnh nhúng khi đã biết trang là bản scan.
+    const needsOcr = original.length < 25 || (await parser.getImage({
+      partial: [page.num], imageThreshold: 160, imageBuffer: false, imageDataUrl: false,
+    })).pages.some((p) => p.images.length > 0);
     if (!needsOcr) { pages.push({ page: page.num, text: pdfMarkdown(page.text) }); continue; }
     // Giới hạn số trang OCR cho mỗi tài liệu để tránh một tệp chiếm worker quá lâu.
     if (++ocrPages > 80) throw new Error("Tài liệu vượt giới hạn 80 trang cần OCR; hãy chia nhỏ tài liệu.");
@@ -59,7 +61,6 @@ export async function extractPdfPages(parser: Parser, recognize = recognizeImage
     if (!rendered.pages[0]?.data?.length) throw new Error(`Không thể đọc ảnh trang ${page.num}.`);
     const scanned = await recognize(rendered.pages[0].data);
     // Tránh bỏ sót chữ nằm trong hình khi trang đã có một phần văn bản gốc.
-    const original = page.text.trim();
     if (!scanned && original.length < 25) throw new Error(`Không nhận diện được nội dung trang ${page.num}; cần kiểm tra bản gốc.`);
     // Giữ cả chữ gốc và chữ nhận dạng; đánh dấu OCR để người đọc đối chiếu với PDF.
     const text = original && scanned ? `${original}\n\n[Nội dung nhận diện từ ảnh - cần đối chiếu bản gốc]\n${scanned}` : original || scanned;
