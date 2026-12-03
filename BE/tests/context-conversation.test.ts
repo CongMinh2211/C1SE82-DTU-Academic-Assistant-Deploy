@@ -1,11 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tuitionFollowUp, explicitTopicShift } from "../rag/context";
+import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp } from "../rag/context";
 import { questionCohorts, questionMajorCodes } from "../rag/retrieve";
 
 type Turn = { role: "user" | "assistant"; content: string };
 const user = (content: string): Turn => ({role:"user",content});
 const ai = (content: string): Turn => ({role:"assistant",content});
+
+test("giải thích và hỏi nơi nộp tiếp nối chủ đề học vụ gần nhất", () => {
+  const history = [user("Học phí K29 là bao nhiêu?"), ai("Mức phí là 100."),
+    user("Thủ tục hoãn thi Giáo dục thể chất"), ai("Bạn cần làm theo hướng dẫn.")];
+  assert.match(rewriteAcademicFollowUp("Vậy nộp đơn ở đâu ạ?", history) || "", /hoãn thi Giáo dục thể chất/);
+  assert.match(rewriteAcademicFollowUp("Tôi chưa hiểu", history) || "", /hoãn thi/);
+  assert.equal(rewriteAcademicFollowUp("Điều kiện tốt nghiệp là gì?", history), null);
+  assert.doesNotMatch(rewriteAcademicFollowUp("Cho ví dụ cụ thể", history) || "", /Mức phí|100/);
+});
 
 test("hỏi nhiều lượt giữ khóa, chương trình và ngành người dùng cung cấp", () => {
   const history = [user("Tìm hiểu về học phí"), ai("Bạn muốn tra theo khóa nào?"), user("K29 CMU mới nhất"), ai("Bạn muốn tra ngành nào?")];

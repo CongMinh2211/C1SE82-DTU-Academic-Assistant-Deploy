@@ -6,11 +6,11 @@ import path from "node:path";
 import { chunkPages } from "../rag/parser";
 import { extractPdfPages } from "../ocr";
 import ExcelJS from "exceljs";
-import { xlsxMime } from "../document-format";
 
 const dir = await mkdtemp(path.join(tmpdir(), "dtu-ocr-retrieval-"));
 process.env.APP_DATA_DIR = dir;
 delete process.env.DATABASE_URL;
+const { xlsxMime } = await import("../document-format");
 const { db, row } = await import("../db");
 const { queueReindex, publishRevision, runNextJob, saveRevision } = await import("../knowledge");
 const { exactTuitionEvidence, retrieve } = await import("../rag/retrieve");

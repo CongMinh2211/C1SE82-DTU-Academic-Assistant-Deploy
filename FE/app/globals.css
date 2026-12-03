@@ -2825,6 +2825,20 @@ textarea:focus,
 .hero-hint-icon { color:#f2b317; }
 .student-hero .question-composer { border:1px solid #9bcaff; box-shadow:0 8px 24px #2866aa26; }
 .student-hero .question-composer > .btn { background:#145af1; border-color:#145af1; }
+.student-hero .home-question-highlight:focus-within {
+  border-color: #3478ee;
+  outline: 3px solid #3478ee30;
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .student-hero .home-question-highlight {
+    animation: home-question-glow 2s ease-in-out 280ms 1;
+  }
+}
+@keyframes home-question-glow {
+  0%, 100% { box-shadow: 0 0 0 0 #3b84ff00, 0 8px 24px #2866aa26; }
+  32% { border-color: #438cff; box-shadow: 0 0 0 5px #3b84ff38, 0 6px 30px #3b84ff52; }
+}
 .hero-suggestions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:#165bf1; font-size:12px; }
 .hero-suggestions button { border:1px solid #d6e8ff; border-radius:999px; background:#ffffffcc; color:#214c86; padding:7px 10px; cursor:pointer; }
 .hero-suggestions button:hover { background:white; border-color:#89b8ff; }

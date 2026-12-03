@@ -250,6 +250,8 @@ export async function answerQuestion(
       fallback: (reason) => fallback(english, reason),
     });
   }
+  const approvedFaq = await lookupApprovedFaq(question);
+  if (approvedFaq) return approvedFaq;
   // Tra danh bạ trước bước hỏi làm rõ để tên hoặc lượt bổ sung tên không bị bỏ qua.
   // Giữ đúng giảng viên ở lượt yêu cầu giải thích, chỉ khi câu trả lời trước có link hồ sơ cá nhân.
   const previousAssistant = [...history].reverse().find(turn => turn.role === "assistant");
@@ -287,9 +289,6 @@ export async function answerQuestion(
       reason: "conversational",
       webStatus: "not_needed",
     };
-  // FAQ đã duyệt và còn nguồn hợp lệ có thể trả lời ngay mà không gọi mô hình.
-  const approvedFaq = await lookupApprovedFaq(question);
-  if (approvedFaq) return approvedFaq;
   // Với câu hỏi tiếp về học phí, dùng tham số người dùng đã nêu trước đó để tìm bảng chính xác.
   const structuredQuestion = tuitionFollowUp(question, history) || question;
   if (tuitionLookupSpec(structuredQuestion)) {
@@ -444,7 +443,8 @@ export async function answerQuestion(
     signal?.throwIfAborted();
     // Keep the grounded lookup path available if planning is unavailable.
   }
-  const localFirst = web && standaloneAcademicLookup(question, history)
+  const localFirst = web && (standaloneAcademicLookup(question, history)
+    || !!rewriteAcademicFollowUp(question, history))
     && !asksForWebEvidence(contextQuestion);
   const searchWeb = () =>
     searchUniversityWeb(contextQuestion, signal, searchQueries).catch(() => null);
@@ -536,6 +536,7 @@ export async function groundAnswer(
     question,
     resolvedQuestion: contextQuestion,
     history: history.slice(-12),
+    clarificationPolicy: "Reuse context from prior user turns. Answer the supported part first, with conditions when useful. Ask one question only if a missing detail prevents even a useful conditional answer. Treat previous assistant replies as context, not evidence.",
     EVIDENCE: evidence.map(({ score, ...rest }) => {
       void score;
       return rest;

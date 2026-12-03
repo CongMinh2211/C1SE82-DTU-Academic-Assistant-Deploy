@@ -15,6 +15,8 @@ import { documentList } from "@/server/queries/documents";
 import { conversationDetail } from "@/server/chat";
 import { feedbackContext } from "@/server/feedback";
 import { historyPage } from "@/server/conversations";
+import { eligibleFaqs } from "@/server/rag/faq-answer";
+import { auditSources } from "@/server/queries/source-audit";
 import type { Citation } from "@/lib/contracts";
 
 function parts(request: Request) {
@@ -64,9 +66,11 @@ export const getResource = async (request: Request) => {
     );
   // Sinh viên chỉ nhận FAQ đã xuất bản có đoạn nguồn thuộc tài liệu còn hoạt động.
   if (path[0] === "faqs")
-    return await rows(
-      `SELECT f.*,r.title_snapshot source_title,c.page FROM faqs f LEFT JOIN chunks c ON c.id=f.source_chunk LEFT JOIN revisions r ON r.id=c.revision_id LEFT JOIN documents d ON d.id=c.document_id WHERE f.status='published' AND d.active_revision=c.revision_id AND d.deleted_at IS NULL ORDER BY f.updated_at DESC`,
-    );
+    return (await eligibleFaqs()).map(faq => ({
+      id: faq.id, question: faq.question, answer: faq.answer, topic: faq.topic,
+      source_chunk: faq.chunk_id, status: "published", updated_at: faq.updated_at,
+      source_title: faq.title, page: faq.page,
+    }));
   if (path[0] === "faq-source" && path[1]) {
     // Tìm nguồn gắn với FAQ và kiểm tra lại trạng thái xuất bản trước khi trả tài liệu.
     const source = await row<{
@@ -227,6 +231,12 @@ export const getResource = async (request: Request) => {
       return await usageReport(days, topic);
     }
     if (path[1] === "upload-config") return { direct: cloudSourceStorage() };
+    if (path[1] === "source-audit") {
+      const page = Number(new URL(request.url).searchParams.get("page") || 1);
+      if (!Number.isSafeInteger(page) || page < 1 || page > 1000)
+        throw new HttpError(400, "Trang kiểm tra nguồn chưa hợp lệ.");
+      return auditSources(page);
+    }
     if (path[1] === "documents")
       return path[2]
         ? {

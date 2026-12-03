@@ -1,13 +1,14 @@
 // Mục đích file: Tìm FAQ đã duyệt trùng câu hỏi và trả lời trực tiếp khi nguồn tham chiếu còn hoạt động.
-import { EvidenceCache } from "./evidence-cache";
-import { universityDate } from "./date";
-import { isPreferredSource } from "./source-preference";
-import { currentlyUsable } from "./source-validity";
+import { asksForWebEvidence } from "./context";
+import { currentlyUsable, usableForQuestion } from "./source-validity";
 import { rows } from "../db";
 import { normalize } from "./parser";
 import type { Answer } from "./answer";
 
 type ApprovedFaq = {
+  id?: string;
+  topic?: string;
+  updated_at?: string;
   question: string;
   answer: string;
   chunk_id: string;
@@ -23,8 +24,6 @@ type ApprovedFaq = {
   source_url: string | null;
   issued_on?: string | null; effective_from?: string | null; effective_until?: string | null; scope_key?: string | null;
 };
-
-const faqCache = new EvidenceCache<Answer | null>();
 
 // Chỉ ghép câu hỏi trùng sau khi chuẩn hóa dấu câu; không đoán ý cho FAQ khác.
 export function faqQuestionKey(value: string) {
@@ -56,7 +55,7 @@ export function approvedFaqAnswer(
   // Trả nguyên câu trả lời đã duyệt và gắn đoạn nguồn thay vì gọi mô hình.
   const source = matches[0];
   return {
-    content: `${source.answer.trim()} [1]`,
+    content: `${source.answer.trim()} [1]${source.effective_from && source.effective_until ? "" : "\n\nNguồn đã công bố chưa có đủ mốc hiệu lực được xác nhận."}`,
     status: "answered",
     reason: "approved_faq",
     webStatus: "not_needed",
@@ -80,22 +79,34 @@ export function approvedFaqAnswer(
   };
 }
 
-export async function lookupApprovedFaq(question: string) {
+export async function eligibleFaqs() {
   // Chỉ lấy FAQ đã công bố có đoạn nguồn thuộc phiên bản tài liệu hiện đang hoạt động.
   const candidates =
-    await rows<ApprovedFaq>(`SELECT f.question,f.answer,c.id chunk_id,c.document_id,c.revision_id,
+    await rows<ApprovedFaq>(`SELECT f.id,f.question,f.answer,f.topic,f.updated_at,c.id chunk_id,c.document_id,c.revision_id,
     c.page,c.page_end,c.section,c.text,r.title_snapshot title,r.scope_snapshot scope,r.version,r.source_url,r.issued_on,r.effective_from,r.effective_until,r.scope_key
     FROM faqs f JOIN chunks c ON c.id=f.source_chunk JOIN revisions r ON r.id=c.revision_id
     JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id
-    WHERE f.status='published' AND d.deleted_at IS NULL AND r.status='published'`);
-  // Luôn đọc trạng thái FAQ và nguồn hiện hành. Phiên bản mới trong cùng phạm vi cũng phải làm thay đổi khóa cache.
-  const liveSources = await rows<{id:string;issued_on:string|null;effective_from:string|null;effective_until:string|null;scope_key:string|null}>("SELECT r.id,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM revisions r JOIN documents d ON d.active_revision=r.id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published' ORDER BY r.id");
-  // Ngày, nội dung FAQ và metadata phiên bản đều tham gia khóa để thay đổi nguồn không giữ cache cũ.
-  const fingerprint = [universityDate(), candidates, liveSources];
-  return faqCache.get(faqQuestionKey(question), fingerprint, async () => {
-    const eligible = candidates.filter(currentlyUsable);
-    // Sau lọc thời gian, kiểm tra thêm nguồn ưu tiên trong cùng phạm vi trước khi trả lời.
-    const preferred = await Promise.all(eligible.map(source => isPreferredSource(source, question)));
-    return approvedFaqAnswer(question, eligible.filter((_, index) => preferred[index]));
+    WHERE f.status='published' AND d.deleted_at IS NULL AND r.status='published' ORDER BY f.updated_at DESC`);
+  if (!candidates.length) return [];
+  const liveSources = await rows<Pick<ApprovedFaq, "issued_on" | "effective_from" | "effective_until" | "scope_key">>(
+    "SELECT r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM revisions r JOIN documents d ON d.active_revision=r.id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published' AND r.scope_key IS NOT NULL",
+  );
+  const newest = new Map<string, string>();
+  for (const source of liveSources) {
+    if (!source.scope_key || !source.issued_on || !source.effective_from || !source.effective_until || !currentlyUsable(source)) continue;
+    if ((newest.get(source.scope_key) || "") < source.issued_on) newest.set(source.scope_key, source.issued_on);
+  }
+  const grouped = Map.groupBy(candidates, (source) => faqQuestionKey(source.question));
+  return candidates.filter((source) => {
+    const key = faqQuestionKey(source.question);
+    if (!key || grouped.get(key)?.length !== 1 || !source.answer.trim() || !source.text.trim() || !usableForQuestion(source, source.question)) return false;
+    if ((!source.effective_from || !source.effective_until) && asksForWebEvidence(source.question)) return false;
+    if (/\b20\d{2}\b/.test(source.question) || !source.scope_key) return true;
+    const newer = newest.get(source.scope_key);
+    return !newer || (!!source.issued_on && source.issued_on >= newer);
   });
+}
+
+export async function lookupApprovedFaq(question: string) {
+  return approvedFaqAnswer(question, await eligibleFaqs());
 }

@@ -29,7 +29,7 @@ export function HomeHero({ask, name, language="vi",publicView=false}:{ask:(q:str
             <span className="hero-pointing-hand" aria-hidden="true">👇</span>
           </label>
           <form
-            className="question-composer"
+            className="question-composer home-question-highlight"
             onSubmit={(e) => {
               e.preventDefault();
               ask(input);
