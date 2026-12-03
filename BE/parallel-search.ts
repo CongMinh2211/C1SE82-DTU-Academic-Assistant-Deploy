@@ -39,10 +39,6 @@ async function connect(signal: AbortSignal) {
       ),
       { signal, timeout: 12000 },
     );
-    // Chỉ tiếp tục nếu dịch vụ thực sự công bố công cụ tìm kiếm web.
-    const tools = await client.listTools({}, { signal, timeout: 12000 });
-    if (!tools.tools.some((tool) => tool.name === "web_search"))
-      throw new Error("Search tool unavailable");
     return client;
   } catch (error) {
     // Khi kết nối hoặc kiểm tra công cụ thất bại, đóng client rồi báo lỗi cho nơi gọi.
@@ -51,10 +47,14 @@ async function connect(signal: AbortSignal) {
   }
 }
 export async function parallelSearchReady(signal: AbortSignal) {
-  // Thử kết nối và đóng ngay để kiểm tra dịch vụ có sẵn hay không.
+  // Chỉ kiểm tra danh sách công cụ ở health check, tránh thêm lượt mạng khi tra cứu.
   const client = await connect(signal);
-  await client.close();
-  return true;
+  try {
+    const tools = await client.listTools({}, { signal, timeout: 12000 });
+    return tools.tools.some((tool) => tool.name === "web_search");
+  } finally {
+    await client.close();
+  }
 }
 export async function parallelSearch(query: string, signal: AbortSignal) {
   // Mỗi lần tìm sử dụng một client riêng và luôn đóng client ở khối finally.

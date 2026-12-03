@@ -230,7 +230,6 @@ export async function searchOfficial(
           : query;
   const links: string[] = [];
   const linkScores = new Map<string, number>();
-  let searchAvailable = false;
   // A student can also supply a related public article directly. The page must
   // actually mention Duy Tan; a search snippet is never used as evidence.
   for (const value of query.match(/https:\/\/[^\s<>"']+/g) || []) {
@@ -243,17 +242,21 @@ export async function searchOfficial(
   const webSignal = signal
     ? AbortSignal.any([signal, AbortSignal.timeout(25000)])
     : AbortSignal.timeout(25000);
-  for (const term of [
-    ...new Set([...searchQueries.slice(0, 1), searchTerm]),
-  ].slice(0, 2)) {
-    try {
-      const result = await fetchOfficial("https://duytan.edu.vn/Search", {
+  const discoverySignal = AbortSignal.any([webSignal, AbortSignal.timeout(4000)]);
+  const searches = [...new Set([...searchQueries.slice(0, 1), searchTerm])];
+  const results = await Promise.allSettled(
+    searches.map((term) =>
+      fetchOfficial("https://duytan.edu.vn/Search", {
         method: "POST",
-        signal: webSignal,
+        signal: discoverySignal,
         body: new URLSearchParams({ skey: term.slice(0, 120) }).toString(),
-      });
+      }),
+    ),
+  );
+  for (const search of results) {
+    if (search.status === "fulfilled") {
+      const result = search.value;
       const $ = load(result.bytes.toString("utf8"));
-      searchAvailable = true;
       $("#searchresults a[href]").each((_i, el) => {
         try {
           const href = publicWebUrl(
@@ -269,11 +272,9 @@ export async function searchOfficial(
           );
         } catch {}
       });
-    } catch {
-      signal?.throwIfAborted();
     }
   }
-  if (!searchAvailable && !links.length)
+  if (results.every((result) => result.status === "rejected") && !links.length)
     throw new Error("University search unavailable");
   const terms = normalize(query).match(/[a-z0-9]{3,}/g) || [];
   const fetched = await Promise.allSettled(
@@ -315,7 +316,7 @@ export async function searchOfficial(
         }
       }),
   );
-  signal?.throwIfAborted();
+  // Trả các trang đọc xong khi hết ngân sách web; caller kiểm tra yêu cầu bị hủy.
   return fetched.flatMap((r) =>
     r.status === "fulfilled" && r.value ? [r.value] : [],
   );

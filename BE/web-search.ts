@@ -269,12 +269,14 @@ export async function searchUniversityWeb(
     return { ...cached.result, cacheHit: true };
   const webTimeout = AbortSignal.timeout(8500);
   const webSignal = signal ? AbortSignal.any([signal, webTimeout]) : webTimeout;
+  // Dành thời gian để tải trang gốc ngay cả khi một truy vấn khám phá bị chậm.
+  const discoverySignal = AbortSignal.any([webSignal, AbortSignal.timeout(4000)]);
   const terms = [...new Set(searchTerms.length ? searchTerms : [query])].slice(
     0,
     2,
   );
   const discovery = Promise.allSettled(
-    terms.map((term) => discoverGlobal(term, webSignal)),
+    terms.map((term) => discoverGlobal(term, discoverySignal)),
   );
   const native = searchOfficial(query, webSignal, searchTerms);
   const reading = discovery.then(async (results) => {
