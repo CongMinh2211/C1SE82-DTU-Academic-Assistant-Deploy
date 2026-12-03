@@ -110,6 +110,13 @@ export function vagueWithoutContext(question: string, history: Turn[]) {
 
 const followUpFacet = /^(?:tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?|giai thich(?: ro| ky)? hon(?: (?:giup|cho) (?:minh|toi|em))?|(?:toi |minh |em )?chua hieu|cho(?: minh| toi| em)? vi du(?: cu the)?|han (?:nop|chot)(?: la)? (?:khi nao|ngay nao)|nop (?:don |ho so )?o dau|can (?:nop |mang )?(?:nhung )?giay to gi|what is the deadline|explain (?:it|that|further)|where (?:do i|can i) (?:submit|apply))$/;
 
+export function faqExplanationQuestion(question: string, history: Turn[]) {
+  const isExplanation = (text: string) =>
+    /^(?:giai thich(?: ro| ky)? hon|(?:toi |minh |em )?chua hieu|explain (?:it|that|further))[\s?.!]*$/.test(normalize(text).trim());
+  if (!isExplanation(question)) return undefined;
+  return history.filter((turn) => turn.role === "user" && !isExplanation(turn.content)).at(-1)?.content;
+}
+
 // Chỉ lấy chủ đề từ câu sinh viên đã hỏi trong hội thoại hiện tại. Không dùng nội dung AI làm bằng chứng.
 export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
   const clean = (text: string) => normalize(text).trim().replace(/[?!.]+$/g, "")

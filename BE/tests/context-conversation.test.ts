@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp } from "../rag/context";
+import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp, faqExplanationQuestion } from "../rag/context";
 import { questionCohorts, questionMajorCodes } from "../rag/retrieve";
 
 type Turn = { role: "user" | "assistant"; content: string };
@@ -14,6 +14,14 @@ test("giải thích và hỏi nơi nộp tiếp nối chủ đề học vụ g�
   assert.match(rewriteAcademicFollowUp("Tôi chưa hiểu", history) || "", /hoãn thi/);
   assert.equal(rewriteAcademicFollowUp("Điều kiện tốt nghiệp là gì?", history), null);
   assert.doesNotMatch(rewriteAcademicFollowUp("Cho ví dụ cụ thể", history) || "", /Mức phí|100/);
+});
+
+test("giải thích nối tiếp tra lại đúng câu FAQ của người dùng", () => {
+  const history = [user("Điều kiện xét tốt nghiệp?"), ai("Các điều kiện gồm..."),
+    user("Tôi chưa hiểu"), ai("Mình tách lại từng ý.")];
+  assert.equal(faqExplanationQuestion("Giải thích rõ hơn", history), "Điều kiện xét tốt nghiệp?");
+  assert.equal(faqExplanationQuestion("Nộp hồ sơ khi nào?", history), undefined);
+  assert.equal(faqExplanationQuestion("Giải thích rõ hơn", []), undefined);
 });
 
 test("hỏi nhiều lượt giữ khóa, chương trình và ngành người dùng cung cấp", () => {

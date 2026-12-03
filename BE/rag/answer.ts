@@ -28,6 +28,7 @@ import {
   explicitTopicShift,
   asksForWebEvidence,
   standaloneAcademicLookup,
+  faqExplanationQuestion,
   tuitionFollowUp,
   rewriteAcademicFollowUp,
   vagueWithoutContext,
@@ -250,8 +251,19 @@ export async function answerQuestion(
       fallback: (reason) => fallback(english, reason),
     });
   }
-  const approvedFaq = await lookupApprovedFaq(question);
-  if (approvedFaq) return approvedFaq;
+  const faqQuestion = faqExplanationQuestion(question, history);
+  const approvedFaq = await lookupApprovedFaq(faqQuestion || question);
+  if (approvedFaq) {
+    if (!faqQuestion) return approvedFaq;
+    const parts = approvedFaq.content.split(/\n+/).map((part) => part.trim()).filter(Boolean);
+    return {
+      ...approvedFaq,
+      content: [
+        english ? "Here are the points from the previous answer." : "Mình tách lại câu trả lời trước thành các ý dễ theo dõi.",
+        ...parts,
+      ].join("\n\n"),
+    };
+  }
   // Tra danh bạ trước bước hỏi làm rõ để tên hoặc lượt bổ sung tên không bị bỏ qua.
   // Giữ đúng giảng viên ở lượt yêu cầu giải thích, chỉ khi câu trả lời trước có link hồ sơ cá nhân.
   const previousAssistant = [...history].reverse().find(turn => turn.role === "assistant");
