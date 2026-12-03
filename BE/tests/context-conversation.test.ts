@@ -88,6 +88,9 @@ test("trả lời FAQ có nguồn theo phạm vi, không trộn Capstone 2 và g
   const graduation = reviewedDtuAnswer(question, "2026-12-04")!;
   assert.match(graduation.content, /2,00\/4,00/);
   assert.match(graduation.citations[0].scope, /1411\/TB-DHDT/);
+  assert.match(graduation.citations[0].url || "", /\.pdf$/);
+  assert.equal(graduation.citations[0].page, 6);
+  assert.match(graduation.content, /5,5 điểm/);
   assert.equal(reviewedDtuAnswer(question, "2027-02-01"), null);
 });
 
