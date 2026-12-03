@@ -18,6 +18,7 @@ import {
   isEnglish,
   isRepair,
   obviousStudyTask,
+  sqlStudyPlan,
   asksForContact,
   conversationRecall,
   conversationSummary,
@@ -223,6 +224,11 @@ export async function answerQuestion(
   question = expandAcademicShorthand(question);
   history = history.map(turn => turn.role === "user" ? { ...turn, content: expandAcademicShorthand(turn.content) } : turn);
   const english = isEnglish(question);
+  const studyPlan = documentOnly ? null : sqlStudyPlan(question);
+  if (studyPlan) return {
+    content: studyPlan, status: "conversation", citations: [], retrieval: [],
+    reason: "study_support", webStatus: "not_needed",
+  };
   // Giữ mã môn khi sinh viên bổ sung lớp ở lượt tiếp theo.
   const examQuestion = resolveExamQuestion(question, history);
   if (examQuestion) {

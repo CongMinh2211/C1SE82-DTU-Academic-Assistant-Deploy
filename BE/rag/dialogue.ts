@@ -188,6 +188,31 @@ export function isRepair(question: string, history: Turn[]) {
   );
 }
 
+// Các lịch ôn đơn giản có thể trả ngay bằng bài thực hành gợi ý, không cần tra quy định.
+export function sqlStudyPlan(question: string) {
+  const q = normalize(question).replace(/[,.!?]+/g, " ").replace(/\s+/g, " ").trim();
+  const match = q.match(/^(?:giup (?:minh|em|toi) )?(?:lap |len )(?:lich|ke hoach) on (?:tap|thi) sql (?:trong )?([2-7]) ngay moi ngay (\d{2,3}) phut$/);
+  if (!match) return null;
+  const days = Number(match[1]), minutes = Number(match[2]);
+  if (minutes < 15 || minutes > 180) return null;
+  const review = Math.floor(minutes / 5);
+  const practice = minutes - 2 * review;
+  const tasks = [
+    "SELECT và WHERE. Dùng bảng SinhVien để lọc theo lớp, tìm tên theo mẫu rồi sắp xếp kết quả.",
+    "JOIN. Ghép bảng SinhVien và DangKy, sau đó dùng LEFT JOIN để tìm sinh viên chưa đăng ký môn nào.",
+    "GROUP BY và HAVING. Đếm số sinh viên theo từng lớp rồi lọc các lớp có từ 10 sinh viên.",
+    "Truy vấn con. Tìm sinh viên có điểm cao hơn điểm trung bình của lớp.",
+    "CTE. Tách bước tính điểm trung bình và bước lọc kết quả thành hai phần dễ kiểm tra.",
+    "Ôn lỗi thường gặp. Tạo dữ liệu có NULL và hàng trùng, rồi thử so sánh kết quả của JOIN và COUNT.",
+    "Bài tổng hợp. Tự viết một báo cáo theo lớp, có tổng số sinh viên và số người đã đăng ký môn.",
+  ];
+  return [
+    "Lịch ôn SQL gợi ý trong " + days + " ngày, mỗi ngày " + minutes + " phút.",
+    ...tasks.slice(0, days).map((task, index) => "Ngày " + (index + 1) + " · " + task),
+    "Mỗi buổi dành " + review + " phút xem lại cú pháp, " + practice + " phút tự viết truy vấn và " + review + " phút chạy thử, ghi lại lỗi.",
+  ].join("\n\n");
+}
+
 export function dialogueFallback(question: string, english: boolean) {
   if (/\b(gpa|mydtu|diem ca nhan|ho so ca nhan)\b/.test(normalize(question)))
     return english
