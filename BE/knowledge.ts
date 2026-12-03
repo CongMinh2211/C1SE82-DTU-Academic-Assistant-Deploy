@@ -6,7 +6,7 @@ import { pdfParser } from "./pdf";
 import { maxUploadBytes } from "./config";
 import { readSource, writeSource } from "./source-storage";
 export { sourcePath } from "./source-storage";
-import { db, row, rows, now, id, audit } from "./db";
+import { db, row, now, id, audit } from "./db";
 import { chunkPages, type SourcePage } from "./rag/parser";
 import { embedTexts } from "./rag/embeddings";
 import { vectors, vectorIndex } from "./rag/vectors";
@@ -209,7 +209,7 @@ export async function queueReindex(revisionId: string, actor: string) {
       )
     )
       throw new HttpError(409, "Tài liệu đang được xử lý.");
-    // PDF/DOCX phải trích xuất lại để nhận diện ảnh; bản đang công bố vẫn phục vụ đến khi duyệt bản mới.
+    // Tệp Office và PDF được trích xuất lại từ bản gốc; bản công bố vẫn phục vụ đến khi duyệt.
     // Nguồn tổng hợp khác giữ pages_json để tránh nhầm toàn bộ tệp gốc thành một tài liệu.
     const newId = id(),
       version =
@@ -223,9 +223,9 @@ export async function queueReindex(revisionId: string, actor: string) {
         )?.n || 0) + 1;
     await db()
       .prepare(
-        "INSERT INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,source_url,pages_json,created_at,issued_on,effective_from,effective_until,scope_key) SELECT ?,document_id,?,sha256,raw_path,mime,title_snapshot,scope_snapshot,source_url,CASE WHEN mime IN ('application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document') THEN NULL ELSE pages_json END,?,issued_on,effective_from,effective_until,scope_key FROM revisions WHERE id=?",
+        "INSERT INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,source_url,pages_json,created_at,issued_on,effective_from,effective_until,scope_key) SELECT ?,document_id,?,sha256,raw_path,mime,title_snapshot,scope_snapshot,source_url,CASE WHEN mime IN ('application/pdf',?,?) THEN NULL ELSE pages_json END,?,issued_on,effective_from,effective_until,scope_key FROM revisions WHERE id=?",
       )
-      .run(newId, version, now(), revisionId);
+      .run(newId, version, docxMime, xlsxMime, now(), revisionId);
     await db()
       .prepare("INSERT INTO jobs(id,revision_id,created_at) VALUES (?,?,?)")
       .run(id(), newId, now());
@@ -364,18 +364,17 @@ export async function runNextJob() {
     await update("saving", 90);
     // Thay chỉ mục văn bản của phiên bản trong giao dịch, sau đó đánh dấu sẵn sàng để duyệt.
     await db().transaction(async () => {
-      const old = await rows<{
-        id: string;
-      }>("SELECT id FROM chunks WHERE revision_id=?", revision.id);
-      for (const c of old)
-        await db().prepare("DELETE FROM chunks_fts WHERE id=?").run(c.id);
+      await db()
+        .prepare("DELETE FROM chunks_fts WHERE id IN (SELECT id FROM chunks WHERE revision_id=?)")
+        .run(revision.id);
       await db()
         .prepare("DELETE FROM chunks WHERE revision_id=?")
         .run(revision.id);
-      for (const c of chunks) {
+      for (let offset = 0; offset < chunks.length; offset += 100) {
+        const batch = chunks.slice(offset, offset + 100);
         await db()
-          .prepare("INSERT INTO chunks VALUES (?,?,?,?,?,?,?,?,?)")
-          .run(
+          .prepare(`INSERT INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES ${batch.map(() => "(?,?,?,?,?,?,?,?,?)").join(",")}`)
+          .run(...batch.flatMap((c) => [
             c.id,
             revision.id,
             revision.document_id,
@@ -385,10 +384,10 @@ export async function runNextJob() {
             c.text,
             c.searchText,
             JSON.stringify({ scope: revision.scope }),
-          );
+          ]));
         await db()
-          .prepare("INSERT INTO chunks_fts(id,text) VALUES (?,?)")
-          .run(c.id, c.searchText);
+          .prepare(`INSERT INTO chunks_fts(id,text) VALUES ${batch.map(() => "(?,?)").join(",")}`)
+          .run(...batch.flatMap((c) => [c.id, c.searchText]));
       }
       await db()
         .prepare(

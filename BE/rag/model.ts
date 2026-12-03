@@ -1,6 +1,11 @@
 // Mục đích file: Chọn cấu hình nhà cung cấp AI và thứ tự dự phòng từ biến môi trường phía máy chủ.
 import { requiredEnv } from "../config";
 
+export function modelDeadline(ms: number, parent?: AbortSignal) {
+  const timeout = AbortSignal.timeout(ms);
+  return parent ? AbortSignal.any([parent, timeout]) : timeout;
+}
+
 export function academicModel() {
   // Mỗi nhà cung cấp dùng key riêng ở máy chủ, không gửi key sang trình duyệt.
   const providers: {
@@ -8,12 +13,16 @@ export function academicModel() {
     model: { id: `custom/${string}`; url: string; apiKey: string; api: "chat" };
     maxRetries: number;
     modelSettings: { timeout: { stepMs: number } };
+    providerOptions?: {
+      custom: { reasoning: { enabled: false }; enable_thinking: false };
+    };
   }[] = [];
   const add = (
     name: string,
     key: string | undefined,
     model: string,
     url: string,
+    stepMs = 9000,
   ) => {
     // Nhà cung cấp không có khóa sẽ không được thêm vào danh sách thử.
     if (key?.trim())
@@ -21,7 +30,10 @@ export function academicModel() {
         id: name,
         model: { id: `custom/${model}`, url, apiKey: key, api: "chat" },
         maxRetries: 0,
-        modelSettings: { timeout: { stepMs: 15000 } },
+        modelSettings: { timeout: { stepMs } },
+        ...(name.startsWith("savegate") && model.startsWith("qwen/")
+          ? { providerOptions: { custom: { reasoning: { enabled: false }, enable_thinking: false } } }
+          : {}),
       });
   };
   // Mỗi dịch vụ có endpoint và model riêng; giá trị mặc định có thể đổi bằng môi trường.
@@ -48,16 +60,14 @@ export function academicModel() {
     openai();
   }
   // Giữ cấu hình cũ nếu chưa thiết lập nhà cung cấp trực tiếp nào.
-  if (!providers.length)
-    add(
-      "savegate",
-      requiredEnv("SAVEGATE_API_KEY"),
-      process.env.SAVEGATE_MODEL || "gpt-5.4",
-      process.env.SAVEGATE_BASE_URL || "https://api.savegate.ai/v1",
-    );
-  // Cấu hình cũ có thời gian chờ dài hơn để tương thích cách vận hành hiện tại.
-  if (providers[0]?.id === "savegate") providers[0].modelSettings.timeout.stepMs = 60000;
-  if (providers[0]?.id === "savegate") {
+  if (!providers.length) {
+    const key = requiredEnv("SAVEGATE_API_KEY");
+    const url = process.env.SAVEGATE_BASE_URL || "https://api.savegate.ai/v1";
+    const model = process.env.SAVEGATE_MODEL || "gpt-5.4";
+    const fast = process.env.SAVEGATE_FAST_MODEL?.trim()
+      ?? (model === "qwen/qwen3.8-max:free" ? "qwen/qwen3.5-flash:free" : "");
+    if (fast && fast !== model) add("savegate-fast", key, fast, url, 8000);
+    add("savegate", key, model, url, 12000);
     add("xkiro", process.env.XKIRO_API_KEY, "qwen/qwen3.8-max:free", "https://api.xkiro.com/v1");
   }
   return providers;

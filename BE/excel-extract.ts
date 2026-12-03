@@ -59,5 +59,5 @@ export async function extractExcel(bytes: Buffer): Promise<string> {
     });
   }
   if (!lines.length) throw new Error("Excel không có nội dung hiển thị để lập chỉ mục.");
-  return lines.join("\n");
+  return `## Bảng tính\n\n${lines.join("\n\n")}`;
 }

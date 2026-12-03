@@ -87,6 +87,14 @@ export function parseConsolidated(text: string): ParsedSource[] {
   });
 }
 
+const markdownTableDivider = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/m;
+
+export function isTableExcerpt(text: string) {
+  return /^\d+\s*\|/m.test(text)
+    || /^\[Sheet .+? \| Hàng \d+\]/m.test(text)
+    || markdownTableDivider.test(text);
+}
+
 export async function chunkPages(
   pages: SourcePage[],
   title: string,
@@ -131,7 +139,24 @@ export async function chunkPages(
       else if (/^(Điều \d+\.|\d+(?:\.\d+)*\. [A-ZĐ]|[IVX]+\. )/.test(block))
         section = block.split("\n")[0];
       if (block.includes("|")) {
-        for (const line of block.split("\n")) {
+        const lines = block.split("\n");
+        let markdownHeader = "";
+        for (let index = 0; index < lines.length; index++) {
+          const line = lines[index];
+          if (line.includes("|") && markdownTableDivider.test(lines[index + 1] || "")) {
+            markdownHeader = `${line}\n${lines[++index]}`;
+            continue;
+          }
+          if (markdownHeader && line.includes("|")) {
+            add(`${markdownHeader}\n${line}`, page.page, pageEnd);
+            continue;
+          }
+          markdownHeader = "";
+          const sheet = line.match(/^\[Sheet (.+?) \| Hàng \d+\]/)?.[1];
+          if (sheet) {
+            add(line, page.page, pageEnd, `Sheet ${sheet}`);
+            continue;
+          }
           if (/^(STT|TT)\s*\|/.test(line)) {
             tableHeader = line;
             continue;

@@ -1,4 +1,6 @@
 import { fromBuffer } from "yauzl";
+import { execFile } from "node:child_process";
+import { docxMime } from "./document-format";
 
 // Đọc metadata ZIP trước khi giải nén để giới hạn kích thước và tránh tệp nén gây cạn bộ nhớ.
 export async function extractDocx(bytes: Buffer, allowEmpty = false): Promise<string> {
@@ -28,8 +30,23 @@ export async function extractDocx(bytes: Buffer, allowEmpty = false): Promise<st
       zip.readEntry();
     });
   });
-  const mammoth = await import("mammoth");
-  const text = (await mammoth.extractRawText({ buffer: bytes })).value.trim();
+  const python = process.env.MARKITDOWN_PYTHON;
+  const text = python
+    ? await new Promise<string>((resolve, reject) => {
+        // Chỉ truyền byte DOCX đã kiểm tra qua stdin.
+        const child = execFile(
+          python,
+          ["-X", "utf8", "-m", "markitdown", "-x", ".docx", "-m", docxMime],
+          { timeout: 30000, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
+          (error, stdout) => {
+            if (error) reject(new Error("Không thể chuyển văn bản Word sang Markdown."));
+            else resolve(stdout.trim());
+          },
+        );
+        child.stdin?.on("error", () => {});
+        child.stdin?.end(bytes);
+      })
+    : (await (await import("mammoth")).extractRawText({ buffer: bytes })).value.trim();
   if ((!allowEmpty && text.length < 25) || text.length > 2_000_000)
     throw new Error("DOCX không có đủ văn bản hoặc vượt giới hạn xử lý.");
   return text;

@@ -26,3 +26,13 @@ test("không đưa trang scan không đọc được vào kho", async () => {
   const parser = { getText: async () => ({ total: 1, pages: [{ num: 1, text: "" }] }), getImage: async () => ({ pages: [] }), getScreenshot: async () => ({ pages: [{ data: new Uint8Array([1]) }] }) };
   await assert.rejects(extractPdfPages(parser as never, async () => ""), /trang 1/);
 });
+
+test("chuyển tiêu đề điều khoản sang Markdown và giữ số trang PDF", async () => {
+  const parser = {
+    getText: async () => ({ total: 1, pages: [{ num: 7, text: "Điều 5. Quy trình\nSinh viên nộp đề nghị đúng thời hạn." }] }),
+    getImage: async () => ({ pages: [] }),
+  };
+  assert.deepEqual(await extractPdfPages(parser as never), [
+    { page: 7, text: "## Điều 5. Quy trình\n\nSinh viên nộp đề nghị đúng thời hạn." },
+  ]);
+});

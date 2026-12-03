@@ -15,6 +15,7 @@ test("Excel extraction preserves sheet, row, column and cached formula results",
   const bytes = Buffer.from(await book.xlsx.writeBuffer());
   assert.equal(uploadMime("fees.xlsx", bytes), xlsxMime);
   const text = await extractExcel(bytes);
+  assert.match(text, /^## Bảng tính\b/u);
   assert.match(text, /Sheet Học phí \| Hàng 2/);
   assert.match(text, /B2: 500000/);
   assert.match(text, /C2: 1000000/);

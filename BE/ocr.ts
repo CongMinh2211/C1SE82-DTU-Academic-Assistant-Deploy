@@ -4,6 +4,13 @@ import type { pdfParser } from "./pdf";
 
 type Parser = Awaited<ReturnType<typeof pdfParser>>;
 
+function pdfMarkdown(text: string) {
+  return text.trim().replace(
+    /^(Điều \d+[.:][^\r\n]{0,110}|CHƯƠNG [IVXLCDM\d]+[^\r\n]{0,110})[ \t]*$/gm,
+    "\n## $1\n",
+  ).trim();
+}
+
 // Chạy OCR cục bộ trong worker; không gửi hình ảnh hoặc nội dung ra mạng.
 export async function recognizeImage(image: Uint8Array): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -45,7 +52,7 @@ export async function extractPdfPages(parser: Parser, recognize = recognizeImage
     const embedded = await parser.getImage({ partial: [page.num], imageThreshold: 160, imageBuffer: false, imageDataUrl: false });
     // Trang ít chữ hoặc chứa ảnh lớn cần OCR, kể cả khi PDF có sẵn một phần văn bản.
     const needsOcr = page.text.trim().length < 25 || embedded.pages.some((p) => p.images.length > 0);
-    if (!needsOcr) { pages.push({ page: page.num, text: page.text }); continue; }
+    if (!needsOcr) { pages.push({ page: page.num, text: pdfMarkdown(page.text) }); continue; }
     // Giới hạn số trang OCR cho mỗi tài liệu để tránh một tệp chiếm worker quá lâu.
     if (++ocrPages > 80) throw new Error("Tài liệu vượt giới hạn 80 trang cần OCR; hãy chia nhỏ tài liệu.");
     const rendered = await parser.getScreenshot({ partial: [page.num], desiredWidth: 1800, imageBuffer: true, imageDataUrl: false });
@@ -56,7 +63,7 @@ export async function extractPdfPages(parser: Parser, recognize = recognizeImage
     if (!scanned && original.length < 25) throw new Error(`Không nhận diện được nội dung trang ${page.num}; cần kiểm tra bản gốc.`);
     // Giữ cả chữ gốc và chữ nhận dạng; đánh dấu OCR để người đọc đối chiếu với PDF.
     const text = original && scanned ? `${original}\n\n[Nội dung nhận diện từ ảnh - cần đối chiếu bản gốc]\n${scanned}` : original || scanned;
-    pages.push({ page: page.num, text, ocr: Boolean(scanned) });
+    pages.push({ page: page.num, text: pdfMarkdown(text), ocr: Boolean(scanned) });
   }
   return pages;
 }

@@ -1,7 +1,7 @@
 import { examQuery, matchesExamRow } from "./exam-query";
 // Mục đích file: Truy xuất bằng chứng từ kho dữ liệu, giữ phạm vi và số trang của đoạn được chọn.
-import { row, rows } from "../db";
-import { normalize, type SourcePage } from "./parser";
+import { rows } from "../db";
+import { isTableExcerpt, normalize, type SourcePage } from "./parser";
 import { embedTexts } from "./embeddings";
 import { usableForQuestion, preferRecentWithinScope } from "./source-validity";
 import { EvidenceCache } from "./evidence-cache";
@@ -142,7 +142,7 @@ export function withPageContext(
   let characters = 0;
   const result: Evidence[] = [];
   for (const anchor of anchors) {
-    const tableRow = /^\d+\s*\|/m.test(anchor.text);
+    const tableRow = isTableExcerpt(anchor.text);
     const pages = (pagesByRevision.get(anchor.revisionId) || []).filter(
       (p) => p.page >= anchor.page && p.page <= anchor.pageEnd,
     );
@@ -150,7 +150,7 @@ export function withPageContext(
     const expanded =
       !tableRow &&
       text &&
-      !pages.some((p) => /^\d+\s*\|/m.test(p.text)) &&
+      !pages.some((p) => isTableExcerpt(p.text)) &&
       text.length <= 14000 &&
       characters + text.length <= 60000;
     const key = expanded
@@ -248,36 +248,29 @@ export async function retrieve(question: string): Promise<Evidence[]> {
         ].includes(t),
     )
     .slice(0, 36);
-  // Tìm theo từ khóa trước để giữ các thuật ngữ và mã ngành xuất hiện chính xác.
-  const scores = new Map<string, number>();
-  let lexical: {
-    id: string;
-  }[] = [];
-  if (terms.length)
-    lexical = await rows<{
-      id: string;
-    }>(
-      `SELECT id FROM chunks_fts WHERE chunks_fts MATCH ? ORDER BY bm25(chunks_fts) LIMIT 100`,
-      terms.map((t) => `"${t}"`).join(" OR "),
-    );
+  // Tìm từ khóa song song với embedding vì hai nhánh không phụ thuộc kết quả của nhau.
+  const lexicalSearch = terms.length
+    ? rows<{ id: string }>(
+        `SELECT id FROM chunks_fts WHERE chunks_fts MATCH ? ORDER BY bm25(chunks_fts) LIMIT 100`,
+        terms.map((t) => `"${t}"`).join(" OR "),
+      )
+    : Promise.resolve([]);
+  const semanticSearch = process.env.RAG_LEXICAL_ONLY === "true"
+    ? Promise.resolve([])
+    : queryVectors
+        .get(question, async () => (await embedTexts([question], "query"))[0])
+        .then(async (queryVector) =>
+          (await vectors()).query({
+            indexName: vectorIndex,
+            queryVector,
+            topK: 100,
+            filter: { revisionId: { $in: active } },
+          }),
+        );
+  const [lexical, semantic] = await Promise.all([lexicalSearch, semanticSearch]);
   // Cộng điểm theo thứ hạng; hai bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
+  const scores = new Map<string, number>();
   lexical.forEach((r, i) => scores.set(r.id, 1 / (40 + i)));
-  // Tìm theo ngữ nghĩa để hỗ trợ cách diễn đạt khác từ ngữ trong tài liệu.
-  // Vector của cùng câu hỏi được tái sử dụng ngắn hạn; nguồn vẫn luôn tìm lại từ dữ liệu đang công bố.
-  let semantic: { id: string; score: number }[] = [];
-  if (process.env.RAG_LEXICAL_ONLY !== "true") {
-  const queryVector = await queryVectors.get(
-    question,
-    async () => (await embedTexts([question], "query"))[0],
-  );
-  const vectorStore = await vectors();
-  semantic = await vectorStore.query({
-    indexName: vectorIndex,
-    queryVector,
-    topK: 100,
-    filter: { revisionId: { $in: active } },
-  });
-  }
   // Chỉ cộng điểm cho kết quả vector đạt ngưỡng tối thiểu; điểm này không phải xác suất đúng.
   semantic.forEach((r, i) => {
     if (r.score >= 0.66)
@@ -377,20 +370,32 @@ export async function retrieve(question: string): Promise<Evidence[]> {
   const preferred = candidates.filter(c => !c.scopeKey || !c.issuedOn || !c.effectiveFrom || !c.effectiveUntil || !newest.has(c.scopeKey) || c.issuedOn === newest.get(c.scopeKey));
   const chosen = preferRecentWithinScope(preferred).slice(0, 10);
   // Bổ sung đoạn tiếp theo khi điều khoản vắt qua trang; chỉ lấy từ cùng phiên bản đang công bố.
-  for (const anchor of [...chosen]) {
-    if (!anchor.section || /^\d+\s*\|/m.test(anchor.text)) continue;
-    const tail = await row<ChunkRow>(
-      `${select} AND c.revision_id=? AND c.page=? ORDER BY c.rowid DESC LIMIT 1`,
-      anchor.revisionId,
-      anchor.pageEnd,
+  const anchors = chosen.filter((item) => item.section && !isTableExcerpt(item.text));
+  const continuations = anchors.length
+    ? await rows<Pick<ChunkRow, "id" | "revision_id" | "page" | "page_end" | "text">>(
+        `WITH anchor_pages(revision_id, end_page) AS (
+          VALUES ${anchors.map(() => "(CAST(? AS TEXT), CAST(? AS INTEGER))").join(",")}
+        )
+        SELECT following.id, following.revision_id, following.page, following.page_end, following.text
+        FROM anchor_pages a
+        JOIN revisions r ON r.id=a.revision_id AND r.status='published'
+        JOIN documents d ON d.id=r.document_id AND d.deleted_at IS NULL AND d.active_revision=r.id
+        JOIN chunks tail ON tail.id=(
+          SELECT c.id FROM chunks c WHERE c.revision_id=r.id AND c.document_id=d.id AND c.page=a.end_page
+          ORDER BY c.rowid DESC LIMIT 1
+        )
+        JOIN chunks following ON following.id=(
+          SELECT c.id FROM chunks c WHERE c.revision_id=r.id AND c.document_id=d.id AND c.page=a.end_page + 1
+          ORDER BY c.rowid LIMIT 1
+        )
+        WHERE tail.section<>'' AND following.section=tail.section`,
+        ...anchors.flatMap((item) => [item.revisionId, item.pageEnd]),
+      )
+    : [];
+  for (const anchor of anchors) {
+    const continuation = continuations.find(
+      (item) => item.revision_id === anchor.revisionId && item.page === anchor.pageEnd + 1,
     );
-    const next = await row<ChunkRow>(
-      `${select} AND c.revision_id=? AND c.page=? ORDER BY c.rowid LIMIT 1`,
-      anchor.revisionId,
-      anchor.pageEnd + 1,
-    );
-    const continuation =
-      tail?.section && next?.section === tail.section ? next : undefined;
     if (
       continuation &&
       !chosen.some(
@@ -434,13 +439,15 @@ export async function retrieve(question: string): Promise<Evidence[]> {
           score: 0,
         });
   }
-  const parents = new Map<string, SourcePage[]>();
-  for (const revisionId of new Set(chosen.map((c) => c.revisionId))) {
-    const revision = await row<{
-      pages_json: string;
-    }>("SELECT pages_json FROM revisions WHERE id=?", revisionId);
-    parents.set(revisionId, JSON.parse(revision?.pages_json || "[]"));
-  }
+  const revisionIds = [...new Set(chosen.map((item) => item.revisionId))];
+  if (!revisionIds.length) return [];
+  const pageRows = await rows<{ id: string; pages_json: string | null }>(
+    `SELECT id, pages_json FROM revisions WHERE id IN (${revisionIds.map(() => "?").join(",")})`,
+    ...revisionIds,
+  );
+  const parents = new Map<string, SourcePage[]>(
+    pageRows.map((revision) => [revision.id, JSON.parse(revision.pages_json || "[]")]),
+  );
   return withPageContext(chosen, parents).map((c, i) => ({
     ...c,
     id: `S${i + 1}`,

@@ -141,11 +141,13 @@ export async function chat(request: Request) {
       .run(traceId, user.id, conversationId, input.question, now());
   })();
   const started = Date.now();
+  const budgetMs = 35000;
+  const deadline = AbortSignal.timeout(budgetMs);
   try {
     // Dừng xử lý nếu người dùng hủy yêu cầu hoặc vượt thời gian cho phép.
     const runSignal = AbortSignal.any([
       request.signal,
-      AbortSignal.timeout(120000),
+      deadline,
     ]);
     const { answerQuestion } = await import("./rag/answer");
     const rawAnswer = await answerQuestion(
@@ -169,7 +171,12 @@ export async function chat(request: Request) {
     const { translateAnswer, answerLanguageForQuestion } = await import("./rag/translate-answer");
     const preference = await row<{answer_language:"auto"|"vi"|"en"|"hi"}>("SELECT answer_language FROM user_language_preferences WHERE user_id=?", user.id);
     const targetLanguage = answerLanguageForQuestion(input.answerLanguage || preference?.answer_language || "auto", input.question);
-    const rendered = await translateAnswer(answer.content + webNote, targetLanguage, runSignal);
+    const rendered = await translateAnswer(
+      answer.content + webNote,
+      targetLanguage,
+      request.signal,
+      budgetMs - (Date.now() - started),
+    );
     const qualityNote = answer.review
       ? `;review:${JSON.stringify({
           attempt: answer.review.attempt,
@@ -220,7 +227,9 @@ export async function chat(request: Request) {
       .run(
         request.signal.aborted
           ? "Yêu cầu đã dừng trước khi hoàn tất. Bạn có thể gửi lại câu hỏi."
-          : "Không thể xử lý câu hỏi lúc này. Vui lòng thử lại sau.",
+          : deadline.aborted
+            ? "Mình chưa kịp xác minh câu trả lời. Bạn có thể thử gửi lại."
+            : "Không thể xử lý câu hỏi lúc này. Vui lòng thử lại sau.",
         input.requestId,
       );
     await db()
@@ -228,7 +237,7 @@ export async function chat(request: Request) {
         "UPDATE traces SET status='error',reason=?,latency_ms=? WHERE id=?",
       )
       .run(
-        request.signal.aborted ? "cancelled" : "retrieval_or_provider_failure",
+        request.signal.aborted ? "cancelled" : deadline.aborted ? "chat_timeout" : "retrieval_or_provider_failure",
         Date.now() - started,
         traceId,
       );

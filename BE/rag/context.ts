@@ -29,6 +29,20 @@ function topics(text: string): string[] {
   return patterns.filter(([, pattern]) => pattern.test(q)).map(([name]) => name);
 }
 
+export function standaloneAcademicLookup(question: string, history: Turn[]) {
+  if (history.length) return false;
+  const text = normalize(question).trim();
+  if (!topics(text).some((topic) => topic !== "contact") && !/\bquy che dao tao\b/.test(text))
+    return false;
+  if (/\b(?:viet|soan|lap ke hoach|tom tat|dich|giai thich (?:doan|phan|van ban)|write|draft|summari[sz]e|translate|explain (?:this|the) (?:text|passage)|make a plan)\b/.test(text))
+    return false;
+  return /\b(?:la gi|bao nhieu|the nao|lam sao|o dau|khi nao|gom nhung gi|can gi|dieu kien|thu tuc|co duoc|what|when|where|how|requirements?)\b/.test(text);
+}
+
+export function asksForWebEvidence(question: string) {
+  return /https?:\/\/|\b(?:web|website|internet|google|moi nhat|hien tai|hien nay|hom nay|nam nay|ky nay|cap nhat|khi nao|bao gio|han chot|latest|current|today|this semester|this year|when|deadline|xep hang|ranking)\b/.test(normalize(question));
+}
+
 export function explicitTopicShift(question: string, history: Turn[]) {
   // Chỉ kết luận đổi chủ đề khi câu mới và lượt cũ gần nhất đều nhận diện được một chủ đề.
   const latest = topics(question);

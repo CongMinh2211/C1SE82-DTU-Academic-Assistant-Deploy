@@ -267,9 +267,8 @@ export async function searchUniversityWeb(
   const cached = runtime.dtuWebCache.get(key);
   if (cached && Date.now() - cached.at < 120000)
     return { ...cached.result, cacheHit: true };
-  const webSignal = signal
-    ? AbortSignal.any([signal, AbortSignal.timeout(32000)])
-    : AbortSignal.timeout(32000);
+  const webTimeout = AbortSignal.timeout(8500);
+  const webSignal = signal ? AbortSignal.any([signal, webTimeout]) : webTimeout;
   const terms = [...new Set(searchTerms.length ? searchTerms : [query])].slice(
     0,
     2,
@@ -305,21 +304,21 @@ export async function searchUniversityWeb(
   const selected = selectWebSources(all, query);
   const result: WebSearchResult = {
     sources: selected,
-    coverage: globalAvailable ? "global" : "university_only",
+    coverage: globalAvailable && !webTimeout.aborted ? "global" : "university_only",
     candidates: candidates.length,
     cacheHit: false,
   };
   runtime.dtuSearchState = {
-    status: globalAvailable ? "ready" : "degraded",
+    status: result.coverage === "global" ? "ready" : "degraded",
     at: new Date().toISOString(),
     candidates: candidates.length,
     sources: selected.length,
   };
-  if (!globalAvailable && !selected.length)
+  if ((!globalAvailable || webTimeout.aborted) && !selected.length)
     throw new Error("Web search unavailable");
   if (runtime.dtuWebCache.size >= 50)
     runtime.dtuWebCache.delete(runtime.dtuWebCache.keys().next().value!);
-  if (selected.length && globalAvailable)
+  if (selected.length && result.coverage === "global")
     runtime.dtuWebCache.set(key, { at: Date.now(), result });
   return result;
 }

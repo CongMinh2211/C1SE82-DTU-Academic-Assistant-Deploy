@@ -2,7 +2,7 @@
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { z } from "zod";
-import { academicModel } from "./model";
+import { academicModel, modelDeadline } from "./model";
 import { normalize } from "./parser";
 import { knownEmailCase, fillKnownEmailContext } from "./email-context";
 import { isEnglish, introducesUncitedValues, type Turn } from "./dialogue";
@@ -81,10 +81,8 @@ For lookup, searchQueries contains 1–2 concise search phrases without site: re
     }),
     {
       maxSteps: 1,
-      abortSignal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(40000)])
-        : AbortSignal.timeout(40000),
-      modelSettings: { maxOutputTokens: 800, maxRetries: 1 },
+      abortSignal: modelDeadline(7500, signal),
+      modelSettings: { maxOutputTokens: 550, maxRetries: 0 },
       structuredOutput: {
         schema: planSchema,
         jsonPromptInjection: true,
@@ -120,10 +118,8 @@ export async function writeStudySupport(
     }),
     {
       maxSteps: 1,
-      abortSignal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(45000)])
-        : AbortSignal.timeout(45000),
-      modelSettings: { maxOutputTokens: 2500, maxRetries: 1 },
+      abortSignal: modelDeadline(12000, signal),
+      modelSettings: { maxOutputTokens: 1600, maxRetries: 0 },
       structuredOutput: {
         schema: z.object({ reply: z.string().min(1).max(6500) }),
       },
@@ -170,9 +166,7 @@ Reject any uncited external factual claim: actual DTU policies, institutional fe
       JSON.stringify({ question, history: history.slice(-12), reply, kind }),
       {
         maxSteps: 1,
-        abortSignal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-          : AbortSignal.timeout(15000),
+        abortSignal: modelDeadline(6500, signal),
         modelSettings: { maxOutputTokens: 350, maxRetries: 0 },
         structuredOutput: {
           schema: z.object({

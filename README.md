@@ -31,6 +31,13 @@ Copy-Item .env.example .env.local
 - Landing, trang đăng nhập và OAuth phải quay về cùng origin/cùng tab. `sessionStorage` không chia sẻ giữa hai tên miền khác nhau; dùng một tên miền chính thống nhất khi thử luồng giữ câu hỏi.
 - Không thay cấu hình Railway hoặc Google Cloud bằng một tên miền ví dụ chưa được cấp.
 
+## Tài liệu và tốc độ hỏi đáp trên Railway
+
+- Dịch vụ backend dùng `RAILWAY_DOCKERFILE_PATH=Dockerfile.render`. Image cài MarkItDown từ commit đã ghim trong `requirements-markitdown.txt`; worker chuyển DOCX bằng dữ liệu cục bộ. Backend chạy ngoài Docker có thể đặt `MARKITDOWN_PYTHON` tới Python đã cài gói.
+- Worker chuẩn hóa PDF, DOCX và XLSX thành nội dung Markdown khi lập chỉ mục. PDF giữ trang thật và OCR khi cần, Excel giữ sheet/hàng/ô và bỏ sheet ẩn, Word giữ tiêu đề và bảng. File gốc vẫn phục vụ đối chiếu. Tài liệu cũ có thể dùng **Lập chỉ mục lại**; bản đang công bố tiếp tục được dùng đến khi duyệt bản mới.
+- Chat tra các đoạn đã lập chỉ mục và kiểm chứng trích dẫn. Câu học vụ rõ ràng có đủ căn cứ có thể trả lời từ kho trước khi tra web. Yêu cầu về thời hạn, thông tin mới và nguồn web vẫn tra web khi bật. Ngân sách xử lý chat là 35 giây, ngân sách tìm web là 8,5 giây.
+- Khi SaveGate dùng `qwen/qwen3.8-max:free`, chatbot mặc định thử `qwen/qwen3.5-flash:free` trước rồi dùng model hiện tại nếu cần và còn thời gian. `SAVEGATE_FAST_MODEL` cho phép đổi model ưu tiên hoặc để trống để tắt lượt thử đó.
+
 ## Kiểm thử
 
 ```powershell
