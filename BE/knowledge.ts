@@ -261,6 +261,10 @@ export async function extract(revision: Revision) {
   if (revision.mime === "application/pdf") {
     if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-")))
       throw new Error("Chữ ký PDF không hợp lệ.");
+    if (process.env.INDEX_PDF_WITH_POPPLER === "true") {
+      const { extractWithPoppler } = await import("./pdf-poppler");
+      return extractWithPoppler(bytes);
+    }
     const parser = await pdfParser(new Uint8Array(bytes));
     try {
       return await extractPdfPages(parser);

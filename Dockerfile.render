@@ -1,6 +1,6 @@
 FROM node:24.22.1-slim
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv git make g++ ca-certificates libgomp1 tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv git make g++ ca-certificates libgomp1 poppler-utils tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
 COPY requirements-markitdown.txt ./
 RUN python3 -m venv /opt/markitdown && /opt/markitdown/bin/python -m pip install --no-cache-dir -r requirements-markitdown.txt
 COPY package.json package-lock.json ./
@@ -10,6 +10,6 @@ COPY BE ./BE
 COPY FE ./FE
 COPY migrations ./migrations
 COPY scripts ./scripts
-ENV NODE_ENV=production API_HOST=0.0.0.0 API_PORT=10000 APP_DATA_DIR=/tmp/dtu-runtime MARKITDOWN_PYTHON=/opt/markitdown/bin/python
+ENV NODE_ENV=production API_HOST=0.0.0.0 API_PORT=10000 APP_DATA_DIR=/tmp/dtu-runtime MARKITDOWN_PYTHON=/opt/markitdown/bin/python INDEX_PDF_WITH_POPPLER=true
 EXPOSE 10000
 CMD ["sh","-c","if [ \"$IMPORT_DEMO_SNAPSHOT\" = yes ]; then node --import tsx scripts/import-demo-snapshot.ts || exit 1; fi; exec node --import tsx BE/server.ts"]

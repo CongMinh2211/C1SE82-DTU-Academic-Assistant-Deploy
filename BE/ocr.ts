@@ -1,8 +1,12 @@
 import { spawn } from "node:child_process";
 import type { SourcePage } from "./rag/parser";
-import type { pdfParser } from "./pdf";
-
-type Parser = Awaited<ReturnType<typeof pdfParser>>;
+type Parser = {
+  getText(): Promise<{ total: number; pages: { num: number; text: string }[] }>;
+  getImage(options: { partial: number[]; imageThreshold: number; imageBuffer: false; imageDataUrl: false }):
+    Promise<{ pages: { images: readonly unknown[] }[] }>;
+  getScreenshot(options: { partial: number[]; desiredWidth: number; imageBuffer: true; imageDataUrl: false }):
+    Promise<{ pages: { data?: Uint8Array }[] }>;
+};
 
 function pdfMarkdown(text: string) {
   return text.trim().replace(
