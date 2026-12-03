@@ -13,12 +13,29 @@ export function conversationRecall(question: string, history: Turn[]): string | 
 
 // Tóm lược trích xuất từ hội thoại, không gọi tìm web hay suy diễn quy định mới.
 export function conversationSummary(question: string, history: Turn[]): string | null {
-  const q = normalize(question).trim();
-  if (!/^(?:(?:hay|giup|ban|vui long)\s+)*(?:tom tat|summari[sz]e|summary)(?:\s|$)/.test(q)) return null;
-  const answers = history.filter(turn => turn.role === "assistant" && turn.content.trim() && !/^(Tóm tắt nội dung|Ý chính của đoạn chat|Mình đang gặp lỗi|Dịch vụ AI tạm thời|Bạn thuộc|Bạn muốn|Mình chưa)/.test(turn.content.trim()));
-  if (!answers.length) return "Chưa có nội dung trả lời trước đó để tóm tắt trong hội thoại này.";
-  const points = answers.slice(-4).flatMap(turn => turn.content.replace(/\[\*?\[?\d+\]?\*?\]/g, "").split(/\n+|(?<=[.!?])\s+/).map(part => part.trim()).filter(part => !!part && !part.endsWith("?") && !part.endsWith(":" )).slice(0, 2));
-  return "Tóm tắt nội dung đã trao đổi gần đây\n\n" + [...new Set(points)].slice(0,6).map(point => `• ${point}`).join("\n");
+  const q = normalize(question).replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
+  const refersToChat = /\b(?:doan chat|cuoc chat|cuoc hoi thoai|hoi thoai|noi dung (?:da|vua) (?:trao doi|noi)|doan tren|phan tren|(?:this|our|the) (?:chat|conversation)|(?:the|your) (?:above|previous) (?:answer|message|reply))\b/.test(q);
+  const summary = /^(?:(?:hay|giup|ban|vui long|please) )*(?:tom tat|summari[sz]e|summary)\b/.test(q);
+  const explain = /^(?:(?:hay|giup|ban|vui long|please) )*(?:giai thich|explain)\b/.test(q);
+  if (!(summary && (refersToChat || /^(?:hay |giup |please )?(?:tom tat|summari[sz]e|summary)$/.test(q))) && !(explain && refersToChat)) return null;
+
+  const clean = (text: string) => text.replace(/\[\d+\]/g, "").trim();
+  const exchanges: { question: string; answer?: string }[] = [];
+  for (const turn of history) {
+    if (turn.role === "user") {
+      if (/^(?:(?:hay|giup|please) )*(?:tom tat|summari[sz]e|summary)\b/.test(normalize(turn.content)) || /^(?:giai thich|explain).*\b(?:doan chat|hoi thoai|chat|conversation)\b/.test(normalize(turn.content))) continue;
+      exchanges.push({ question: turn.content });
+    } else if (exchanges.length && !/^(?:Tóm tắt nội dung|Giải thích đoạn chat|Mình đang gặp lỗi|Mình chưa kịp|Dịch vụ AI tạm thời)/.test(turn.content)) {
+      exchanges.at(-1)!.answer = turn.content;
+    }
+  }
+  if (!exchanges.length) return "Chưa có nội dung trước đó trong cuộc hội thoại này.";
+  const points = exchanges.slice(explain ? -1 : -3).map(({ question, answer }) => {
+    const lines = clean(answer || "").split(/\n+/).map(line => line.trim()).filter(Boolean);
+    const details = lines.slice(0, explain ? 5 : 3).join("\n").slice(0, explain ? 900 : 540);
+    return `• Bạn hỏi: ${clean(question).slice(0, 250)}${details ? "\n  Nội dung đã trao đổi: " + details : ""}`;
+  });
+  return `${explain ? "Giải thích đoạn chat vừa rồi" : "Tóm tắt nội dung đã trao đổi gần đây"}\n\n${points.join("\n\n")}`;
 }
 
 export function accountNameReply(question: string, accountName: string | undefined): string | null {

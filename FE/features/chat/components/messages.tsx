@@ -61,7 +61,7 @@ export function ChatMessages({
           />
         ),
       )}
-      {busy && (
+      {busy && pending && (
         <>
           <div className="user-bubble">{pending}</div>
           <WaitingAnswer onStop={() => controller.current?.abort()} />

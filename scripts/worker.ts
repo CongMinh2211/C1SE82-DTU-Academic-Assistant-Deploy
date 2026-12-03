@@ -30,9 +30,9 @@ do {
     .run(Date.now());
   await db()
     .prepare(
-      "UPDATE messages SET status='error',content='Yêu cầu bị gián đoạn. Bạn có thể gửi lại câu hỏi.' WHERE role='assistant' AND status='processing' AND created_at<? AND conversation_id IN (SELECT c.id FROM conversations c WHERE NOT EXISTS(SELECT 1 FROM chat_leases l WHERE l.user_id=c.user_id AND l.expires_at>?))",
+      "UPDATE messages SET status='error',content='Yêu cầu bị gián đoạn. Bạn có thể gửi lại câu hỏi.' WHERE role='assistant' AND status='processing' AND created_at<?",
     )
-    .run(new Date(Date.now() - 180000).toISOString(), Date.now());
+    .run(new Date(Date.now() - 180000).toISOString());
   await db()
     .prepare(
       "UPDATE traces SET status='error',reason='interrupted' WHERE status='processing' AND id IN (SELECT trace_id FROM messages WHERE status='error')",

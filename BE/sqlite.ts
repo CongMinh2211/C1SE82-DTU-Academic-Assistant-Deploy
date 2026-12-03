@@ -5,6 +5,13 @@ import { randomUUID } from "node:crypto";
 import { dataDir, databasePath } from "./config";
 
 const globalDb = globalThis as unknown as { academicDb?: Database.Database };
+const languageTable = `CREATE TABLE IF NOT EXISTS user_language_preferences (
+  user_id TEXT PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+  ui_language TEXT NOT NULL DEFAULT 'vi' CHECK(ui_language IN ('vi','en','hi')),
+  answer_language TEXT NOT NULL DEFAULT 'auto' CHECK(answer_language IN ('auto','vi','en','hi','ko','zh')),
+  updated_at TEXT NOT NULL
+)`;
+
 export function db() {
   // Tái sử dụng kết nối đã mở; nếu chưa có thì tạo thư mục dữ liệu và CSDL local.
   if (globalDb.academicDb) return globalDb.academicDb;
@@ -34,12 +41,7 @@ export function db() {
     CREATE TABLE IF NOT EXISTS "rateLimit" ("id" TEXT PRIMARY KEY, "key" TEXT NOT NULL UNIQUE, "count" INTEGER NOT NULL, "lastRequest" BIGINT NOT NULL);
 
     -- Lưu ngôn ngữ theo tài khoản, không phụ thuộc trình duyệt hoặc thiết bị.
-    CREATE TABLE IF NOT EXISTS user_language_preferences (
-      user_id TEXT PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
-      ui_language TEXT NOT NULL DEFAULT 'vi' CHECK(ui_language IN ('vi','en','hi')),
-      answer_language TEXT NOT NULL DEFAULT 'auto' CHECK(answer_language IN ('auto','vi','en','hi')),
-      updated_at TEXT NOT NULL
-    );
+    ${languageTable};
     -- Chỉ gửi email phản hồi sau khi chủ tài khoản chủ động bật nhận.
     CREATE TABLE IF NOT EXISTS user_notification_preferences (
       user_id TEXT PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
@@ -170,6 +172,14 @@ export function db() {
     .all() as { name: string }[];
   if (!conversationColumns.some((c) => c.name === "deleted_at"))
     connection.exec("ALTER TABLE conversations ADD COLUMN deleted_at TEXT");
+  connection.transaction(() => {
+    const table = connection.prepare("SELECT sql FROM sqlite_master WHERE name='user_language_preferences'").get() as { sql: string };
+    if (table.sql.includes("'ko'")) return;
+    connection.exec("ALTER TABLE user_language_preferences RENAME TO old_user_language_preferences");
+    connection.exec(languageTable);
+    connection.exec("INSERT INTO user_language_preferences SELECT user_id,ui_language,answer_language,updated_at FROM old_user_language_preferences");
+    connection.exec("DROP TABLE old_user_language_preferences");
+  }).immediate();
   globalDb.academicDb = connection;
   return connection;
 }

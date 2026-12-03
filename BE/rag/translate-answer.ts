@@ -3,8 +3,8 @@ import { Agent } from "@mastra/core/agent";
 import { z } from "zod";
 import { academicModel, modelDeadline } from "./model";
 import { isEnglish } from "./dialogue";
-export type AnswerLanguage = "auto" | "vi" | "en" | "hi";
-const labels = {vi:"Vietnamese",en:"English",hi:"Hindi"} as const;
+export type AnswerLanguage = "auto" | "vi" | "en" | "hi" | "ko" | "zh";
+const labels = {vi:"Vietnamese",en:"English",hi:"Hindi",ko:"Korean",zh:"Simplified Chinese"} as const;
 // Địa danh là thông tin định vị: giữ nguyên chính tả để có thể tìm đường.
 export function protectLocations(text: string) {
   const saved: string[] = [];
@@ -24,6 +24,8 @@ export function protectLocations(text: string) {
 }
 export function answerLanguageForQuestion(configured: AnswerLanguage, question: string): AnswerLanguage {
   if (configured !== "auto") return configured;
+  if (/\p{Script=Hangul}/u.test(question)) return "ko";
+  if (/\p{Script=Han}/u.test(question)) return "zh";
   if (/[\u0900-\u097f]/u.test(question)) return "hi";
   return isEnglish(question) ? "en" : "vi";
 }
@@ -37,6 +39,8 @@ export function preservesReferences(original: string, translated: string): boole
 export function alreadyInLanguage(text: string, target: AnswerLanguage): boolean {
   if (target === "auto") return true;
   const sample = text.replace(/https?:\/\/\S+|\[\d+\]/g, " ");
+  if (target === "ko") return (sample.match(/\p{Script=Hangul}/gu) || []).length >= 4;
+  if (target === "zh") return (sample.match(/\p{Script=Han}/gu) || []).length >= 4 && !/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(sample);
   if (target === "hi") return (sample.match(/[\u0900-\u097F]/g) || []).length >= 8;
   const vietnamese = (sample.match(/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi) || []).length;
   if (target === "vi") return vietnamese >= 3 && /\b(?:bạn|của|được|không|theo|học|trường|thông|có|và)\b/iu.test(sample);
@@ -59,7 +63,7 @@ export async function translateAnswer(original: string, target: AnswerLanguage, 
   } catch {
     if (signal?.aborted) throw signal.reason;
     // Giữ nguyên câu trả lời có nguồn nếu dịch thất bại; không giả vờ đã đổi ngôn ngữ.
-    const note = {vi:"Chưa thể dịch; nội dung gốc được giữ bên dưới.",en:"Translation is unavailable; the original answer is shown below.",hi:"अनुवाद उपलब्ध नहीं है; मूल उत्तर नीचे दिखाया गया है।"}[target];
+    const note = {vi:"Chưa thể dịch; nội dung gốc được giữ bên dưới.",en:"Translation is unavailable; the original answer is shown below.",hi:"अनुवाद उपलब्ध नहीं है; मूल उत्तर नीचे दिखाया गया है।",ko:"번역을 확인하지 못해 아래에 원문을 표시합니다.",zh:"暂时无法核实译文，以下为原文。"}[target];
     return {text:`${note}\n\n${original}`,translated:false};
   }
 }

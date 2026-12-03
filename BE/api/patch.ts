@@ -10,6 +10,24 @@ function parts(request: Request) {
   return new URL(request.url).pathname.slice("/api/app/".length).split("/");
 }
 
+let answerLanguagesMigration: Promise<void> | undefined;
+
+function ensureAnswerLanguages() {
+  if (!process.env.DATABASE_URL) return;
+  answerLanguagesMigration ??= db().transaction(async () => {
+    const constraint = await row<{ definition: string }>(
+      "SELECT pg_get_constraintdef(oid) definition FROM pg_constraint WHERE conrelid='user_language_preferences'::regclass AND conname='user_language_preferences_answer_language_check'",
+    );
+    if (constraint?.definition.includes("'ko'")) return;
+    await db().prepare("ALTER TABLE user_language_preferences DROP CONSTRAINT IF EXISTS user_language_preferences_answer_language_check").run();
+    await db().prepare("ALTER TABLE user_language_preferences ADD CONSTRAINT user_language_preferences_answer_language_check CHECK(answer_language IN ('auto','vi','en','hi','ko','zh'))").run();
+  })().catch(error => {
+    answerLanguagesMigration = undefined;
+    throw error;
+  });
+  return answerLanguagesMigration;
+}
+
 export const patchResource = async (request: Request) => {
   // Yêu cầu sửa phải đến từ ứng dụng và có phiên đăng nhập hợp lệ.
   sameOrigin(request);
@@ -34,7 +52,8 @@ export const patchResource = async (request: Request) => {
     return {ok:true};
   }
   if (path[0] === "language-preferences" && !path[1]) {
-    const input = await jsonBody(request, z.object({ui_language:z.enum(["vi","en","hi"]),answer_language:z.enum(["auto","vi","en","hi"])}).strict());
+    const input = await jsonBody(request, z.object({ui_language:z.enum(["vi","en","hi"]),answer_language:z.enum(["auto","vi","en","hi","ko","zh"])}).strict());
+    if (input.answer_language === "ko" || input.answer_language === "zh") await ensureAnswerLanguages();
     await db().prepare("INSERT INTO user_language_preferences(user_id,ui_language,answer_language,updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ui_language=excluded.ui_language,answer_language=excluded.answer_language,updated_at=excluded.updated_at").run(user.id,input.ui_language,input.answer_language,now());
     return input;
   }

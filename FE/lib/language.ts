@@ -12,6 +12,7 @@ export const navigationText: Record<string, Record<UiLanguage,string>> = {
  "Trang chủ":{vi:"Trang chủ",en:"Home",hi:"मुखपृष्ठ"},"Hỏi đáp học vụ":{vi:"Hỏi đáp học vụ",en:"Academic chat",hi:"शैक्षणिक चैट"},"FAQ & thủ tục":{vi:"FAQ & thủ tục",en:"FAQs & procedures",hi:"प्रश्न और प्रक्रियाएँ"},"Lịch sử hỏi đáp":{vi:"Lịch sử hỏi đáp",en:"Chat history",hi:"चैट इतिहास"},"Gửi góp ý":{vi:"Gửi góp ý",en:"Send feedback",hi:"प्रतिक्रिया भेजें"},"Tài khoản":{vi:"Tài khoản",en:"Account",hi:"खाता"},"Cài đặt":{vi:"Cài đặt",en:"Settings",hi:"सेटिंग्स"},"Tổng quan":{vi:"Tổng quan",en:"Overview",hi:"अवलोकन"},"Tài liệu & nguồn":{vi:"Tài liệu & nguồn",en:"Documents & sources",hi:"दस्तावेज़ और स्रोत"},"Xử lý tài liệu":{vi:"Xử lý tài liệu",en:"Document processing",hi:"दस्तावेज़ प्रसंस्करण"},"Quản lý FAQ":{vi:"Quản lý FAQ",en:"Manage FAQs",hi:"प्रश्न प्रबंधित करें"},"Phản hồi":{vi:"Phản hồi",en:"Feedback",hi:"प्रतिक्रिया"},"Thống kê":{vi:"Thống kê",en:"Statistics",hi:"आँकड़े"},"Lịch sử & nhật ký":{vi:"Lịch sử & nhật ký",en:"History & audit",hi:"इतिहास और लॉग"}
 };
 
-export type AnswerLanguage = "auto" | UiLanguage;
+export const answerLanguageNames = { ...languageNames, ko: "한국어", zh: "简体中文" } as const;
+export type AnswerLanguage = "auto" | keyof typeof answerLanguageNames;
 export function answerLanguageKey(userId?: string | null) { return `dtu:answer-language:${userId || "guest"}`; }
-export function parseAnswerLanguage(value: string | null): AnswerLanguage { return value === "vi" || value === "en" || value === "hi" ? value : "auto"; }
+export function parseAnswerLanguage(value: string | null): AnswerLanguage { return value && Object.hasOwn(answerLanguageNames, value) ? value as keyof typeof answerLanguageNames : "auto"; }

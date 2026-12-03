@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS cloud_index_runs(revision_id text PRIMARY KEY REFEREN
 CREATE TABLE IF NOT EXISTS user_language_preferences (
   user_id TEXT PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
   ui_language TEXT NOT NULL DEFAULT 'vi' CHECK(ui_language IN ('vi','en','hi')),
-  answer_language TEXT NOT NULL DEFAULT 'auto' CHECK(answer_language IN ('auto','vi','en','hi')),
+  answer_language TEXT NOT NULL DEFAULT 'auto' CHECK(answer_language IN ('auto','vi','en','hi','ko','zh')),
   updated_at TEXT NOT NULL
 );
 

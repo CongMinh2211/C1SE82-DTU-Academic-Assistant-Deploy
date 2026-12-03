@@ -42,6 +42,7 @@ import { campusAnswer } from "./campus";
 import { facultyDirectoryAnswer } from "./faculty-directory";
 import { mydtuGuideAnswer } from "./mydtu-guide";
 import { paymentGuideAnswer } from "./payment-guide";
+import { reviewedDtuAnswer } from "./reviewed-dtu-answer";
 import { lookupApprovedFaq } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -49,6 +50,7 @@ import { missingQuestionDetail } from "./clarification";
 import { citationFromEvidence } from "./citations";
 import {
   retrieve,
+  matchesCapstone,
   exactTuitionEvidence,
   tuitionQuestion,
   questionCohort,
@@ -173,7 +175,7 @@ function sourceFallback(question: string, evidence: Evidence[], english: boolean
       const paragraphs = item.text.split(/\n\s*\n/).map((part) => part.trim());
       const passages = paragraphs
         .flatMap((part) => part.length > 650 ? part.split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u) : [part])
-        .filter((part) => part.trim().length >= 35)
+        .filter((part) => part.trim().length >= 35 && !/^(?:tags|tu khoa|xem them)\s*:/i.test(normalize(part)) && !part.trim().endsWith(":"))
         .map((part) => ({ part, score: webRelevance(part, question) }))
         .sort((a, b) => b.score - a.score);
       const passage = passages[0];
@@ -238,7 +240,7 @@ export async function answerQuestion(
       faq: lookupApprovedFaq,
       resolve: async () => {
         let resolved = tuitionFollowUp(question, history) || rewriteAcademicFollowUp(question, history) || question;
-        if ((history.length || /[\u0900-\u097f]/u.test(question)) && resolved === question && !explicitTopicShift(question, history)) {
+        if ((history.length || /[\u0900-\u097f\p{Script=Han}\p{Script=Hangul}]/u.test(question)) && resolved === question && !explicitTopicShift(question, history)) {
           try {
             const plan = await planRequest(question, history, signal);
             if (plan.mode === "lookup" && plan.resolvedQuestion?.trim()) resolved = plan.resolvedQuestion;
@@ -252,7 +254,7 @@ export async function answerQuestion(
     });
   }
   const faqQuestion = faqExplanationQuestion(question, history);
-  const approvedFaq = await lookupApprovedFaq(faqQuestion || question);
+  const approvedFaq = reviewedDtuAnswer(faqQuestion || question) ?? await lookupApprovedFaq(faqQuestion || question);
   if (approvedFaq) {
     if (!faqQuestion) return approvedFaq;
     const parts = approvedFaq.content.split(/\n+/).map((part) => part.trim()).filter(Boolean);
@@ -364,7 +366,7 @@ export async function answerQuestion(
               }
             : await planRequest(question, history, signal);
     // Câu Hindi cần câu truy vấn đã chuyển ngữ ngay cả khi là lượt đầu.
-    contextQuestion = history.length || english || /[\u0900-\u097f]/u.test(question) ? plan.resolvedQuestion : question;
+    contextQuestion = history.length || english || /[\u0900-\u097f\p{Script=Han}\p{Script=Hangul}]/u.test(question) ? plan.resolvedQuestion : question;
     // Tra lại các đường trả lời theo nguồn sau khi đã chuyển câu hỏi đa ngôn ngữ.
     if (plan.mode === "lookup" && contextQuestion !== question) {
       const direct = practicalDirections(contextQuestion) || portalAnswer(contextQuestion);
@@ -372,7 +374,7 @@ export async function answerQuestion(
     }
     // Với câu Hindi hỏi tiếp một giảng viên, chỉ dùng đường tắt khi tên đã
     // chuyển ngữ và câu hỏi trước cùng xác định một hồ sơ đã công bố.
-    if (/[\u0900-\u097f]/u.test(question) && plan.mode === "lookup" && previousQuestion) {
+    if (/[\u0900-\u097f\p{Script=Han}\p{Script=Hangul}]/u.test(question) && plan.mode === "lookup" && previousQuestion) {
       const priorProfile = await lecturerProfileAnswer(previousQuestion.content, false, signal);
       const resolvedProfile = await lecturerProfileAnswer(contextQuestion, web, signal);
       if (priorProfile?.citations[0]?.url && priorProfile.citations[0].url === resolvedProfile?.citations[0]?.url) return resolvedProfile;
@@ -482,7 +484,7 @@ export async function answerQuestion(
   let webCoverage: "global" | "university_only" | undefined;
   if (web) {
     if (search) {
-      const sources = search.sources;
+      const sources = search.sources.filter(s => matchesCapstone(contextQuestion, s.title, s.text));
       webCoverage = search.coverage;
       webStatus = sources.length ? "fetched" : "no_results";
       evidence.push(

@@ -25,8 +25,8 @@ export async function conversationDetail(
     userId,
   );
   if (!conversation) throw new HttpError(404, "Không tìm thấy hội thoại.");
-  await db().prepare("UPDATE messages SET status='error',content=? WHERE conversation_id=? AND status='processing' AND created_at<? AND NOT EXISTS (SELECT 1 FROM chat_leases WHERE user_id=? AND expires_at>?)")
-    .run("Câu hỏi trước bị gián đoạn. Vui lòng gửi lại.", conversationId, new Date(Date.now() - 150000).toISOString(), userId, Date.now());
+  await db().prepare("UPDATE messages SET status='error',content=? WHERE conversation_id=? AND status='processing' AND created_at<?")
+    .run("Câu hỏi trước bị gián đoạn. Vui lòng gửi lại.", conversationId, new Date(Date.now() - 150000).toISOString());
   // Khôi phục danh sách citation từ JSON theo đúng thứ tự tin nhắn đã lưu.
   const messages = (
     await rows<StoredMessage>(
@@ -51,7 +51,8 @@ export async function chat(request: Request) {
       requestId: z.string().uuid(),
       useWeb: z.boolean().default(true),
       documentOnly: z.boolean().default(false),
-      answerLanguage: z.enum(["auto", "vi", "en", "hi"]).optional(),
+      background: z.boolean().default(false),
+      answerLanguage: z.enum(["auto", "vi", "en", "hi", "ko", "zh"]).optional(),
     }),
   );
   // requestId giúp thao tác gửi lại không tạo thêm một lượt hỏi trùng lặp.
@@ -65,11 +66,10 @@ export async function chat(request: Request) {
     user.id,
   );
   if (prior) {
-    // Lượt đang xử lý báo xung đột; lượt xong trả lại lịch sử thay vì gọi AI lần nữa.
+    // Lần gửi lại lấy trạng thái đã lưu của chính lượt đó.
     if (prior.status === "processing") {
-      const lease = await row<{ expires_at: number }>("SELECT expires_at FROM chat_leases WHERE user_id=?", user.id);
-      if (Date.now() - Date.parse(prior.created_at) < 150000 || (lease && Number(lease.expires_at) > Date.now()))
-        throw new HttpError(409, "Câu hỏi đang được xử lý.");
+      if (Date.now() - Date.parse(prior.created_at) < 150000)
+        return await conversationDetail(prior.conversation_id, user.id);
       await db().prepare("UPDATE messages SET status='error',content=? WHERE id=? AND status='processing'").run("Câu hỏi trước bị gián đoạn. Vui lòng gửi lại.", input.requestId);
       await db().prepare("UPDATE traces SET status='error',reason='interrupted' WHERE id=(SELECT trace_id FROM messages WHERE id=?) AND status='processing'").run(input.requestId);
     }
@@ -78,40 +78,40 @@ export async function chat(request: Request) {
   // Áp dụng giới hạn theo người dùng sau khi loại các lần gửi lại cùng requestId.
   await rateLimit(`chat:${user.id}`, 20, 3600);
   const conversationId = input.conversationId || id();
-  if (input.conversationId) await conversationDetail(conversationId, user.id);
   // Chỉ lấy một phần lịch sử của chính người dùng để duy trì ngữ cảnh và giới hạn dữ liệu gửi AI.
-  const history = input.conversationId
+  const previous = input.conversationId
     ? (await conversationDetail(conversationId, user.id)).messages
+    : [];
+  const history = previous
         .filter((m) => m.status !== "processing" && m.status !== "error")
         .slice(-12)
-        .map((m) => ({ role: m.role, content: m.content.slice(0, 3500) }))
-    : [];
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 3500) }));
   // Lưu câu hỏi và trạng thái đang xử lý trong cùng giao dịch để tránh ghi thiếu lượt chat.
   const traceId = id();
-  await db().transaction(async () => {
-    // Dọn lease hết hạn trước khi kiểm tra số lượt đang xử lý đồng thời.
-    await db()
-      .prepare("DELETE FROM chat_leases WHERE expires_at<?")
-      .run(Date.now());
+  const duplicateConversationId = await db().transaction(async () => {
+    const duplicate = await row<{conversation_id: string}>(
+      "SELECT m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.id=? AND c.user_id=?",
+      input.requestId, user.id,
+    );
+    if (duplicate) return duplicate.conversation_id;
+    // Giao dịch khóa thao tác nhận lượt mới trên cả PostgreSQL và SQLite.
+    const cutoff = new Date(Date.now() - 150000).toISOString();
+    const processing = "FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.role='assistant' AND m.status='processing' AND m.created_at>?";
+    if (await row(`SELECT m.id ${processing} AND c.id=? LIMIT 1`, cutoff, conversationId))
+      throw new HttpError(409, "Hội thoại này đang xử lý một câu hỏi. Bạn có thể mở hội thoại mới để hỏi việc khác.");
     if (
       ((
         await row<{
           n: number;
-        }>("SELECT count(*) n FROM chat_leases")
-      )?.n || 0) >= 4
+        }>(`SELECT count(*) n ${processing}`, cutoff)
+      )?.n || 0) >= 8
     )
       throw new HttpError(
         429,
         "Hệ thống đang xử lý nhiều câu hỏi. Vui lòng thử lại sau ít phút.",
       );
-    if (await row("SELECT user_id FROM chat_leases WHERE user_id=?", user.id))
-      throw new HttpError(
-        409,
-        "Bạn đang có một câu hỏi được xử lý. Vui lòng chờ.",
-      );
-    await db()
-      .prepare("INSERT INTO chat_leases VALUES (?,?)")
-      .run(user.id, Date.now() + 150000);
+    if (((await row<{ n: number }>(`SELECT count(*) n ${processing} AND c.user_id=?`, cutoff, user.id))?.n || 0) >= 2)
+      throw new HttpError(429, "Bạn đang xử lý hai hội thoại. Vui lòng đợi một hội thoại hoàn tất.");
     if (!input.conversationId)
       await db()
         .prepare(
@@ -140,109 +140,112 @@ export async function chat(request: Request) {
       )
       .run(traceId, user.id, conversationId, input.question, now());
   })();
-  const started = Date.now();
-  const budgetMs = 35000;
-  const deadline = AbortSignal.timeout(budgetMs);
-  try {
-    // Dừng xử lý nếu người dùng hủy yêu cầu hoặc vượt thời gian cho phép.
-    const runSignal = AbortSignal.any([
-      request.signal,
-      deadline,
-    ]);
-    const { answerQuestion } = await import("./rag/answer");
-    const rawAnswer = await answerQuestion(
-      input.question,
-      history,
-      input.documentOnly ? false : input.useWeb,
-      runSignal,
-      input.documentOnly,
-      user.name,
-    );
-    // Bổ sung tài khoản ngân hàng có nguồn và phạm vi học kỳ phù hợp khi cần.
-    const answer = input.documentOnly ? rawAnswer : attachBankDetails(input.question, rawAnswer);
-    const english = isEnglish(input.question);
-    const webNote =
-      !input.documentOnly && input.useWeb && ["unavailable", "no_results"].includes(answer.webStatus)
-        ? `\n\n${answer.webStatus === "unavailable" ? (english ? "Web search is temporarily unavailable." : "Tìm kiếm web tạm thời không khả dụng.") : (english ? "No suitable web source was found to cite." : "Chưa tìm thấy trang web liên quan đủ phù hợp để trích dẫn.")}`
-        : !input.documentOnly && input.useWeb && answer.webCoverage === "university_only"
-          ? (english ? "\n\nWeb search is partially unavailable; this answer uses accessible sources." : "\n\nTìm kiếm toàn web đang gián đoạn; câu trả lời dùng các nguồn còn truy cập được.")
+  if (duplicateConversationId) return conversationDetail(duplicateConversationId, user.id);
+  const background = input.background && !process.env.VERCEL;
+  const clientSignal = background ? undefined : request.signal;
+  const finish = async () => {
+    const started = Date.now();
+    const budgetMs = 35000;
+    const deadline = AbortSignal.timeout(budgetMs);
+    try {
+      // Dừng xử lý nếu người dùng hủy yêu cầu hoặc vượt thời gian cho phép.
+      const runSignal = clientSignal ? AbortSignal.any([clientSignal, deadline]) : deadline;
+      const { answerQuestion } = await import("./rag/answer");
+      const rawAnswer = await answerQuestion(
+        input.question,
+        history,
+        input.documentOnly ? false : input.useWeb,
+        runSignal,
+        input.documentOnly,
+        user.name,
+      );
+      // Bổ sung tài khoản ngân hàng có nguồn và phạm vi học kỳ phù hợp khi cần.
+      const answer = input.documentOnly ? rawAnswer : attachBankDetails(input.question, rawAnswer);
+      const english = isEnglish(input.question);
+      const webNote =
+        !input.documentOnly && input.useWeb && ["unavailable", "no_results"].includes(answer.webStatus)
+          ? `\n\n${answer.webStatus === "unavailable" ? (english ? "Web search is temporarily unavailable." : "Tìm kiếm web tạm thời không khả dụng.") : (english ? "No suitable web source was found to cite." : "Chưa tìm thấy trang web liên quan đủ phù hợp để trích dẫn.")}`
+          : !input.documentOnly && input.useWeb && answer.webCoverage === "university_only"
+            ? (english ? "\n\nWeb search is partially unavailable; this answer uses accessible sources." : "\n\nTìm kiếm toàn web đang gián đoạn; câu trả lời dùng các nguồn còn truy cập được.")
+            : "";
+      // Dịch sau khi câu trả lời đã gắn nguồn; khi không kiểm chứng được bản dịch, giữ nguyên bản gốc.
+      const { translateAnswer, answerLanguageForQuestion } = await import("./rag/translate-answer");
+      const preference = input.answerLanguage ? undefined : await row<{answer_language: import("./rag/translate-answer").AnswerLanguage}>("SELECT answer_language FROM user_language_preferences WHERE user_id=?", user.id);
+      const targetLanguage = answerLanguageForQuestion(input.answerLanguage || preference?.answer_language || "auto", input.question);
+      const rendered = await translateAnswer(
+        answer.content + webNote,
+        targetLanguage,
+        clientSignal,
+        budgetMs - (Date.now() - started),
+      );
+      const qualityNote = answer.review
+        ? `;review:${JSON.stringify({
+            attempt: answer.review.attempt,
+            complete: answer.review.complete,
+            failed: answer.review.checks
+              .filter((c) => !c.supported)
+              .slice(0, 3)
+              .map((c) => ({ index: c.index, reason: c.reason.slice(0, 180) })),
+          })}`
+        : answer.dialogueReview?.some((c) => !c.allowed)
+          ? `;dialogue:${JSON.stringify(answer.dialogueReview.filter((c) => !c.allowed).map((c) => c.reason.slice(0, 180)))}`
           : "";
-    // Dịch sau khi câu trả lời đã gắn nguồn; khi không kiểm chứng được bản dịch, giữ nguyên bản gốc.
-    const { translateAnswer, answerLanguageForQuestion } = await import("./rag/translate-answer");
-    const preference = await row<{answer_language:"auto"|"vi"|"en"|"hi"}>("SELECT answer_language FROM user_language_preferences WHERE user_id=?", user.id);
-    const targetLanguage = answerLanguageForQuestion(input.answerLanguage || preference?.answer_language || "auto", input.question);
-    const rendered = await translateAnswer(
-      answer.content + webNote,
-      targetLanguage,
-      request.signal,
-      budgetMs - (Date.now() - started),
-    );
-    const qualityNote = answer.review
-      ? `;review:${JSON.stringify({
-          attempt: answer.review.attempt,
-          complete: answer.review.complete,
-          failed: answer.review.checks
-            .filter((c) => !c.supported)
-            .slice(0, 3)
-            .map((c) => ({ index: c.index, reason: c.reason.slice(0, 180) })),
-        })}`
-      : answer.dialogueReview?.some((c) => !c.allowed)
-        ? `;dialogue:${JSON.stringify(answer.dialogueReview.filter((c) => !c.allowed).map((c) => c.reason.slice(0, 180)))}`
-        : "";
-    await db().transaction(async () => {
+      await db().transaction(async () => {
+        await db()
+          .prepare(
+            "UPDATE messages SET content=?,status=?,citations_json=? WHERE id=?",
+          )
+          .run(
+            rendered.text,
+            answer.status,
+            JSON.stringify(answer.citations),
+            input.requestId,
+          );
+        await db()
+          .prepare(
+            "UPDATE traces SET status=?,retrieval_json=?,model=?,latency_ms=?,reason=? WHERE id=?",
+          )
+          .run(
+            answer.status,
+            JSON.stringify(answer.retrieval),
+            ["approved_faq", "reviewed_dtu_source"].includes(answer.reason)
+              ? "approved-faq"
+              : answer.reason === "structured_tuition"
+                ? "source-table"
+                : "ai-provider",
+            Date.now() - started,
+            `${answer.reason};web:${answer.webStatus};coverage:${answer.webCoverage || "none"}${qualityNote}${answer.validationErrors?.length ? `;validation:${answer.validationErrors.join(",")}` : ""}`,
+            traceId,
+          );
+        await db()
+          .prepare("UPDATE conversations SET updated_at=? WHERE id=?")
+          .run(now(), conversationId);
+      })();
+      return await conversationDetail(conversationId, user.id);
+    } catch {
       await db()
-        .prepare(
-          "UPDATE messages SET content=?,status=?,citations_json=? WHERE id=?",
-        )
+        .prepare("UPDATE messages SET content=?,status='error' WHERE id=?")
         .run(
-          rendered.text,
-          answer.status,
-          JSON.stringify(answer.citations),
+          clientSignal?.aborted
+            ? "Yêu cầu đã dừng trước khi hoàn tất. Bạn có thể gửi lại câu hỏi."
+            : deadline.aborted
+              ? "Mình chưa kịp xác minh câu trả lời. Bạn có thể thử gửi lại."
+              : "Không thể xử lý câu hỏi lúc này. Vui lòng thử lại sau.",
           input.requestId,
         );
       await db()
         .prepare(
-          "UPDATE traces SET status=?,retrieval_json=?,model=?,latency_ms=?,reason=? WHERE id=?",
+          "UPDATE traces SET status='error',reason=?,latency_ms=? WHERE id=?",
         )
         .run(
-          answer.status,
-          JSON.stringify(answer.retrieval),
-          answer.reason === "approved_faq"
-            ? "approved-faq"
-            : answer.reason === "structured_tuition"
-              ? "source-table"
-              : "ai-provider",
+          clientSignal?.aborted ? "cancelled" : deadline.aborted ? "chat_timeout" : "retrieval_or_provider_failure",
           Date.now() - started,
-          `${answer.reason};web:${answer.webStatus};coverage:${answer.webCoverage || "none"}${qualityNote}${answer.validationErrors?.length ? `;validation:${answer.validationErrors.join(",")}` : ""}`,
           traceId,
         );
-      await db()
-        .prepare("UPDATE conversations SET updated_at=? WHERE id=?")
-        .run(now(), conversationId);
-    })();
-    return await conversationDetail(conversationId, user.id);
-  } catch {
-    await db()
-      .prepare("UPDATE messages SET content=?,status='error' WHERE id=?")
-      .run(
-        request.signal.aborted
-          ? "Yêu cầu đã dừng trước khi hoàn tất. Bạn có thể gửi lại câu hỏi."
-          : deadline.aborted
-            ? "Mình chưa kịp xác minh câu trả lời. Bạn có thể thử gửi lại."
-            : "Không thể xử lý câu hỏi lúc này. Vui lòng thử lại sau.",
-        input.requestId,
-      );
-    await db()
-      .prepare(
-        "UPDATE traces SET status='error',reason=?,latency_ms=? WHERE id=?",
-      )
-      .run(
-        request.signal.aborted ? "cancelled" : deadline.aborted ? "chat_timeout" : "retrieval_or_provider_failure",
-        Date.now() - started,
-        traceId,
-      );
-    return await conversationDetail(conversationId, user.id);
-  } finally {
-    await db().prepare("DELETE FROM chat_leases WHERE user_id=?").run(user.id);
-  }
+      return await conversationDetail(conversationId, user.id);
+    }
+  };
+  if (!background) return finish();
+  void finish().catch(() => console.error("background_chat_persistence_failed"));
+  return conversationDetail(conversationId, user.id);
 }

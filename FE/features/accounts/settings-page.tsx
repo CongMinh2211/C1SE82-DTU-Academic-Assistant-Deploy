@@ -3,7 +3,7 @@
 import { studentPageText } from "@/lib/student-page-text";
 import { useEffect, useState, type FormEvent } from "react";
 import { appearanceKey, defaultAppearance, parseAppearance, type Appearance } from "@/lib/appearance";
-import { languageText, languageNames, type AnswerLanguage, type UiLanguage } from "@/lib/language";
+import { languageText, languageNames, answerLanguageNames, type AnswerLanguage, type UiLanguage } from "@/lib/language";
 import { authClient } from "@/lib/auth-client";
 import { useApp } from "@/components/app-provider";
 import { Button, Card, Heading, Icon } from "@/components/ui";
@@ -123,7 +123,7 @@ export function SettingsPage() {
           </Card>}
           {section === "language" && <Card className="account-card settings-card settings-panel"><h2>{text.language}</h2><p className="muted">{text.languageIntro}</p><div className="settings-feature-list">
             <label className="settings-feature-row"><span><strong>{text.appLanguage}</strong><p>{text.languageHelp}</p></span><select className="input settings-select" value={selectedLanguage} aria-label={text.appLanguage} disabled={!languageReady} onChange={async e => { const next=e.target.value as UiLanguage; if (await setLanguage(next)) {setLanguageError(""); notify(languageText[next].saved);} else setLanguageError(text.error); }}>{(Object.entries(languageNames) as [UiLanguage,string][]).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            <label className="settings-feature-row"><span><strong>{text.aiLanguage}</strong><p>{text.aiHelp}</p></span><select className="input settings-select" aria-label={text.aiLanguage} value={answerLanguage} disabled={!languageReady} onChange={async e => { const next=e.target.value as AnswerLanguage; if (await setAnswerLanguage(next)) { setLanguageError(""); notify(text.saved); } else setLanguageError(text.error); }}><option value="auto">{text.auto}</option>{(Object.entries(languageNames) as [UiLanguage,string][]).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label></div><p className="settings-info">{text.scope}</p>{languageError && <p className="form-error" role="alert">{languageError}</p>}</Card>}
+            <label className="settings-feature-row"><span><strong>{text.aiLanguage}</strong><p>{text.aiHelp}</p></span><select className="input settings-select" aria-label={text.aiLanguage} value={answerLanguage} disabled={!languageReady} onChange={async e => { const next=e.target.value as AnswerLanguage; if (await setAnswerLanguage(next)) { setLanguageError(""); notify(text.saved); } else setLanguageError(text.error); }}><option value="auto">{text.auto}</option>{Object.entries(answerLanguageNames).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label></div><p className="settings-info">{text.scope}</p>{languageError && <p className="form-error" role="alert">{languageError}</p>}</Card>}
           {section === "notifications" && <NotificationSettings key={user?.id} />}
           {section === "account" && <Card className="account-card settings-card settings-panel">
         {mode === "loading" ? <><h2>{t("Mật khẩu ứng dụng")}</h2><p role={methodError ? "alert" : "status"}>{methodError || t("Đang tải phương thức đăng nhập…")}</p>{methodError && <Button variant="outline" onClick={() => void loadMethods()}>{t("Thử lại")}</Button>}</> : mode === "change" ? <>

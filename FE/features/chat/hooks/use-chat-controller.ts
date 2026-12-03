@@ -71,12 +71,23 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
     (value: string) => setDraft({ key: draftKey, value }),
     [draftKey],
   );
-  const conversation =
-    local?.id === cid
-      ? local
-      : resource.data?.id === cid
-        ? resource.data
-        : null;
+  const remote = resource.data?.id === cid ? resource.data : null;
+  const submitted = local?.id === cid ? local : null;
+  const conversation = remote && (!submitted ||
+    (remote.messages?.length ?? 0) >= (submitted.messages?.length ?? 0))
+    ? remote : submitted;
+  const processing = conversation?.messages?.at(-1)?.status === "processing";
+  const { refresh, setData } = resource;
+  useEffect(() => {
+    if (!processing) return;
+    const timer = window.setInterval(() => void refresh(), 1700);
+    const update = () => void refresh();
+    window.addEventListener("focus", update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
+  }, [processing, refresh]);
   const lastAnswer = conversation?.messages?.findLast(
     (m) => m.role === "assistant" && m.status !== "processing",
   );
@@ -122,7 +133,7 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
     async (text: string) => {
       // Không gửi câu hỏi trống hoặc gửi trùng khi yêu cầu trước còn đang chạy.
       const question = text.trim();
-      if (!question || inFlight.current || !user?.id) return;
+      if (!question || inFlight.current || processing || !user?.id) return;
       inFlight.current = true;
       const origin = cid;
       setBusy(true);
@@ -150,6 +161,7 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
             requestId: attempt.current.id,
             useWeb: voiceMode ? false : web,
             documentOnly: voiceMode,
+            background: !voiceMode,
           }),
           signal: controller.current.signal,
         });
@@ -160,6 +172,7 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
           window.dispatchEvent(new Event("dtu-draft"));
         } catch {}
         setLocal(value);
+        if (origin) setData(value);
         attempt.current = null;
         setSourceMessageId(null);
         router.replace(`${routes.chat}?c=${value.id}`);
@@ -184,7 +197,7 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
         }
       }
     },
-    [cid, web, voiceMode, onVoiceRequest, router, draftKey, setInput,user?.id],
+    [cid, web, voiceMode, onVoiceRequest, router, draftKey, setInput, setData, processing, user?.id],
   );
   useEffect(() => {
     if (cid || q || !user?.id || inFlight.current) return;
@@ -220,7 +233,7 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
     cid,
     resource,
     conversation,
-    busy,
+    busy: busy || processing,
     pending,
     sourceAnswer,
     sourceReveal,

@@ -19,6 +19,7 @@ function topics(text: string): string[] {
   const q = normalize(text);
   const patterns: [string, RegExp][] = [
     ["tuition", /\b(?:hoc phi|tuition|(?:gia|tien|phi) (?:mot |1 )?tin chi)\b/],
+    ["capstone", /\bcapstone\b/],
     ["graduation", /\b(?:tot nghiep|graduation|graduate)\b/],
     ["exam", /\b(?:lich thi|danh sach thi|exam schedule|examination)\b/],
     ["registration", /\b(?:dang ky|dang ki|register|registration) (?:mon|hoc phan|tin chi|course|courses)\b/],
@@ -30,8 +31,9 @@ function topics(text: string): string[] {
 }
 
 export function standaloneAcademicLookup(question: string, history: Turn[]) {
-  if (history.length) return false;
   const text = normalize(question).trim();
+  if (/^(?:do an )?capstone\s*[12](?:\s+la gi)?[?.! ]*$/.test(text)) return true;
+  if (history.length) return false;
   if (!topics(text).some((topic) => topic !== "contact") && !/\b(?:quy che dao tao|hoan thi|thi ghep)\b/.test(text))
     return false;
   if (/\b(?:viet|soan|lap ke hoach|tom tat|dich|giai thich (?:doan|phan|van ban)|write|draft|summari[sz]e|translate|explain (?:this|the) (?:text|passage)|make a plan)\b/.test(text))

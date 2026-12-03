@@ -3,7 +3,7 @@ import { examQuery, matchesExamRow } from "./exam-query";
 import { rows } from "../db";
 import { isTableExcerpt, normalize, type SourcePage } from "./parser";
 import { embedTexts } from "./embeddings";
-import { usableForQuestion, preferRecentWithinScope } from "./source-validity";
+import { usableForQuestion, preferRecentWithinScope, sourceValidityAt, vietnamToday } from "./source-validity";
 import { EvidenceCache } from "./evidence-cache";
 import { universityDate } from "./date";
 import { QueryVectorCache } from "./query-vector-cache";
@@ -27,11 +27,23 @@ export type Evidence = {
   assessment?: string;
   discoveredBy?: string;
   score: number;
+  mime?: string;
   issuedOn?: string | null;
   effectiveFrom?: string | null;
   effectiveUntil?: string | null;
   scopeKey?: string | null;
 };
+// Khi số học phần đã được nêu, bỏ nguồn chỉ nhắc đến Capstone còn lại.
+export function matchesCapstone(question: string, title: string, passage = "") {
+  const q = normalize(question);
+  const requested = q.match(/\bcapstone[\s_.-]*([12])\b/)?.[1];
+  if (!requested) return true;
+  const other = requested === "1" ? "2" : "1";
+  const names = normalize(title + " " + passage);
+  if (!new RegExp(`\\bcapstone[\\s_.-]*${other}\\b`).test(names)) return true;
+  return new RegExp(`\\bcapstone[\\s_.-]*${requested}\\b`).test(names);
+}
+
 const queryVectors = new QueryVectorCache();
 const retrievalCache = new EvidenceCache<Evidence[]>();
 type ChunkRow = {
@@ -46,6 +58,7 @@ type ChunkRow = {
   text: string;
   scope: string;
   source_url: string | null;
+  mime: string;
   search_text: string;
   issued_on: string | null;
   effective_from: string | null;
@@ -59,7 +72,7 @@ function usable(row: Pick<ChunkRow, "issued_on" | "effective_from" | "effective_
   return usableForQuestion(row, question);
 }
 // Không chỉ dựa vào active_revision: phiên bản cũng phải thực sự ở trạng thái công bố.
-const select = `SELECT c.*,r.title_snapshot title,r.scope_snapshot scope,r.source_url,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM chunks c JOIN documents d ON d.id=c.document_id JOIN revisions r ON r.id=c.revision_id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND d.active_revision=c.revision_id AND r.status='published'`;
+const select = `SELECT c.*,r.title_snapshot title,r.scope_snapshot scope,r.source_url,r.mime,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM chunks c JOIN documents d ON d.id=c.document_id JOIN revisions r ON r.id=c.revision_id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND d.active_revision=c.revision_id AND r.status='published'`;
 // Nhận diện câu hỏi về học phí, kể cả cách hỏi giá một tín chỉ.
 export function tuitionQuestion(question: string) {
   const text = normalize(question);
@@ -326,9 +339,10 @@ export async function retrieve(question: string): Promise<Evidence[]> {
       scores.set(c.id, (scores.get(c.id) || 0) + 0.2);
     }
   }
+  const today = vietnamToday();
   for (const [chunkId, score] of scores) {
     const c = byId.get(chunkId);
-    if (!c || !usable(c, question)) continue;
+    if (!c || !usable(c, question) || !matchesCapstone(question, c.title, c.text)) continue;
     const namedSource = namedRevisions.has(c.revision_id);
     if (
       tuitionQuestion(question) &&
@@ -372,7 +386,10 @@ export async function retrieve(question: string): Promise<Evidence[]> {
       text: c.text,
       scope: c.scope + (c.effective_from && c.effective_until ? "" : " [Chưa xác minh đầy đủ thời hạn hiệu lực; không khẳng định đang có hiệu lực.]"),
       ...(c.source_url ? { url: c.source_url } : {}),
-      score: score + exactBoost + (namedSource ? 0.06 : 0),
+      mime: c.mime,
+      score: score + exactBoost + (namedSource ? 0.06 : 0)
+        + (lexicalHits >= 2 && c.mime === "application/pdf" ? 0.004 : 0)
+        + (sourceValidityAt(validity(c), today) === "current" ? 0.006 : 0),
       ...validity(c),
     });
   }

@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp, faqExplanationQuestion } from "../rag/context";
-import { questionCohorts, questionMajorCodes } from "../rag/retrieve";
+import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/retrieve";
+
+import { conversationSummary } from "../rag/dialogue";
+import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
+import { answerLanguageForQuestion } from "../rag/translate-answer";
 
 type Turn = { role: "user" | "assistant"; content: string };
 const user = (content: string): Turn => ({role:"user",content});
@@ -65,4 +69,30 @@ test("thay mã ngành và hỏi năm mới nhất không tái sử dụng năm c
 test("không biến câu hỏi thanh toán cụ thể thành câu hỏi bảng giá", () => {
   const history = [user("Học phí K29 ngành Marketing bao nhiêu?"), ai("...")];
   assert.equal(tuitionFollowUp("cách nộp học phí thế nào?", history), null);
+});
+
+test("tóm tắt và giải thích đúng đoạn chat trước, phân biệt yêu cầu tóm tắt tài liệu", () => {
+  const history = [user("Đồ án Capstone 1"), ai("Đây là đồ án nhóm. [1]")];
+  assert.match(conversationSummary("Tóm tắt đoạn chat phía trên", history) || "", /Đồ án Capstone 1.*\n.*đồ án nhóm/);
+  assert.match(conversationSummary("Giải thích đoạn chat trên", history) || "", /^Giải thích đoạn chat/);
+  assert.equal(conversationSummary("Tóm tắt tài liệu về tốt nghiệp", history), null);
+});
+
+test("trả lời FAQ có nguồn theo phạm vi, không trộn Capstone 2 và giới hạn đợt tốt nghiệp", () => {
+  const capstone = reviewedDtuAnswer("đồ án capstone 1")!;
+  assert.match(capstone.content, /3 tín chỉ/);
+  assert.match(capstone.citations[0].url || "", /duytan\.edu\.vn/);
+  assert.equal(matchesCapstone("đồ án capstone 1", "Đăng ký Capstone 2"), false);
+  assert.equal(matchesCapstone("capstone 1", "Capstone 1 và Capstone 2"), true);
+  const question = "Sinh viên cần thỏa mãn những điều kiện gì để được xét công nhận tốt nghiệp?";
+  const graduation = reviewedDtuAnswer(question, "2026-12-04")!;
+  assert.match(graduation.content, /2,00\/4,00/);
+  assert.match(graduation.citations[0].scope, /1411\/TB-DHDT/);
+  assert.equal(reviewedDtuAnswer(question, "2027-02-01"), null);
+});
+
+test("nhận diện tiếng Hàn và tiếng Trung khi chọn theo câu hỏi", () => {
+  assert.equal(answerLanguageForQuestion("auto", "졸업 요건은 무엇인가요?"), "ko");
+  assert.equal(answerLanguageForQuestion("auto", "毕业条件是什么？"), "zh");
+  assert.equal(answerLanguageForQuestion("zh", "Xin chào"), "zh");
 });
