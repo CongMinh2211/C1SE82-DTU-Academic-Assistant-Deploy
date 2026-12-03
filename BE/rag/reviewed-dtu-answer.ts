@@ -1,8 +1,10 @@
 import type { Answer } from "./answer";
 import { universityDate } from "./date";
+import { expandAcademicShorthand } from "./academic-shorthand";
 import { faqQuestionKey } from "./faq-answer";
 
 const graduationUrl = "https://files01.duytan.edu.vn/svruploads/set-duytan/639235058923923299-khtn122026.pdf";
+const physicalEducationForm = "https://files01.duytan.edu.vn/svruploads/gdtcqp-duytan/639033748103443609-gdtc-hoan-thi-va-thi-ghep.pdf";
 const capstoneUrl = "https://is.duytan.edu.vn/chuong-trinh-cmu/software-engineering/mo-ta-mon-hoc4dtup/mo-ta-mon-hoc-b09";
 
 function fromOfficialSource(url: string, title: string, section: string, quote: string, scope: string, content: string, page = 1): Answer {
@@ -16,8 +18,20 @@ function fromOfficialSource(url: string, title: string, section: string, quote: 
   };
 }
 
-export function reviewedDtuAnswer(question: string, today = universityDate()): Answer | null {
-  const key = faqQuestionKey(question);
+export function reviewedDtuAnswer(question: string, today = universityDate(), explain = false): Answer | null {
+  const key = faqQuestionKey(expandAcademicShorthand(question))
+    .replace(/^(?:cho minh hoi|cho em hoi|minh muon hoi|em muon hoi|xin hoi) /, "")
+    .replace(/(?: (?:voi|a|nhe|nhi|vay|ak))+$/, "");
+  if (today >= "2026-01-01" && /\bgiao duc the chat\b/.test(key)
+      && /\b(?:hoan thi|thi ghep)\b/.test(key)
+      && !/\b(?:20[0-9]{2}|le phi|bao nhieu tien|nop phi|lich thi ghep|thi ghep ngay nao)\b/.test(key)) {
+    return fromOfficialSource(
+      physicalEducationForm, "Đơn đề nghị hoãn thi và thi ghép Giáo dục thể chất – Đại học Duy Tân",
+      "Đề nghị hoãn thi và xác nhận thi ghép lần sau", "SV nộp đơn tại Trung tâm GDTC & QP;",
+      "Mẫu dành riêng cho các học phần Giáo dục thể chất, Trung tâm GDTC–QP công bố áp dụng từ tháng 01/2026.",
+      "Nếu không thể dự thi Giáo dục thể chất, bạn dùng mẫu đơn của Trung tâm GDTC–QP đang áp dụng từ tháng 01/2026 [1].\n\n1. Xin hoãn thi: ghi học phần, mã lớp, lịch thi cũ, thông tin học phí và lý do hoãn. Ký tên rồi nộp đơn tại Trung tâm GDTC–QP, phòng 124 nhà A, 120 Hoàng Minh Thảo. Mẫu có phần xác nhận của Trung tâm và Ban Đào tạo.\n2. Khi có lớp tổ chức thi lại học phần đó, điền phần «Xác nhận thi ghép lần sau» với mã học phần, lớp ghép, ngày và giờ thi. Mẫu ghi nơi Ban Đào tạo xác nhận là phòng 202, 03 Quang Trung.\n\nThời gian hoãn tối đa 12 tháng kể từ ngày Ban Đào tạo phê duyệt đơn [1].",
+    );
+  }
   if (/^(?:do an )?capstone 1(?: la gi)?$/.test(key)) {
     return fromOfficialSource(
       capstoneUrl, "Mô tả môn học Kỹ thuật Phần mềm chuẩn CMU – Khoa Đào tạo Quốc tế DTU",
@@ -26,9 +40,9 @@ export function reviewedDtuAnswer(question: string, today = universityDate()): A
       "Trong chương trình Kỹ thuật Phần mềm chuẩn CMU tại DTU, Capstone 1 là đồ án nhóm 3 tín chỉ. Nhóm xây dựng một sản phẩm phần mềm hoặc hệ thống và báo cáo tiến độ qua các buổi trình bày và bài nộp.\n\nBốn phần cần chuẩn bị theo mô tả học phần\n1. Đề xuất đề tài và ý tưởng.\n2. Viết đặc tả yêu cầu phần mềm hoặc hệ thống.\n3. Thiết kế và xây dựng mô hình.\n4. Triển khai, trình bày sản phẩm hoặc dịch vụ của nhóm.",
     );
   }
-  const generalGraduation = /^(?:sinh vien )?(?:can (?:thoa man )?nhung dieu kien gi de duoc xet (?:cong nhan )?tot nghiep|dieu kien (?:de duoc )?(?:xet (?:va )?)?(?:cong nhan )?tot nghiep(?: la gi)?)(?: (?:dtu|dai hoc duy tan))?$/.test(key);
+  const generalGraduation = /^(?:sinh vien )?(?:can (?:thoa man )?nhung dieu kien gi de duoc xet (?:cong nhan )?tot nghiep|dieu kien (?:de duoc )?(?:xet (?:va )?)?(?:cong nhan )?tot nghiep(?: (?:la gi|gom (?:nhung )?gi|can gi|can nhung gi|the nao|ntn))?|(?:xet )?tot nghiep can (?:nhung )?(?:gi|dieu kien gi))(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?$/.test(key);
   if (!generalGraduation || today < "2026-08-26" || today > "2027-01-08") return null;
-  return fromOfficialSource(
+  const answer = fromOfficialSource(
     graduationUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026 (PDF)",
     "Mục 4 · Xét công nhận tốt nghiệp và cấp bằng",
     "Điểm trung bình chung tích lũy toàn khóa học đạt từ 2.00 trở lên.",
@@ -36,5 +50,9 @@ export function reviewedDtuAnswer(question: string, today = universityDate()): A
     "Theo Thông báo 1411/TB-DHDT cho đợt xét tốt nghiệp tháng 12/2026, sinh viên cần đáp ứng các điều kiện sau [1].\n\n1. Hoàn thành các học phần trong chương trình đào tạo.\n2. Điểm trung bình tích lũy toàn khóa từ 2,00/4,00 và điểm rèn luyện toàn khóa từ mức Trung bình trở lên.\n3. Có chứng chỉ Giáo dục quốc phòng – an ninh và hoàn thành các học phần Giáo dục thể chất.\n4. Đạt chuẩn đầu ra Ngoại ngữ và Tin học.\n5. Đáp ứng điều kiện về truy cứu trách nhiệm hình sự và kỷ luật đình chỉ học tập tại thời điểm xét.\n6. Nộp đủ học phí còn nợ, lệ phí bảo vệ đồ án hoặc khóa luận nếu thuộc diện áp dụng, và bổ sung hồ sơ theo yêu cầu.\n7. Đạt từ 5,5 điểm ở các nội dung tốt nghiệp cuối khóa áp dụng cho mình và đạt điểm trung bình của hội đồng chấm đồ án hoặc khóa luận từ 5,5 nếu làm đồ án hoặc khóa luận.\n\nNếu bạn xét ở đợt khác, đối chiếu thông báo của đợt đó.",
     6,
   );
+  if (!explain) return answer;
+  return {
+    ...answer, reason: "reviewed_dtu_explanation",
+    content: "Hiểu đơn giản, khi xét tốt nghiệp đợt tháng 12/2026, bạn có thể tự kiểm tra theo ba nhóm [1].\n\n• Kết quả học: hoàn thành các học phần, GPA tích lũy từ 2,00/4,00 và rèn luyện từ Trung bình. Các nội dung tốt nghiệp áp dụng cho bạn phải đạt từ 5,5 điểm. Nếu làm đồ án hoặc khóa luận, điểm trung bình của hội đồng cũng phải từ 5,5.\n• Chuẩn bắt buộc: có chứng chỉ Giáo dục quốc phòng – an ninh, hoàn thành Giáo dục thể chất và đạt chuẩn đầu ra Ngoại ngữ, Tin học.\n• Điều kiện khi xét: bổ sung hồ sơ, hoàn thành các khoản phải nộp, và đáp ứng yêu cầu về kỷ luật đình chỉ học tập hoặc truy cứu trách nhiệm hình sự.\n\nNếu xét đợt khác, hãy xem thông báo của đợt đó.",
+  };
 }
-

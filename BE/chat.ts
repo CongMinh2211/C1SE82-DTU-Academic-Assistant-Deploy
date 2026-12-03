@@ -208,7 +208,7 @@ export async function chat(request: Request) {
           .run(
             answer.status,
             JSON.stringify(answer.retrieval),
-            ["approved_faq", "reviewed_dtu_source"].includes(answer.reason)
+            ["approved_faq", "reviewed_dtu_source", "reviewed_dtu_explanation"].includes(answer.reason)
               ? "approved-faq"
               : answer.reason === "structured_tuition"
                 ? "source-table"

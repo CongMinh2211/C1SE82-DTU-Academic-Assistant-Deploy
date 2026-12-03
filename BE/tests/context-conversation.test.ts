@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp, faqExplanationQuestion } from "../rag/context";
 import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/retrieve";
 
+import { expandAcademicShorthand } from "../rag/academic-shorthand";
 import { conversationSummary } from "../rag/dialogue";
 import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
 import { answerLanguageForQuestion } from "../rag/translate-answer";
@@ -98,4 +99,30 @@ test("nhận diện tiếng Hàn và tiếng Trung khi chọn theo câu hỏi", 
   assert.equal(answerLanguageForQuestion("auto", "졸업 요건은 무엇인가요?"), "ko");
   assert.equal(answerLanguageForQuestion("auto", "毕业条件是什么？"), "zh");
   assert.equal(answerLanguageForQuestion("zh", "Xin chào"), "zh");
+});
+
+test("câu tiếng Việt viết tắt và cách nói ngắn vẫn dùng đúng nguồn", () => {
+  for (const question of ["điều kiện tốt nghiệp", "dk t.n. voi", "đk tn ntn", "Cho em hỏi đk tn ở DTU ạ", "Tốt nghiệp cần điều kiện gì?"]) {
+    assert.match(reviewedDtuAnswer(question, "2026-12-04")?.citations[0].title || "", /1411/);
+  }
+  assert.equal(reviewedDtuAnswer("đk tn tháng 9/2026", "2026-12-04"), null);
+  assert.equal(reviewedDtuAnswer("đk tn, thiếu GDQP có được bảo vệ KLTN?", "2026-12-04"), null);
+  const explained = reviewedDtuAnswer("đk tn", "2026-12-04", true);
+  assert.match(explained?.content || "", /ba nhóm/);
+  assert.equal(explained?.citations[0].page, 6);
+  assert.equal(expandAcademicShorthand("lich thi GDTC 101"), "lich thi GDTC 101");
+  assert.equal(expandAcademicShorthand("đk hp K31 ntn"), "đăng ký học phần K31 ntn");
+  assert.match(reviewedDtuAnswer("đồ án capstone1", "2026-12-04")?.content || "", /3 tín chỉ/);
+});
+
+test("hoãn thi GDTC dùng đúng mẫu của Trung tâm từ tháng 1/2026", () => {
+  const q = "Tìm trên web chính thức của DTU: nếu sinh viên không thể dự thi Giáo dục thể chất, cần làm gì để xin hoãn thi và đăng ký thi ghép? Cho mình đường dẫn nguồn.";
+  for (const question of [q, "hoan thi gdtc ntn"]) {
+    const answer = reviewedDtuAnswer(question, "2026-12-04");
+    assert.match(answer?.citations[0].url || "", /gdtc-hoan-thi-va-thi-ghep\.pdf$/);
+    assert.match(answer?.content || "", /12 tháng/);
+    assert.doesNotMatch(answer?.content || "", /\\n/);
+  }
+  assert.equal(reviewedDtuAnswer("hoãn thi gdtc năm 2025", "2026-12-04"), null);
+  assert.equal(reviewedDtuAnswer("lệ phí thi ghép gdtc bao nhiêu", "2026-12-04"), null);
 });

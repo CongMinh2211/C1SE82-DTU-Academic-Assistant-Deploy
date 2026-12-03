@@ -148,7 +148,7 @@ test("invented citation IDs cannot survive a retry or reach a user", async () =>
   );
 });
 
-test("provider failure shows relevant original excerpts and ignores unverified websites", async () => {
+test("provider failure links useful original evidence without presenting it as an answer", async () => {
   const unofficial: Evidence = {
     ...evidence[0], id: "W1", chunkId: "web-unverified", documentId: "web",
     title: "Mức thử nghiệm", sourceTier: "other",
@@ -160,7 +160,8 @@ test("provider failure shows relevant original excerpts and ignores unverified w
     assert.equal(answer.reason, "provider_unavailable_sources_shown");
     assert.equal(answer.citations.length, 1);
     assert.equal(answer.citations[0].quote, evidence[0].text);
-    assert.match(answer.content, /100 đơn vị.*\[1\]/);
+    assert.match(answer.content, /\[1\]/);
+    assert.doesNotMatch(answer.content, /100 đơn vị/);
     assert.doesNotMatch(answer.content, /999/);
   });
 });

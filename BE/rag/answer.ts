@@ -42,6 +42,7 @@ import { campusAnswer } from "./campus";
 import { facultyDirectoryAnswer } from "./faculty-directory";
 import { mydtuGuideAnswer } from "./mydtu-guide";
 import { paymentGuideAnswer } from "./payment-guide";
+import { expandAcademicShorthand } from "./academic-shorthand";
 import { reviewedDtuAnswer } from "./reviewed-dtu-answer";
 import { lookupApprovedFaq } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
@@ -175,30 +176,35 @@ function sourceFallback(question: string, evidence: Evidence[], english: boolean
       const paragraphs = item.text.split(/\n\s*\n/).map((part) => part.trim());
       const passages = paragraphs
         .flatMap((part) => part.length > 650 ? part.split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u) : [part])
-        .filter((part) => part.trim().length >= 35 && !/^(?:tags|tu khoa|xem them)\s*:/i.test(normalize(part)) && !part.trim().endsWith(":"))
+        .filter((part) => {
+          const folded = normalize(part.trim());
+          return folded.length >= 32 && !/^(?:tags|tu khoa|xem them|cong hoa xa hoi chu nghia viet nam|bo giao duc va dao tao|dai hoc duy tan\s+cong hoa)/.test(folded)
+            && /[.!?;]$/.test(folded);
+        })
         .map((part) => ({ part, score: webRelevance(part, question) }))
         .sort((a, b) => b.score - a.score);
       const passage = passages[0];
-      const score = 2 * webRelevance(item.title + " " + item.section, question) + (passage?.score || 0);
+      const score = passage && passage.score >= 3
+        ? webRelevance(item.title + " " + item.section, question) + passage.score : 0;
       const quote = passage?.part.trim() || "";
       return { item, quote: quote.length > 650 ? quote.slice(0, 650) + "…" : quote, score };
     })
-    .filter(({ quote, score }) => quote && score >= 2)
+    .filter(({ quote, score }) => quote && score > 0)
     .sort((a, b) => b.score - a.score);
   const seen = new Set<string>();
   const citations = ranked.flatMap(({ item, quote }) => {
     const key = item.url || item.documentId;
-    if (seen.size >= 3 || seen.has(key)) return [];
+    if (seen.size >= 2 || seen.has(key)) return [];
     seen.add(key);
     return [citationFromEvidence({ ...item, text: quote }, String(seen.size))];
   });
   if (!citations.length) return null;
   const introduction = english
-    ? "I found these relevant excerpts. I couldn't finish verifying a complete answer."
-    : "Mình tìm được các đoạn nguồn dưới đây. Mình chưa xác minh xong câu trả lời đầy đủ.";
+    ? "I could not verify the answer. You can check the relevant sections in these sources:"
+    : "Mình chưa xác minh được câu trả lời. Bạn có thể đối chiếu các mục liên quan trong nguồn dưới đây:";
   return {
     citations,
-    content: [introduction, ...citations.map((item) => `“${item.quote}” [${item.id}]`)].join("\n\n"),
+    content: [introduction, ...citations.map((item) => `• ${item.title} [${item.id}]`)].join("\n\n"),
   };
 }
 export async function answerQuestion(
@@ -211,6 +217,9 @@ export async function answerQuestion(
 ): Promise<Answer> {
   // Ưu tiên các hướng dẫn và FAQ đã kiểm chứng trước khi gọi mô hình AI.
   signal?.throwIfAborted();
+  const originalHistory = history;
+  question = expandAcademicShorthand(question);
+  history = history.map(turn => turn.role === "user" ? { ...turn, content: expandAcademicShorthand(turn.content) } : turn);
   const english = isEnglish(question);
   // Giữ mã môn khi sinh viên bổ sung lớp ở lượt tiếp theo.
   const examQuestion = resolveExamQuestion(question, history);
@@ -228,9 +237,9 @@ export async function answerQuestion(
     }
   }
 
-  const summary = conversationSummary(question, history);
+  const summary = conversationSummary(question, originalHistory);
   if (summary) return {status:"conversation",content:summary,citations:[],retrieval:[],reason:"conversation_summary",webStatus:"not_needed"};
-  const recalled = conversationRecall(question, history);
+  const recalled = conversationRecall(question, originalHistory);
   if (recalled) return {status:"conversation",content:recalled,citations:[],retrieval:[],reason:"conversation_recall",webStatus:"not_needed"};
   const nameReply = accountNameReply(question, accountName);
   if (nameReply) return {status:"conversation",content:nameReply,citations:[],retrieval:[],reason:"account_display_name",webStatus:"not_needed"};
@@ -254,9 +263,9 @@ export async function answerQuestion(
     });
   }
   const faqQuestion = faqExplanationQuestion(question, history);
-  const approvedFaq = reviewedDtuAnswer(faqQuestion || question) ?? await lookupApprovedFaq(faqQuestion || question);
+  const approvedFaq = reviewedDtuAnswer(faqQuestion || question, undefined, !!faqQuestion) ?? await lookupApprovedFaq(faqQuestion || question);
   if (approvedFaq) {
-    if (!faqQuestion) return approvedFaq;
+    if (!faqQuestion || approvedFaq.reason === "reviewed_dtu_explanation") return approvedFaq;
     const parts = approvedFaq.content.split(/\n+/).map((part) => part.trim()).filter(Boolean);
     return {
       ...approvedFaq,
@@ -365,8 +374,7 @@ export async function answerQuestion(
                 searchQueries: [followUpQuery.slice(0, 120)],
               }
             : await planRequest(question, history, signal);
-    // Câu Hindi cần câu truy vấn đã chuyển ngữ ngay cả khi là lượt đầu.
-    contextQuestion = history.length || english || /[\u0900-\u097f\p{Script=Han}\p{Script=Hangul}]/u.test(question) ? plan.resolvedQuestion : question;
+    contextQuestion = plan.resolvedQuestion?.trim() || question;
     // Tra lại các đường trả lời theo nguồn sau khi đã chuyển câu hỏi đa ngôn ngữ.
     if (plan.mode === "lookup" && contextQuestion !== question) {
       const direct = practicalDirections(contextQuestion) || portalAnswer(contextQuestion);
