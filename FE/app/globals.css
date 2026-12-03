@@ -3269,6 +3269,11 @@ textarea:focus,
   padding: 5px 10px;
   font-size: 11px;
 }
+.answer-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .typing-dots {
   display: inline-flex;
   gap: 4px;
@@ -3285,6 +3290,9 @@ textarea:focus,
 }
 .typing-dots i:nth-child(3) {
   animation-delay: 0.3s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-dots i { animation: none; }
 }
 details.source-evidence {
   position: sticky;

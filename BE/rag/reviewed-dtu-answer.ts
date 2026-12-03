@@ -7,6 +7,10 @@ const graduationUrl = "https://files01.duytan.edu.vn/svruploads/set-duytan/63923
 const physicalEducationForm = "https://files01.duytan.edu.vn/svruploads/gdtcqp-duytan/639033748103443609-gdtc-hoan-thi-va-thi-ghep.pdf";
 const capstoneUrl = "https://is.duytan.edu.vn/chuong-trinh-cmu/software-engineering/mo-ta-mon-hoc4dtup/mo-ta-mon-hoc-b09";
 
+const capstoneTwoUrl = "https://is.duytan.edu.vn/en/programs-curriculum/software-engineering/1/18/curriculum-bachelor-degree-in-software-engineering/614";
+const capstoneTwoMisUrl = "https://is.duytan.edu.vn/en/programs-curriculum/management-information-system/2/50/curriculum-bachelor-degree-in-management-information-system/626";
+const softwareCoursesUrl = "https://is.duytan.edu.vn/en/programs/software-engineering/course-description-bachelor-degree-in-software-engineering/software-engineering-courses-core-description-s5x";
+
 function fromOfficialSource(url: string, title: string, section: string, quote: string, scope: string, content: string, page = 1): Answer {
   return {
     status: "answered", reason: "reviewed_dtu_source", webStatus: "not_needed", retrieval: [],
@@ -38,6 +42,29 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
       "Mục 45 · Đồ án Capstone 1", "Các nhóm báo cáo về tiến độ dự án của họ bằng cách thuyết trình và gửi các bài tập liên quan đến dự án.",
       "Mô tả học phần Kỹ thuật Phần mềm chuẩn CMU. Lịch thực hiện theo từng đợt.",
       "Trong chương trình Kỹ thuật Phần mềm chuẩn CMU tại DTU, Capstone 1 là đồ án nhóm 3 tín chỉ. Nhóm xây dựng một sản phẩm phần mềm hoặc hệ thống và báo cáo tiến độ qua các buổi trình bày và bài nộp.\n\nBốn phần cần chuẩn bị theo mô tả học phần\n1. Đề xuất đề tài và ý tưởng.\n2. Viết đặc tả yêu cầu phần mềm hoặc hệ thống.\n3. Thiết kế và xây dựng mô hình.\n4. Triển khai, trình bày sản phẩm hoặc dịch vụ của nhóm.",
+    );
+  }
+  if (/^(?:(?:do an )?(?:tot nghiep )?capstone 2(?: la gi| gom gi| ntn| can gi| co bao nhieu tin chi| bao nhieu tin chi)?|dieu kien (?:hoc |lam )?(?:do an )?capstone 2|cmu se 451(?: la gi)?)$/.test(key)) {
+    const answer = fromOfficialSource(
+      capstoneTwoUrl, "Capstone Project for Software Engineering 2 – Khoa Đào tạo Quốc tế DTU",
+      "CMU-SE 451", "Course Number: CMU-SE 451. Number of Credit Hours: 3 Credits.",
+      "Chương trình Kỹ thuật Phần mềm chuẩn CMU.",
+      "Trong chương trình Kỹ thuật Phần mềm chuẩn CMU của DTU, Capstone 2 là học phần CMU-SE 451, gồm 3 tín chỉ. Học phần tiên quyết là Capstone 1 (CMU-SE 450) [1].\n\nNhóm tiếp tục phát triển một dự án phần mềm thực tế, báo cáo tiến độ với người hướng dẫn và nộp sản phẩm theo các mốc yêu cầu, thiết kế và triển khai. Cuối kỳ, nhóm bảo vệ đồ án bằng bản demo, poster và phần trình bày [2].\n\nLịch nộp và lịch bảo vệ do Khoa Đào tạo Quốc tế thông báo theo từng đợt.",
+    );
+    answer.citations.push({
+      ...answer.citations[0],
+      id: "2", chunkId: "web:" + softwareCoursesUrl, url: softwareCoursesUrl,
+      title: "Mô tả học phần cốt lõi ngành Kỹ thuật Phần mềm – DTU",
+      quote: "At the end of the semester there will be a Capstone Projects Defense with project demos, posters, and presentations.",
+    });
+    return answer;
+  }
+  if (/^(?:(?:do an )?capstone 2 (?:nganh |chuong trinh )?(?:he thong thong tin quan ly|htttql|mis)|cmu is 451)(?: la gi| can gi| bao nhieu tin chi)?$/.test(key)) {
+    return fromOfficialSource(
+      capstoneTwoMisUrl, "Capstone Project for Information Systems 2 – Khoa Đào tạo Quốc tế DTU",
+      "CMU-IS 451", "Course Number: CMU-IS 451. Number of Credit Hours: 3 Credits.",
+      "Chương trình Hệ thống Thông tin Quản lý chuẩn CMU.",
+      "Trong chương trình Hệ thống Thông tin Quản lý chuẩn CMU, Capstone 2 là học phần CMU-IS 451, gồm 3 tín chỉ. Học phần tiên quyết là Capstone 1 (CMU-IS 450). Nhóm thực hiện một dự án thực tế qua các bước phân tích yêu cầu, thiết kế, triển khai và đánh giá giải pháp.",
     );
   }
   const generalGraduation = /^(?:sinh vien )?(?:can (?:thoa man )?nhung dieu kien gi de duoc xet (?:cong nhan )?tot nghiep|dieu kien (?:de duoc )?(?:xet (?:va )?)?(?:cong nhan )?tot nghiep(?: (?:la gi|gom (?:nhung )?gi|can gi|can nhung gi|the nao|ntn))?|(?:xet )?tot nghiep can (?:nhung )?(?:gi|dieu kien gi))(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?$/.test(key);

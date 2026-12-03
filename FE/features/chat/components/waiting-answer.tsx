@@ -3,6 +3,16 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
 
+export function TypingDots() {
+  return (
+    <span className="typing-dots" aria-hidden="true">
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
 export function WaitingAnswer({ onStop }: { onStop: () => void }) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -16,11 +26,7 @@ export function WaitingAnswer({ onStop }: { onStop: () => void }) {
   return (
     <div className="answer-bubble loading-answer" role="status">
       <div className="waiting-copy">
-        <span className="typing-dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
+        <TypingDots />
         <span>
           Mình đang xử lý câu hỏi… <small aria-hidden="true">{elapsed}s</small>
         </span>

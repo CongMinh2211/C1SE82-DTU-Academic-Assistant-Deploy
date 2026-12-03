@@ -126,3 +126,19 @@ test("hoãn thi GDTC dùng đúng mẫu của Trung tâm từ tháng 1/2026", ()
   assert.equal(reviewedDtuAnswer("hoãn thi gdtc năm 2025", "2026-12-04"), null);
   assert.equal(reviewedDtuAnswer("lệ phí thi ghép gdtc bao nhiêu", "2026-12-04"), null);
 });
+
+test("Capstone 2 có mã học phần, điều kiện tiên quyết và nguồn DTU riêng", () => {
+  for (const question of ["đồ án capstone 2", "capstone2", "CMU-SE 451", "điều kiện học capstone 2"]) {
+    const answer = reviewedDtuAnswer(question, "2026-12-04");
+    assert.match(answer?.content || "", /CMU-SE 451.*3 tín chỉ/);
+    assert.match(answer?.content || "", /tiên quyết.*CMU-SE 450/);
+    assert.match(answer?.content || "", /demo, poster/);
+    assert.equal(answer?.citations.length, 2);
+    assert.match(answer?.citations[0].url || "", /\/614$/);
+  }
+  const mis = reviewedDtuAnswer("Capstone 2 ngành HTTTQL");
+  assert.match(mis?.content || "", /CMU-IS 451.*CMU-IS 450/);
+  assert.match(mis?.citations[0].url || "", /\/626$/);
+  assert.equal(reviewedDtuAnswer("Lịch bảo vệ Capstone 2 tháng 12/2026"), null);
+  assert.equal(reviewedDtuAnswer("Capstone 2 chương trình An ninh mạng"), null);
+});
