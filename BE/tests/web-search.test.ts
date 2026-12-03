@@ -158,4 +158,5 @@ test("DTU procedures use university sources and external questions keep original
   assert.equal(primaryWebSourceForQuestion("https://moet.gov.vn/a", "Thông tư của Bộ Giáo dục"), true);
   assert.equal(primaryWebSourceForQuestion("https://moet.gov.vn/a", "Hạn đóng học phí DTU"), false);
   assert.equal(primaryWebSourceForQuestion("https://duytan.edu.vn.example.com/a", "Quy chế DTU"), false);
+  assert.equal(primaryWebSourceForQuestion("URL hỏng từ dịch vụ tìm kiếm", "Quy chế DTU"), false);
 });

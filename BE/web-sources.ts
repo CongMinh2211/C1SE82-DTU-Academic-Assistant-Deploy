@@ -90,7 +90,9 @@ export function sourceAssessment(value: string): {
 }
 // Nguồn ngoài trường chỉ được dùng cho thông tin của chính cơ quan hoặc đơn vị công bố.
 export function primaryWebSourceForQuestion(url: string, question: string) {
-  const host = new URL(url).hostname.toLowerCase();
+  const address = URL.parse(url);
+  if (!address || address.protocol !== "https:") return false;
+  const host = address.hostname.toLowerCase();
   const domain = (root: string) => host === root || host.endsWith("." + root);
   if (domain("duytan.edu.vn")) return true;
   const q = normalize(question);
