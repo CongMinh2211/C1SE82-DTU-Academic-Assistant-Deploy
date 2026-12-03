@@ -19,3 +19,9 @@ test("nhận diện câu trả lời đã đúng ngôn ngữ một cách thận 
   assert.equal(alreadyInLanguage("K29 CMU 2026 [1]", "vi"), false);
   assert.deepEqual(await translateAnswer("You can view the tuition information [1].", "en"), {text:"You can view the tuition information [1].", translated:false});
 });
+
+test("an accented Vietnamese word at a token boundary skips unnecessary translation", async () => {
+  const answer = "Trung tâm Giáo dục thể chất – Quốc phòng DTU có văn phòng tại 120 Hoàng Minh Thảo, Hòa Khánh Nam, Đà Nẵng [1].";
+  assert.equal(alreadyInLanguage(answer, "vi"), true);
+  assert.deepEqual(await translateAnswer(answer, "vi"), { text: answer, translated: false });
+});
