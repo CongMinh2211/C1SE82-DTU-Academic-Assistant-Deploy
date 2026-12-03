@@ -88,6 +88,18 @@ export function sourceAssessment(value: string): {
     priority: 15,
   };
 }
+// Nguồn ngoài trường chỉ được dùng cho thông tin của chính cơ quan hoặc đơn vị công bố.
+export function primaryWebSourceForQuestion(url: string, question: string) {
+  const host = new URL(url).hostname.toLowerCase();
+  const domain = (root: string) => host === root || host.endsWith("." + root);
+  if (domain("duytan.edu.vn")) return true;
+  const q = normalize(question);
+  if (/\b(?:xep hang|rankings?|ranked|edurank|qs world|times higher education)\b/.test(q))
+    return ["timeshighereducation.com", "topuniversities.com", "edurank.org"].some(domain);
+  return host.endsWith(".gov.vn")
+    && /\b(?:bo (?:giao duc|gd|gddt)|thong tu|nghi dinh|luat|chinh phu|ministry)\b/.test(q);
+}
+
 export function relevantToUniversity(title: string, text: string, url: string) {
   const value = normalize(`${title}\n${text}`);
   return (

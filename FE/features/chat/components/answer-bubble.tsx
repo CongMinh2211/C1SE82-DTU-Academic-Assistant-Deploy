@@ -83,7 +83,7 @@ export function AnswerBubble({
           );
         })}
       </div>
-      {message.status === "insufficient" && !documentOnly && (
+      {message.status === "insufficient" && !documentOnly && !message.citations.length && (
         <div className="answer-text">
           {english ? <p>For confirmation, contact DTU Academic Affairs: <a href="tel:02362243775">0236 224 3775</a>, <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>, or your academic advisor. <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">Official DTU contact directory ↗</a></p> : department ? <p>Để xác nhận, bạn có thể liên hệ <a href={department.url} target="_blank" rel="noreferrer">{department.name}</a>: <a href={`tel:${department.tel}`}>{department.phone}</a> hoặc cố vấn học tập.</p> : <>
           <p>Nếu cần xác nhận, bạn có thể liên hệ:</p>

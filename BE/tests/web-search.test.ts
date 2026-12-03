@@ -1,3 +1,4 @@
+import { primaryWebSourceForQuestion } from "../web-sources";
 // Mục đích file: Kiểm thử: Phân loại nhà xuất bản, lọc địa chỉ không an toàn và chọn kết quả web phù hợp.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -147,4 +148,14 @@ test("long pages keep a precise short-word name and neighbouring source values",
   );
   assert.match(selected, /Sinh viên Ưu tú\n\n65 suất/);
   assert.ok(selected.length <= 14000);
+});
+
+test("DTU procedures use university sources and external questions keep original publishers", () => {
+  assert.equal(primaryWebSourceForQuestion("https://is.duytan.edu.vn/a", "Điều kiện Capstone 2"), true);
+  assert.equal(primaryWebSourceForQuestion("https://topuniversities.com/a", "Học phí CMU"), false);
+  assert.equal(primaryWebSourceForQuestion("https://topuniversities.com/a", "Xếp hạng DTU theo QS"), true);
+  assert.equal(primaryWebSourceForQuestion("https://vnexpress.net/a", "Xếp hạng DTU theo QS"), false);
+  assert.equal(primaryWebSourceForQuestion("https://moet.gov.vn/a", "Thông tư của Bộ Giáo dục"), true);
+  assert.equal(primaryWebSourceForQuestion("https://moet.gov.vn/a", "Hạn đóng học phí DTU"), false);
+  assert.equal(primaryWebSourceForQuestion("https://duytan.edu.vn.example.com/a", "Quy chế DTU"), false);
 });

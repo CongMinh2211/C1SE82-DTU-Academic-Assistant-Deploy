@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { groundAnswer } from "../../BE/rag/answer";
+import { groundAnswer, groundingAccepted, draftValidationIssues } from "../../BE/rag/answer";
 import type { Evidence } from "../../BE/rag/retrieve";
 
 const evidence: Evidence[] = [
@@ -163,5 +163,27 @@ test("provider failure links useful original evidence without presenting it as a
     assert.match(answer.content, /\[1\]/);
     assert.doesNotMatch(answer.content, /100 đơn vị/);
     assert.doesNotMatch(answer.content, /999/);
+  });
+});
+
+test("a verified partial answer keeps the supported claim and names its remaining gap", async () => {
+  const partial = {
+    ...draft(100), status: "partial" as const,
+    followUp: "Mình chưa xác minh được hạn nộp.",
+  };
+  const partialVerdict = { ...verdict(true), complete: false, gapJustified: true };
+  assert.equal(groundingAccepted(partial, partialVerdict), true);
+  assert.equal(groundingAccepted(partial, { ...partialVerdict, gapJustified: false }), false);
+  assert.equal(groundingAccepted(partial, { ...partialVerdict, followUpSafe: false }), false);
+  assert.equal(groundingAccepted(partial, { ...partialVerdict, checks: verdict(false).checks }), false);
+  assert.deepEqual(draftValidationIssues({ ...partial, followUp: "" }, evidence), ["partial_without_safe_gap"]);
+  await withProvider([partial, partialVerdict], async (calls) => {
+    const answer = await groundAnswer("Mức thử nghiệm bao nhiêu và hạn nộp khi nào?", [], evidence);
+    assert.equal(calls(), 2);
+    assert.equal(answer.status, "insufficient");
+    assert.equal(answer.reason, "grounded_partial");
+    assert.match(answer.content, /100 đơn vị\. \[1\]/);
+    assert.match(answer.content, /chưa xác minh được hạn nộp/);
+    assert.equal(answer.citations[0].chunkId, "source-row");
   });
 });

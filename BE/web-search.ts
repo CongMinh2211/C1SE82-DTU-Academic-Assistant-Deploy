@@ -9,6 +9,7 @@ import {
 } from "./official-web";
 import {
   canonicalSearchUrl,
+  primaryWebSourceForQuestion,
   relevantToUniversity,
   selectedPassages,
   sourceAssessment,
@@ -260,10 +261,11 @@ export async function searchUniversityWeb(
   query: string,
   signal?: AbortSignal,
   searchTerms: string[] = [],
+  authorityQuestion = query,
 ): Promise<WebSearchResult> {
   signal?.throwIfAborted();
   runtime.dtuWebCache ||= new Map();
-  const key = normalize(JSON.stringify([query, searchTerms]));
+  const key = normalize(JSON.stringify([query, searchTerms, authorityQuestion]));
   const cached = runtime.dtuWebCache.get(key);
   if (cached && Date.now() - cached.at < 120000)
     return { ...cached.result, cacheHit: true };
@@ -284,7 +286,7 @@ export async function searchUniversityWeb(
       r.status === "fulfilled" ? r.value : [],
     );
     const pages = await Promise.allSettled(
-      chooseSearchCandidates(candidates, 5, query).map((c) =>
+      chooseSearchCandidates(candidates.filter(c => primaryWebSourceForQuestion(c.url, authorityQuestion)), 5, query).map((c) =>
         readCandidate(c, query, webSignal),
       ),
     );
@@ -303,7 +305,7 @@ export async function searchUniversityWeb(
       return { ...s, tier: assessment.tier, assessment: assessment.reason };
     }),
   ];
-  const selected = selectWebSources(all, query);
+  const selected = selectWebSources(all.filter(source => primaryWebSourceForQuestion(source.url, authorityQuestion)), query);
   const result: WebSearchResult = {
     sources: selected,
     coverage: globalAvailable && !webTimeout.aborted ? "global" : "university_only",
