@@ -341,6 +341,8 @@ export function selectWebSources(all: WebEvidence[], query: string) {
       if (
         seen.has(id) ||
         texts.has(body) ||
+        /(?:^|\/)sitemap(?:\/|\.xml|$)/i.test(new URL(s.url).pathname) ||
+        /^(?:sitemap|site map|so do (?:website|trang web))(?:\s*[-–|].*)?$/i.test(normalize(s.title).trim()) ||
         !relevantToUniversity(s.title, s.text, s.url)
       )
         return false;

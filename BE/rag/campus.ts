@@ -29,6 +29,21 @@ export function campusAnswer(question: string, history: CampusTurn[] = []): Answ
   // Mở rộng các chữ viết tắt đường phố chỉ khi có ranh giới từ rõ ràng.
   // Số nhà vẫn được giữ nguyên để không nhầm 254 và 137 Nguyễn Văn Linh.
   const q = normalizeAddress(question);
+  const centerQuestion = q
+    .replace(/^(?:tim|tra cuu) tren (?:web|website) (?:chinh thuc )?(?:cua )?dtu\s*:\s*/, "")
+    .replace(/[?.!]\s*(?:cho minh nguon.*)?$/, "");
+  if (/^(?:dia chi )?trung tam (?:gdtc|giao duc the chat)(?:\s*(?:[-–]|va)\s*(?:qp(?:an)?|quoc phong(?: an ninh)?))?(?: o dau| nam o dau)?$/.test(centerQuestion.trim())) {
+    return {
+      status: "answered", reason: "official_campus_directory", webStatus: "not_needed", retrieval: [],
+      content: "Trung tâm Giáo dục thể chất – Quốc phòng DTU có văn phòng tại 120 Hoàng Minh Thảo, Hòa Khánh Nam, Đà Nẵng [1].",
+      citations: [{
+        id: "1", chunkId: "web:" + physical, documentId: "web", revisionId: "web",
+        title: "Liên hệ Trung tâm Giáo dục thể chất – Quốc phòng DTU", version: 1,
+        page: 1, pageEnd: 1, section: "Văn phòng", quote: "120 Hoàng Minh Thảo, Hòa Khánh Nam, Đà Nẵng, Việt Nam",
+        scope: "Văn phòng Trung tâm Giáo dục thể chất – Quốc phòng", url: physical, sourceTier: "official",
+      }],
+    };
+  }
   let matches = findCampuses(q);
   const standaloneAddress = matches.length === 1 && /^(?:(?:co so|co so truong|truong)\s+)?(?:254 nguyen van linh|209 phan thanh|137 nguyen van linh|120 hoang minh thao)[?.! ]*$/.test(q.trim());
   const intent = /\b(chi duong|duong di|duong den|duong toi|di den|di sao|di nhu the nao|tim duong|dia chi|ban do|map|lien he|so dien thoai|hotline)\b/.test(q) || /\bco so\b.*\b(o dau|nam o dau)\b/.test(q) || standaloneAddress || (history.length > 0 && /^(?:nguyen van linh|phan thanh)[?.! ]*$/.test(q.trim()));

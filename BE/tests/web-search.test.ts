@@ -1,8 +1,8 @@
-import { primaryWebSourceForQuestion } from "../web-sources";
 // Mục đích file: Kiểm thử: Phân loại nhà xuất bản, lọc địa chỉ không an toàn và chọn kết quả web phù hợp.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  primaryWebSourceForQuestion,
   sourceAssessment,
   relevantToUniversity,
   selectedPassages,
@@ -159,4 +159,12 @@ test("DTU procedures use university sources and external questions keep original
   assert.equal(primaryWebSourceForQuestion("https://moet.gov.vn/a", "Hạn đóng học phí DTU"), false);
   assert.equal(primaryWebSourceForQuestion("https://duytan.edu.vn.example.com/a", "Quy chế DTU"), false);
   assert.equal(primaryWebSourceForQuestion("URL hỏng từ dịch vụ tìm kiếm", "Quy chế DTU"), false);
+});
+
+test("only substantive pages enter the web evidence shortlist", () => {
+  const sources = selectWebSources([
+    { title: "Sitemap", url: "https://duytan.edu.vn/sitemap", text: "Đại học Duy Tân links", official: true, retrievedAt: "2026-12-04" },
+    { title: "Văn phòng DTU", url: "https://duytan.edu.vn/contact", text: "Đại học Duy Tân contact", official: true, retrievedAt: "2026-12-04" },
+  ], "địa chỉ đại học Duy Tân");
+  assert.deepEqual(sources.map(source => source.title), ["Văn phòng DTU"]);
 });

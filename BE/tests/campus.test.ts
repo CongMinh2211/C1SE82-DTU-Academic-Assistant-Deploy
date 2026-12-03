@@ -50,3 +50,10 @@ test("viết tắt không rõ số nhà cần hỏi lại và không nhận nh�
   assert.equal(campusAnswer("địa chỉ 2254 NVL"), null);
   assert.equal(campusAnswer("lịch học cơ sở 254 NVL"), null);
 });
+
+test("the physical education centre location cites the centre rather than a sitemap", () => {
+  const answer = campusAnswer("Tìm trên website chính thức của DTU: Trung tâm Giáo dục thể chất - Quốc phòng ở đâu? Cho mình nguồn để xem.");
+  assert.match(answer?.content || "", /120 Hoàng Minh Thảo/);
+  assert.equal(answer?.citations[0].url, "https://gdtcqp.duytan.edu.vn/lien-he");
+  assert.equal(campusAnswer("Lịch thi Trung tâm Giáo dục thể chất - Quốc phòng?"), null);
+});
