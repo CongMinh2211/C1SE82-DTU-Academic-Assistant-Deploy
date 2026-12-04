@@ -3,7 +3,7 @@ import type { Answer } from "./answer";
 import type { Turn } from "./dialogue";
 
 type Exam = "course" | "vstep" | "graduation" | "language" | "it";
-type Field = "deadline" | "fee" | "submit" | "result" | "lookup" | "update";
+type Field = "deadline" | "fee" | "submit" | "result" | "lookup" | "update" | "dispute" | "contact" | "documents";
 type Round = { month: string; day?: string };
 type Request = { exam?: Exam; fields: Field[]; round?: Round; explicit?: boolean };
 type Cite = (url: string, title: string, section: string, quote: string, scope: string, content: string, page?: number) => Answer;
@@ -23,6 +23,9 @@ const graduationDecemberExam = "https://khaothi.duytan.edu.vn/uploads/a5b4b174-2
 const degreeFeeSchedule = root + "banctsv-duytan/639031974186059635-qui-dinh-ve-viec-ban-hanh-muc-thu-le-phi-he-dai-hoc-nam-2026.pdf";
 const graduationNotices = "https://pdaotao.duytan.edu.vn/EXAM_PASS/?lang=VN";
 const graduationSeptemberResults = "https://xhnv.duytan.edu.vn/thong-bao-on4/ket-qua-phuc-khao-tot-nghiep-khao-sat-ngoai-ngu-tin-hoc-thang-092026em2rw";
+const trainingDirectory = "https://duytan.edu.vn/ContactUs";
+const trainingEmail = "bandaotao@duytan.edu.vn";
+const ltcEmail = "trungtamkhaothi@dtu.edu.vn";
 
 const duration = /\b(?:bao lau|may ngay|bn ngay|bao nhieu ngay|khi nao|bao gio|luc nao)\b/;
 const resultQuestion = /\b(?:(?:co|biet|tra|cong bo) (?:kq|ket qua|diem)|(?:kq|ket qua|diem) (?:khi nao|bao gio|luc nao|bao lau|bn ngay))\b/;
@@ -30,10 +33,19 @@ const submitQuestion = /\b(?:(?:nop|gui) don|nop (?:don )?(?:o dau|ntn|nhu the n
 const lookupQuestion = /\b(?:(?:tra(?: cuu)?|xem|kiem tra|check|coi) (?:kq|ket qua|diem)|(?:kq|ket qua|diem)(?: (?:pk|phuc khao))? (?:o dau|xem o dau|tra o dau|tra ntn))\b/;
 const lookupFollowUp = /^(?:cach )?(?:(?:xem|tra(?: cuu)?|kiem tra|check|coi) (?:kq|ket qua|diem)(?: o dau| ntn| nhu the nao)?|(?:kq|ket qua|diem) (?:o dau|xem o dau|tra o dau|tra ntn))$/;
 const mydtuFollowUp = /^(?:(?:diem|kq|ket qua|diem moi) )?(?:co )?(?:(?:duoc )?(?:tu )?(?:cap nhat |dong bo |len |hien (?:thi )?))?(?:tren |vao |len )?my ?dtu(?: (?:ko|k|khong|chua|khi nao))?$/;
+const gradeMismatch = /\b(?:diem cu|diem (?:bi )?lech|lech diem|(?:van|con) (?:hien(?: thi)?|giu|thay) (?:diem )?cu|(?:chua|khong) (?:duoc )?(?:cap nhat|doi|len|hien) (?:diem|kq|ket qua)|(?:diem|kq|ket qua) (?:van )?(?:chua|khong) (?:duoc )?(?:cap nhat|doi|len|hien))\b/;
+const disputeContact = /^(?:(?:lien he|lh|hoi|gui (?:don|mail|email) cho) (?:ai|o dau|ben nao)|(?:mail|email|sdt|so dien thoai) (?:nao|gi|la gi|(?:cua )?ben nao)|(?:co the )?gui (?:don )?(?:qua|bang) (?:mail|email)(?: duoc)?(?: k| ko| khong)?|gui (?:mail|email) hay nop don)$/;
+const disputeDocuments = /^(?:(?:can |phai |nen )?(?:gui|nop|kem|dinh kem|chuan bi) (?:giay to |ho so |minh chung )?(?:gi|j|nao|nhung gi)(?: (?:cho|ve) (?:khoa|ltc|ban dao tao))?|(?:can )?(?:giay to|minh chung|ho so)(?: can gui)? (?:gi|j|nao)|(?:co )?can (?:anh chup|cccd|bang diem|don) (?:k|ko|khong))$/;
 const resultsPage = (id: number) => "https://pdaotao.duytan.edu.vn/EXAM_PASS_Detail/?ID=" + id + "&lang=VN";
 
 function addReference(answer: Answer, source: Answer) {
   answer.citations.push({ ...source.citations[0], id: String(answer.citations.length + 1) });
+}
+
+function addTrainingDirectory(answer: Answer, cite: Cite) {
+  addReference(answer, cite(trainingDirectory, "Danh bạ chính thức Đại học Duy Tân · Ban Đào tạo",
+    "Liên hệ Ban Đào tạo", trainingEmail, "Địa chỉ liên hệ công khai của Ban Đào tạo DTU.", ""));
+  return answer;
 }
 
 function appealRound(text: string): Round | undefined {
@@ -48,8 +60,20 @@ function termsRequest(question: string): Request | null {
   const key = text.replace(/[^a-z0-9]+/g, " ").trim();
   const asksReview = /\b(?:pk|phuc khao|xem (?:xet )?lai bai thi)\b/.test(key);
   const follow = key.replace(/^(?:con|vay) /, "").replace(/ (?:a|vay|the)$/, "");
+  if (/\b(?:tuyen sinh|diem qua trinh|diem thanh phan|diem ren luyen|soan|viet|vstep va)\b/.test(key)) return null;
+  const explicitExam = /\bvstep\b/.test(key) ? "vstep" :
+    /\bkhao sat (?:ngoai ngu|anh van|tieng anh|tieng trung|tieng han|tieng nhat)\b/.test(key) ? "language" :
+    /\bkhao sat tin hoc\b/.test(key) ? "it" :
+    /\b(?:thi (?:tot nghiep|tn)|(?:dot )?tot nghiep)\b/.test(key) ? "graduation" :
+    /\b(?:kthp|ket thuc hoc phan|bai thi hoc phan|diem (?:thi )?(?:cuoi ky|hoc phan))\b/.test(key) ? "course" : undefined;
+  const round = appealRound(text);
+  if (gradeMismatch.test(key)) {
+    return { exam: explicitExam, fields: ["dispute"], round, explicit: asksReview || !!explicitExam || /\bmy ?dtu\b/.test(key) };
+  }
+  if (disputeDocuments.test(follow)) return { fields: ["documents"] };
+  if (disputeContact.test(follow)) return { fields: ["contact"] };
   const lookup = lookupQuestion.test(key) && (!duration.test(key) || /\b(?:o dau|cach|ntn|nhu the nao)\b/.test(key));
-  const update = mydtuFollowUp.test(follow) || (/\bmy ?dtu\b/.test(key) && /\b(?:cap nhat|dong bo|co tren|hien thi|(?:len|vao) my)\b/.test(key));
+  const update = mydtuFollowUp.test(follow) || (/\bmy ?dtu\b/.test(key) && /\b(?:cap nhat|dong bo|co tren|hien thi|(?:len|vao) my ?dtu)\b/.test(key));
   const result = resultQuestion.test(key) && (duration.test(key) || (!lookup && !update));
   const deadline = /\bhan (?:nop|chot)\b/.test(key) || (!result && !lookup && !update && (/\bhan\b/.test(key) || duration.test(key)));
   const fee = /\b(?:le phi|phi|mat bao nhieu tien|bao nhieu tien|ton tien|co mat phi)\b/.test(key);
@@ -62,7 +86,6 @@ function termsRequest(question: string): Request | null {
   if (result) fields.push("result");
   if (lookup) fields.push("lookup");
   if (update) fields.push("update");
-  const round = appealRound(text);
   if (!asksReview) {
     if (lookupFollowUp.test(follow) || mydtuFollowUp.test(follow) ||
         /^(?:my ?dtu) (?:co )?(?:tu )?(?:cap nhat|dong bo)(?: diem| kq| ket qua)?(?: ko| k| khong| chua)?$/.test(follow)) return { fields };
@@ -77,12 +100,6 @@ function termsRequest(question: string): Request | null {
     }
     return null;
   }
-  if (/\b(?:tuyen sinh|diem qua trinh|diem thanh phan|soan|viet|vstep va)\b/.test(key)) return null;
-  const explicitExam = /\bvstep\b/.test(key) ? "vstep" :
-    /\bkhao sat (?:ngoai ngu|anh van|tieng anh|tieng trung|tieng han|tieng nhat)\b/.test(key) ? "language" :
-    /\bkhao sat tin hoc\b/.test(key) ? "it" :
-    /\b(?:thi (?:tot nghiep|tn)|(?:dot )?tot nghiep)\b/.test(key) ? "graduation" :
-    /\b(?:kthp|ket thuc hoc phan|bai thi hoc phan|diem (?:thi )?(?:cuoi ky|hoc phan))\b/.test(key) ? "course" : undefined;
   if (!fields.length && /\b(?:ket qua|diem|kq) (?:pk|phuc khao)\b/.test(key)) fields.push("result");
   const exam = explicitExam || (!round && !fields.length && /\b(?:diem|bai thi)\b/.test(key) ? "course" : undefined);
   return { exam, fields, round, explicit: true };
@@ -92,15 +109,20 @@ function collectTerms(question: string, history: Turn[]) {
   const request = termsRequest(question);
   if (!request || (!request.fields.length && !request.round)) return null;
   const resolved = { ...request };
+  const needsDispute = request.fields.includes("contact") || request.fields.includes("documents");
+  let priorDispute = false;
   for (let i = history.length - 1; i >= 0; i--) {
     const turn = history[i];
     if (turn.role !== "user") continue;
     const prior = termsRequest(turn.content);
     if (!prior || (resolved.exam && prior.exam && prior.exam !== resolved.exam)) break;
+    if (needsDispute && !priorDispute && prior.fields.includes("submit")) break;
+    priorDispute ||= prior.fields.includes("dispute");
     resolved.exam ??= prior.exam;
     if (!resolved.fields.length && prior.fields.length) resolved.fields = prior.fields;
     resolved.round ??= prior.round;
   }
+  if (needsDispute && !priorDispute) return null;
   if (request.round && !request.fields.length && !resolved.fields.some(field => field !== "deadline" && field !== "fee")) {
     resolved.fields = ["deadline", "fee"];
   }
@@ -117,6 +139,8 @@ export function examReviewTerms(question: string, history: Turn[], today: string
   const result = fields.includes("result");
   const lookup = fields.includes("lookup");
   const update = fields.includes("update");
+  const contactOnly = fields.includes("contact");
+  const dispute = fields.includes("dispute") || contactOnly || fields.includes("documents");
   if (!exam) {
     return {
       status: "clarification", reason: "exam_review_scope_required", webStatus: "not_needed",
@@ -125,6 +149,18 @@ export function examReviewTerms(question: string, history: Turn[], today: string
     };
   }
   if (exam === "course" && today >= "2024-11-06" && (!round || round.month >= "2024-11")) {
+    if (dispute) {
+      const answer = cite(creditRegulation, "Quyết định 300/QĐ-ĐHDT · Khiếu nại và sửa điểm",
+        "Điều 26 khoản 3 · Điểm công bố khác điểm trong tài khoản", "làm đơn gửi về Ban Đào tạo",
+        "Đào tạo đại học chính quy theo tín chỉ. Áp dụng khi điểm đã công bố khác điểm nhập trên hệ thống.", [
+          "Nếu kết quả xem lại bài thi xác nhận có điều chỉnh mà myDTU vẫn hiện điểm cũ, hãy **làm đơn gửi Ban Đào tạo** đề nghị kiểm tra theo Điều 26 khoản 3. [1]",
+          `Bạn có thể liên hệ **${trainingEmail}** để hỏi kênh nộp đơn. [2]`,
+          !contactOnly ? "Trong đơn, nên ghi **họ tên, MSSV, mã học phần, lớp, học kỳ và hai mức điểm cần đối chiếu**. Nên kèm **email phản hồi của Trung tâm Khảo thí** hoặc số đơn nếu có, và **ảnh chụp dòng điểm trên myDTU**. Khoản 3 yêu cầu làm đơn và chưa liệt kê tệp đính kèm bắt buộc. [1]" : "",
+          !contactOnly ? "Nếu cần biên bản điều chỉnh do cộng điểm sai, giảng viên lập và Trung tâm Khảo thí xác nhận để chuyển Ban Đào tạo theo khoản 2. [1]" : "",
+        ].filter(Boolean).join("\n\n"), contactOnly ? 31 : 30);
+      answer.citations[0].pageEnd = 31;
+      return addTrainingDirectory(answer, cite);
+    }
     // Keep the existing form answer, including its support for a named course.
     if (submit && fields.length === 1) return null;
     const emailReply = (lookup || result) && today >= "2026-06-22" && (!round || round.month >= "2026-06");
@@ -150,10 +186,22 @@ export function examReviewTerms(question: string, history: Turn[], today: string
       "Học tập · Bảng điểm", "Học tập → Bảng điểm", "Hướng dẫn xem điểm học phần trên myDTU.", "", 5));
     return { ...answer, status: fee || result || (lookup && !emailReply) ? "partial" : "answered" };
   }
-  if (!round) return null;
   if (exam === "vstep") {
-    const september = round.month === "2026-09" && round.day === "05";
-    const november = round.month === "2026-11" && round.day === "12";
+    const september = round?.month === "2026-09" && round.day === "05";
+    const november = round?.month === "2026-11" && round.day === "12";
+    if (dispute) {
+      const certificateNotice = september && today >= "2026-10-24";
+      const answer = cite(vstepLookup, "LTC DTU · Tra cứu kết quả VSTEP",
+        "Kết quả thi và liên hệ Trung tâm LTC", ltcEmail,
+        "Cổng DTU tra cứu điểm VSTEP bằng mã hồ sơ/số báo danh.", [
+          certificateNotice ? "**VSTEP đợt 05/09/2026.**" : "**Đối với VSTEP tại DTU.**",
+          `Nếu điểm trên cổng LTC vẫn khác kết quả phúc khảo, liên hệ **${ltcEmail}**. Nên ghi ngày thi, mã hồ sơ hoặc số báo danh, kỹ năng cần đối chiếu và kèm thông báo kết quả phúc khảo nếu có. [1]`,
+          certificateNotice ? "Nếu bạn cần công nhận VSTEP để xét tốt nghiệp, hãy **nộp chứng chỉ về khoa**. Thông báo đúng đợt ghi LTC không chuyển điểm thi về Ban Đào tạo. Hỏi khoa cách nộp và có cần bản sao hay bản gốc, vì thông báo này chưa quy định loại bản nộp cho khoa. [2]" : "",
+        ].filter(Boolean).join("\n\n"));
+      if (certificateNotice) addReference(answer, cite(vstepSeptemberCertificate, "LTC DTU · Nhận chứng chỉ VSTEP ngày thi 05/09/2026",
+        "Sinh viên DTU nộp chứng chỉ về khoa", "nộp chứng chỉ về khoa", "Thông báo đúng đợt VSTEP ngày 05/09/2026.", ""));
+      return answer;
+    }
     if ((!september && !november) || today < (september ? "2026-09-08" : "2026-11-16")) return null;
     const date = september ? "05/09/2026" : "12/11/2026";
     const end = september ? "2026-09-13" : "2026-11-19";
@@ -182,7 +230,15 @@ export function examReviewTerms(question: string, history: Turn[], today: string
     return { ...answer, status: result || (update && !certificateNotice) ? "partial" : "answered" };
   }
   const examDays = exam === "graduation" ? ["12"] : exam === "it" ? ["05"] : ["05", "06"];
-  if (round.month === "2026-09" && (!round.day || examDays.includes(round.day)) && today >= "2026-09-18") {
+  if (round?.month === "2026-09" && (!round.day || examDays.includes(round.day)) && today >= "2026-09-18") {
+    if (dispute) {
+      return addTrainingDirectory(cite(graduationSeptember, "Thông báo 1560/TB-ĐHDT-HĐTN · Phúc khảo đợt 09/2026",
+        "Mục 2 · Công bố kết quả", "Kết quả phúc khảo sẽ được thông báo trên Website Ban Đào tạo",
+        "Thi học phần tốt nghiệp và khảo sát Ngoại ngữ, Tin học đợt tháng 09/2026.", [
+          `Nếu kết quả phúc khảo đợt **09/2026** khác điểm trên myDTU, liên hệ **Ban Đào tạo** để đối chiếu. Kết quả của đợt được công bố trên website Ban Đào tạo. [1] Email liên hệ **${trainingEmail}**. [2]`,
+          !contactOnly ? "Nên ghi họ tên, MSSV, ngày thi, mã học phần hoặc tên bài khảo sát và hai mức điểm đang lệch. Kèm **PDF hoặc đường dẫn kết quả phúc khảo đúng đợt** và **ảnh chụp dòng điểm trên myDTU** để Ban Đào tạo đối chiếu. Thông báo 1560 chưa liệt kê giấy tờ bắt buộc cho trường hợp điểm lệch sau công bố. [1]" : "",
+        ].filter(Boolean).join("\n\n")), cite);
+    }
     const hasPostedResults = (result || lookup || update) && today >= "2026-10-02";
     const resultId = exam === "graduation" ? 11791 : exam === "it" ? 11796 : round.day === "05" ? 11795 : 11794;
     const resultUrl = resultsPage(resultId);
@@ -217,6 +273,26 @@ export function examReviewTerms(question: string, history: Turn[], today: string
   }
   // Sau lịch thi/chấm, để tra cứu thông báo tiếp nhận mới công bố theo đúng đợt.
   const decemberLookupFrom = exam === "graduation" ? "2026-12-17" : "2026-12-07";
+  if (dispute) {
+    if (exam === "course") return null;
+    const december = round?.month === "2026-12" && (!round.day || examDays.includes(round.day)) &&
+      today >= "2026-11-23" && today < decemberLookupFrom;
+    const content = [
+      december ? "Thông báo tổ chức thi đợt **12/2026** chưa nêu hồ sơ xử lý khi điểm phúc khảo khác myDTU. [1]" : "",
+      `Nếu bạn đã có thông báo xác nhận điểm khác với điểm trên myDTU, hãy hỏi **Ban Đào tạo** qua **${trainingEmail}** để được đối chiếu. [${december ? 2 : 1}]`,
+      !contactOnly ? "Nên chuẩn bị MSSV, ngày thi, tên bài thi, thông báo kết quả của đúng đợt và ảnh chụp dòng điểm đang hiển thị. Ban Đào tạo có thể hướng dẫn giấy tờ cần nộp cho từng đợt." : "",
+    ].filter(Boolean).join("\n\n");
+    if (december) {
+      const answer = cite(graduationDecemberExam, "Thông báo 1933/TB-ĐHDT-ĐT · Tổ chức thi tốt nghiệp tháng 12/2026",
+        "Tổ chức thi và khảo sát", "Tổ chức các học phần thi tốt nghiệp và khảo sát ngoại ngữ, tin học đợt tháng 12/2026",
+        "Thông báo tổ chức thi tốt nghiệp tháng 12/2026.", content);
+      answer.citations[0].pageEnd = 2;
+      return { ...addTrainingDirectory(answer, cite), status: "partial" };
+    }
+    return cite(trainingDirectory, "Danh bạ Đại học Duy Tân · Ban Đào tạo",
+      "Liên hệ Ban Đào tạo", trainingEmail, "Kênh liên hệ chính thức của Ban Đào tạo.", content);
+  }
+  if (!round) return null;
   if (round.month === "2026-12" && (!round.day || examDays.includes(round.day)) && today >= "2026-08-26" && today < decemberLookupFrom) {
     const items = [
       deadline ? "hạn nộp đơn" : "",

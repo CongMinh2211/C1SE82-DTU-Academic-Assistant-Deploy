@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { reviewedDtuAnswer, reviewedExamFollowUp } from "../rag/reviewed-dtu-answer";
 import { answerQuestion } from "../rag/answer";
+import { answerLanguageForQuestion } from "../rag/translate-answer";
 import { academicForms } from "../../FE/lib/academic-forms";
 
 test("student form lookups cite the matching official PDF and page", () => {
@@ -175,4 +176,43 @@ test("exam review lookup distinguishes the result channel from changes to the my
   const decGrade = check("tren mydtu ko?", sep, "diem co tu cap nhat mydtu ko?", dec);
   assert.match(decGrade?.content ?? "", /12\/2026.*chưa nêu việc cập nhật điểm phúc khảo lên myDTU/);
   assert.doesNotMatch(decGrade?.content ?? "", /02\/10\/2026|09\/2026/);
+});
+
+test("outdated exam grades keep the correct contact and evidence in follow-ups", () => {
+  const date = "2026-12-05";
+  const check = (question: string, ...prior: string[]) => reviewedExamFollowUp(question, prior.map(user), date);
+  const course = "co kq pk kthp ma mydtu van diem cu lh ai?";
+  const first = check(course);
+  assert.match(first?.content ?? "", /làm đơn gửi Ban Đào tạo/);
+  assert.equal(first?.citations[0].pageEnd, 31);
+  const docs = check("gui giay to gi?", course);
+  assert.match(docs?.content ?? "", /ảnh chụp dòng điểm trên myDTU/);
+  assert.match(docs?.content ?? "", /email phản hồi của Trung tâm Khảo thí/);
+  assert.match(docs?.content ?? "", /chưa liệt kê tệp đính kèm bắt buộc/);
+  const email = check("email nao?", course, "gui giay to gi?");
+  assert.match(email?.content ?? "", /bandaotao@duytan\.edu\.vn/);
+  assert.match(email?.citations[1].url ?? "", /duytan\.edu\.vn\/ContactUs$/);
+  assert.doesNotMatch(email?.content ?? "", /ảnh chụp/);
+  assert.equal(check("can gui gi?", course, "thủ tục bảo lưu"), null);
+  assert.equal(check("can gui gi?", "nop don pk thi tn t9/2026 ntn?"), null);
+  assert.equal(answerLanguageForQuestion("auto", "can gui gi?"), "vi");
+
+  const grad = "tra kq pk thi tn t9/2026 o dau?";
+  const mismatch = "mydtu van diem cu lh ai?";
+  assert.match(check(mismatch, grad)?.content ?? "", /09\/2026.*Ban Đào tạo/);
+  const gradDocs = check("can gui gi?", grad, mismatch);
+  assert.match(gradDocs?.content ?? "", /PDF hoặc đường dẫn kết quả phúc khảo đúng đợt/);
+  assert.match(gradDocs?.citations[0].url ?? "", /639254021031138881/);
+  const dec = check(mismatch, grad, "con dot t12/2026 tra kq o dau?");
+  assert.match(dec?.content ?? "", /12\/2026/);
+  assert.doesNotMatch(dec?.content ?? "", /09\/2026/);
+
+  const vstep = "diem pk vstep dot 05/09/2026 co len mydtu k?";
+  assert.match(check(vstep)?.content ?? "", /nộp chứng chỉ về khoa/);
+  const vstepContact = check("diem cu thi lh ai?", vstep);
+  assert.match(vstepContact?.content ?? "", /trungtamkhaothi@dtu\.edu\.vn/);
+  assert.doesNotMatch(vstepContact?.content ?? "", /bandaotao@/);
+  const vstepDocs = check("gui j cho khoa?", vstep, "diem cu thi lh ai?");
+  assert.match(vstepDocs?.content ?? "", /nộp chứng chỉ về khoa/);
+  assert.match(vstepDocs?.citations[1].url ?? "", /nhan-chung-chi-vstep-dot-thi-ngay-05092026/);
 });
