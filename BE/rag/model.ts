@@ -1,5 +1,6 @@
 // Mục đích file: Chọn cấu hình nhà cung cấp AI và thứ tự dự phòng từ biến môi trường phía máy chủ.
 import { requiredEnv } from "../config";
+import { timeChatStage } from "./chat-timing";
 
 export function modelDeadline(ms: number, parent?: AbortSignal) {
   const timeout = AbortSignal.timeout(ms);
@@ -75,4 +76,31 @@ export function academicModel() {
     }
   }
   return providers;
+}
+
+type AcademicProvider = ReturnType<typeof academicModel>[number];
+
+export async function withAcademicProvider<T>(
+  stage: "ai" | "verify",
+  step: string,
+  phase: AbortSignal,
+  run: (provider: AcademicProvider, attempt: AbortSignal) => Promise<T | undefined>,
+  providers = academicModel(),
+): Promise<T> {
+  let lastError: unknown;
+  for (const provider of providers) {
+    phase.throwIfAborted();
+    const attempt = modelDeadline(provider.modelSettings.timeout.stepMs, phase);
+    try {
+      return await timeChatStage(stage, `${step}:${provider.id}`, async () => {
+        const result = await run(provider, attempt);
+        attempt.throwIfAborted();
+        if (result === undefined) throw Object.assign(new Error("Missing structured output"), { name: "InvalidModelOutput" });
+        return result;
+      });
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error("No configured academic provider");
 }

@@ -3,12 +3,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { Agent } from "@mastra/core/agent";
+import { z } from "zod";
+import { withAcademicProvider } from "../rag/model";
 
 // Máy chủ giả lập lỗi nhà cung cấp chính; xác nhận nhà cung cấp dự phòng được gọi.
 test("nhà cung cấp dự phòng được thử khi nguồn chính trả lỗi hoặc hết thời gian", async () => {
   let status = 429,
     backupCalls = 0,
-    bothFail = false;
+    bothFail = false,
+    structured = false;
   const server = createServer((req, res) => {
     req.resume();
     if (req.url?.startsWith("/primary/")) {
@@ -31,7 +34,7 @@ test("nhà cung cấp dự phòng được thử khi nguồn chính trả lỗi 
         choices: [
           {
             index: 0,
-            message: { role: "assistant", content: "ok" },
+            message: { role: "assistant", content: structured ? JSON.stringify({ reply: "ok" }) : "ok" },
             finish_reason: "stop",
           },
         ],
@@ -73,6 +76,22 @@ test("nhà cung cấp dự phòng được thử khi nguồn chính trả lỗi 
       abortSignal: AbortSignal.timeout(1800), modelSettings: { maxRetries: 0 }, maxSteps: 1,
     })).text, "ok");
     assert.equal(backupCalls, 4);
+    structured = true;
+    const result = await withAcademicProvider("ai", "fixture", AbortSignal.timeout(2500), async (provider, signal) => {
+      const single = new Agent({
+        id: "structured-fixture", name: "Structured fixture",
+        instructions: "Answer from the fixture.", model: [provider], errorProcessorDefaults: false,
+      });
+      const result = await single.generate("test", {
+        abortSignal: signal, maxSteps: 1,
+        structuredOutput: { schema: z.object({ reply: z.string() }), jsonPromptInjection: true },
+      });
+      return result.object;
+    }, ["primary", "backup"].map((id) => ({
+      id, model: config(id), maxRetries: 0, modelSettings: { timeout: { stepMs: 500 } },
+    })));
+    assert.deepEqual(result, { reply: "ok" });
+    assert.equal(backupCalls, 5);
     bothFail = true; status = 429;
     await assert.rejects(agent.generate("test", { modelSettings: { maxRetries: 0 }, maxSteps: 1 }));
   } finally {

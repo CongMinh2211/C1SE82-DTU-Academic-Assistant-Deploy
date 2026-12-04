@@ -62,8 +62,22 @@ test("lịch thi tốt nghiệp giữ giờ kế hoạch và cả hai ca trong p
   assert.equal((await reviewedGraduationExamSchedule("Vậy thi ở đâu?", question, today))?.status, "answered");
   assert.equal(await reviewedGraduationExamSchedule("Vậy thi ở đâu?", "Lịch khảo sát Tin học", today), null);
   assert.equal(await reviewedGraduationExamSchedule(question.replace("12/2026", "6/2026"), undefined, today), null);
-  assert.equal(await reviewedGraduationExamSchedule("Theo thông báo 1411, lịch học các học phần thi tốt nghiệp bắt đầu khi nào?", undefined, today), null);
   assert.equal(await reviewedGraduationExamSchedule("Thi TN lúc mấy h?", undefined, "2027-01-03"), null);
+});
+
+test("Thông báo 1411 tách lịch học từ 26/10 và lịch thi ngày 12/12", async () => {
+  const today = "2026-12-05";
+  const question = "Thông báo 1411 ghi thời điểm học các học phần thi tốt nghiệp đợt tháng 12/2026 bắt đầu khi nào?";
+  const result = await reviewedGraduationExamSchedule(question, undefined, today);
+  assert.equal(result?.status, "answered");
+  assert.match(result.content, /26\/10\/2026.*05\/12\/2026.*MyDTU/);
+  assert.doesNotMatch(result.content, /12\/12\/2026|15h00/);
+  assert.equal(result.citations[0]?.page, 2);
+  assert.match(result.citations[0]?.title ?? "", /1411/);
+  const followUp = await reviewedGraduationExamSchedule("Còn lịch học cụ thể xem ở đâu?", question, today);
+  assert.match(followUp?.content ?? "", /^Bạn xem \*\*lịch học cụ thể trên MyDTU/);
+  assert.equal(await reviewedGraduationExamSchedule(question.replace("12/2026", "6/2027"), undefined, today), null);
+  assert.equal(await reviewedGraduationExamSchedule(question.replace("1411", "1933"), undefined, today), null);
 });
 
 test("giải thích và hỏi nơi nộp tiếp nối chủ đề học vụ gần nhất", () => {

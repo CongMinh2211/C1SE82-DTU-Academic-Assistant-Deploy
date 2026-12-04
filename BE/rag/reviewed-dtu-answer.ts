@@ -99,10 +99,15 @@ const decemberNoticeScope = "Đợt tháng 12/2026, trình độ đại học ch
 const thesisTopic = /\b(?:kltn|datn|khoa luan|do an tot nghiep)\b/;
 const decemberNotice = /^(?:(?:van |con )?(?:theo|trong) )?thong bao (?:so )?1411\b|^(?:van |con )?theo 1411\b/;
 const decemberExamTopic = /\bthi (?:(?:cac )?hoc phan (?:thi )?)?(?:tot nghiep|tn)\b/;
-const examScheduleQuestion = /\b(?:lich thi|ngay nao|ngay may|may (?:gio|h)|gio nao|luc nao|khi nao|bao gio|o dau|ca (?:nao|thi)|dia diem)\b/;
+const examScheduleQuestion = /\b(?:lich (?:thi|hoc)|bat dau hoc|ngay nao|ngay may|may (?:gio|h)|gio nao|luc nao|khi nao|bao gio|o dau|ca (?:nao|thi)|dia diem)\b/;
+const graduationTeaching = /\b(?:lich hoc|giang day|bat dau hoc|thoi diem hoc|hoc (?:cac )?hoc phan)\b/;
 
 // Các mốc đã đối chiếu với bản kế hoạch và phụ lục có chữ ký của DTU.
 const decemberExamPlan = { day: "12/12/2026", start: "13h00" };
+const decemberTeachingPlan = { firstDay: "2026-10-26", lastDay: "2026-12-05" };
+// Kế hoạch Trường Du lịch, phụ lục lịch tốt nghiệp trang 17.
+// https://files01.duytan.edu.vn/svruploads/dtu-hti-duytan/upload/files/639281910723930094-ke-hoach-thuc-tap-tot-nghiep-t12.2026-da-ky.pdf#page=17
+const decemberTourismPlan = { firstDay: "2026-10-26", lastDay: "2026-12-05" };
 const decemberExamSchedule = {
   url: "https://files01.duytan.edu.vn/svruploads/banctsv-duytan/639310474964172153-thong-bao-to-chuc-thi-cac-hoc-phan-thi-tot-nghiep-va-khao-sat-ngoai-ngu-tin-hoc-dot-thang-12.2026.pdf",
   day: "12/12/2026",
@@ -114,18 +119,42 @@ export async function reviewedGraduationExamSchedule(question: string, previousQ
   const key = faqQuestionKey(question);
   if (!examScheduleQuestion.test(key)) return null;
   const prior = faqQuestionKey(previousQuestion ?? "");
-  const followUp = /^(?:con |vay )?(?:thi o dau|ca thi (?:luc )?may (?:gio|h)|gio thi la may (?:gio|h))(?: (?:a|vay|nhe))?$/.test(key);
-  const lookup = decemberExamTopic.test(key) ? key : followUp && decemberExamTopic.test(prior) ? prior : "";
-  if (!lookup || /\b(?:soan|viet|tom tat|dich|bao ve|capstone|hoan thi|thi lai|thi bu|kthp|khao sat|ma mon|phong thi|nganh|khoa|thac si|tien si|thpt|lich hoc|giang day|bat dau hoc|thoi diem hoc|cham thi|phuc khao)\b/.test(key))
+  const examFollowUp = /^(?:con |vay )?(?:thi o dau|ca thi (?:luc )?may (?:gio|h)|gio thi la may (?:gio|h))(?: (?:a|vay|nhe))?$/.test(key);
+  const teachingFollowUp = /^(?:con |vay )?(?:xem )?lich hoc(?: cu the)?(?: xem)? o dau(?: (?:a|vay|nhe))?$/.test(key)
+    && graduationTeaching.test(prior);
+  const lookup = decemberExamTopic.test(key) ? key : (examFollowUp || teachingFollowUp) && decemberExamTopic.test(prior) ? prior : "";
+  const teaching = graduationTeaching.test(key);
+  if (!lookup || /\b(?:soan|viet|tom tat|dich|bao ve|capstone|hoan thi|thi lai|thi bu|kthp|khao sat|ma mon|phong thi|nganh|khoa|thac si|tien si|thpt|cham thi|phuc khao)\b/.test(key))
     return null;
 
   const sources = await timeChatStage("search", "reviewed_graduation_exam_notices", async () => {
-    if (today < "2026-11-23" || /\b20(?!26)\d{2}\b|\bthang (?!12\b)\d{1,2}\b|\b(?:thong bao|quyet dinh|quy dinh) (?:so )?(?!(?:1411|1933)\b)\d{2,5}\b/.test(lookup))
+    if (today < (teaching ? "2026-08-26" : "2026-11-23") || /\b20(?!26)\d{2}\b|\bthang (?!12\b)\d{1,2}\b|\b(?:thong bao|quyet dinh|quy dinh) (?:so )?(?!(?:1411|1933)\b)\d{2,5}\b/.test(lookup))
       return null;
+    if (teaching && !decemberNotice.test(lookup) && /\bthong bao (?:so )?1933\b/.test(lookup)) return null;
     const explicit = decemberNotice.test(lookup) || /\b(?:12 2026|thong bao (?:so )?1933)\b/.test(lookup);
-    return explicit || today <= "2026-12-12" ? { plan: decemberExamPlan, schedule: decemberExamSchedule } : null;
+    if (!explicit && today > "2026-12-12") return null;
+    return teaching
+      ? { kind: "teaching" as const, plan: decemberTeachingPlan, confirmation: decemberTourismPlan }
+      : { kind: "exam" as const, plan: decemberExamPlan, schedule: decemberExamSchedule };
   });
   if (!sources) return null;
+
+  if (sources.kind === "teaching") {
+    const { plan, confirmation } = sources;
+    const aligned = await timeChatStage("verify", "graduation_teaching_window_crosscheck", async () =>
+      plan.firstDay < plan.lastDay && plan.firstDay === confirmation.firstDay && plan.lastDay === confirmation.lastDay);
+    if (!aligned) return null;
+    const first = plan.firstDay.split("-").reverse().join("/");
+    const last = plan.lastDay.split("-").reverse().join("/");
+    const range = `**${first} đến ${last}**`;
+    const reply = teachingFollowUp
+      ? `Bạn xem **lịch học cụ thể trên MyDTU**. Khung giảng dạy các học phần thi tốt nghiệp đợt tháng 12/2026 là ${range} [1].`
+      : `Theo mục 1.1.c của Thông báo 1411, các học phần thi tốt nghiệp đợt tháng 12/2026 bắt đầu học ngày **${first}**, giảng dạy đến **${last}**. Xem lịch từng học phần trên **MyDTU** [1].`;
+    const answer = fromOfficialSource(graduationUrl, decemberNoticeTitle, "Mục 1.1.c · Thời gian giảng dạy học phần thi tốt nghiệp",
+      `Thời gian tổ chức giảng dạy các học phần Thi tốt nghiệp từ ngày ${first} đến ngày ${last} theo lịch học trên hệ thống mydtu.`,
+      decemberNoticeScope, reply, 2);
+    return { ...answer, reason: "reviewed_graduation_teaching_schedule" };
+  }
 
   const { plan, schedule } = sources;
   const aligned = await timeChatStage("verify", "graduation_exam_notice_crosscheck", async () =>
