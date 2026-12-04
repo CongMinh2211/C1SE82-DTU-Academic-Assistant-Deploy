@@ -65,6 +65,7 @@ export function normalizeFormQuery(value: string) {
 
 export function findAcademicForm(key: string) {
   if (/\b(?:han chot|may ngay|bao lau|bao nhieu|le phi|hoc phi|ket qua phuc khao|diem qua trinh|diem thanh phan|tuyen sinh|thi tot nghiep|dieu kien|20\d{2})\b/.test(key)) return null;
-  const matches = academicForms.filter((form) => form.pattern.test(key));
+  const separateExam = /\b(?:vstep|thi tn|khao sat (?:ngoai ngu|tin hoc|anh van|tieng anh|tieng han|tieng trung))\b/.test(key);
+  const matches = academicForms.filter((form) => form.pattern.test(key) && (form.id !== "exam-review" || !separateExam));
   return matches.length === 1 ? matches[0] : null;
 }

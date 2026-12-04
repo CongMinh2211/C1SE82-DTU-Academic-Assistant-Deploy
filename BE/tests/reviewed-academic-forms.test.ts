@@ -46,3 +46,55 @@ test("abbreviated exam review and two follow-ups keep the course and the officia
   assert.equal(reviewedExamFollowUp("co can ghi ma hp k?", [...turns, { role: "user", content: "mẫu đơn bảo lưu" }]), null);
   assert.equal(reviewedDtuAnswer("pk diem qua trinh"), null);
 });
+
+const user = (content: string) => ({ role: "user" as const, content });
+
+test("course exam questions retain the 7-day window but never borrow a VSTEP fee", () => {
+  const course = [user("pk diem thi kthp ntn"), user("mon CSDL, nop o dau va can ghi gi?")];
+  const date = "2026-12-05";
+  const deadline = reviewedExamFollowUp("han nop bn ngay?", course, date);
+  assert.equal(deadline?.status, "answered");
+  assert.match(deadline?.content ?? "", /7 ngày kể từ ngày công bố điểm tổng kết học phần/);
+  assert.equal(deadline?.citations[0].page, 30);
+  assert.equal(deadline?.citations[0].pageEnd, 31);
+  const fee = reviewedExamFollowUp("le phi bn?", [...course, user("han nop bn ngay?")], date);
+  assert.equal(fee?.status, "partial");
+  assert.match(fee?.content ?? "", /không nêu mức lệ phí/);
+  assert.doesNotMatch(fee?.content ?? "", /400\.000|miễn phí/);
+  assert.equal(reviewedExamFollowUp("le phi bn?", [...course, user("học phí K29")], date), null);
+  assert.equal(reviewedExamFollowUp("han pk bn ngay?", [], date)?.status, "clarification");
+});
+
+test("VSTEP exact test dates preserve the correct notice on fee and round follow-ups", () => {
+  const start = "han nop pk vstep dot 05/09/2026?";
+  const date = "2026-12-05";
+  const first = reviewedExamFollowUp(start, [], date);
+  assert.match(first?.content ?? "", /17h00 ngày 13\/09\/2026/);
+  assert.match(first?.content ?? "", /đã kết thúc/);
+  const fee = reviewedExamFollowUp("phi bn?", [user(start)], date);
+  assert.match(fee?.content ?? "", /400\.000 đồng\/kỹ năng/);
+  assert.equal(fee?.citations[0].url, first?.citations[0].url);
+  const nov = reviewedExamFollowUp("con dot 12/11/2026?", [user(start), user("phi bn?")], date);
+  assert.match(nov?.content ?? "", /17h00 ngày 19\/11\/2026/);
+  assert.doesNotMatch(nov?.content ?? "", /13\/09\/2026/);
+  assert.match(nov?.citations[0].url ?? "", /^https:\/\/ltc\.duytan\.edu\.vn\//);
+  assert.equal(reviewedExamFollowUp("han pk vstep dot 06/09/2026?", [], date), null);
+  assert.equal(reviewedDtuAnswer("phúc khảo VSTEP"), null);
+});
+
+test("graduation notices do not substitute one month for another or price an unspecified fee", () => {
+  const dec = "han pk thi tn t12/2026?";
+  const date = "2026-12-05";
+  const first = reviewedExamFollowUp(dec, [], date);
+  assert.equal(first?.status, "partial");
+  assert.match(first?.content ?? "", /12\/2026.*chưa nêu hạn nộp/);
+  assert.equal(reviewedExamFollowUp(dec, [], "2026-12-17"), null);
+  const history = [user(dec), user("le phi bn?")];
+  const sep = reviewedExamFollowUp("con dot t9/2026?", history, date);
+  assert.match(sep?.content ?? "", /16h00 ngày 23\/09\/2026/);
+  assert.match(sep?.content ?? "", /không nêu số tiền/);
+  const fee = reviewedExamFollowUp("phi bn?", [...history, user("con dot t9/2026?")], date);
+  assert.equal(fee?.status, "partial");
+  assert.match(fee?.citations[0].url ?? "", /639254021031138881/);
+  assert.doesNotMatch(fee?.content ?? "", /400\.000|12\/2026/);
+});

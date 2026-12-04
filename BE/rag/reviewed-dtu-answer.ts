@@ -6,6 +6,7 @@ import { findAcademicForm } from "../../FE/lib/academic-forms";
 import { reviewedAcademicSources } from "./reviewed-academic-sources";
 import { decemberGraduationLocales } from "./reviewed-locales";
 import type { Turn } from "./dialogue";
+import { examReviewTerms } from "./exam-review-terms";
 
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
@@ -39,7 +40,9 @@ function examReviewDetail(question: string) {
   return null;
 }
 
-export function reviewedExamFollowUp(question: string, history: Turn[]): Answer | null {
+export function reviewedExamFollowUp(question: string, history: Turn[], today = universityDate()): Answer | null {
+  const terms = examReviewTerms(question, history, today, fromOfficialSource);
+  if (terms) return terms;
   const detail = examReviewDetail(question);
   if (!detail) return null;
   let priorCourse: string | undefined;
