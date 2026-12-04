@@ -138,3 +138,41 @@ test("exam review result follow-ups keep the exam and distinguish its result dat
   assert.match(decResult?.content ?? "", /12\/2026.*chưa nêu ngày trả kết quả/);
   assert.doesNotMatch(decResult?.content ?? "", /02\/10\/2026|137 Nguyễn Văn Linh/);
 });
+
+test("exam review lookup distinguishes the result channel from changes to the myDTU grade", () => {
+  const date = "2026-12-05";
+  const check = (question: string, ...prior: string[]) => reviewedExamFollowUp(question, prior.map(user), date);
+  const course = "pk diem thi kthp ntn";
+  const courseLookup = check("tra kq pk o dau?", course);
+  assert.match(courseLookup?.content ?? "", /phản hồi kết quả của đơn qua email.*cột 6/);
+  assert.match(courseLookup?.citations[1].url ?? "", /khaothi\.duytan\.edu\.vn\/uploads\/.*\.pdf$/);
+  const courseGrade = check("diem co cap nhat tren mydtu ko?", course, "tra kq pk o dau?");
+  assert.match(courseGrade?.content ?? "", /Ban Đào tạo.*điều chỉnh điểm/);
+  assert.match(courseGrade?.content ?? "", /Học tập → Bảng điểm/);
+  assert.equal(courseGrade?.citations[1].page, 5);
+  assert.equal(check("diem co cap nhat tren mydtu ko?", course, "điểm rèn luyện"), null);
+  assert.equal(check("xem điểm rèn luyện trên myDTU", course), null);
+
+  const vstep = "nop don pk vstep dot 05/09/2026 ntn?";
+  const vstepLookup = check("xem kq o dau?", vstep);
+  assert.match(vstepLookup?.content ?? "", /số báo danh hoặc mã hồ sơ/);
+  assert.match(vstepLookup?.citations[1].url ?? "", /ltc\.duytan\.edu\.vn\/vi\/tra-cuu-42t2u$/);
+  const vstepGrade = check("diem len mydtu k?", vstep, "xem kq o dau?");
+  assert.equal(vstepGrade?.status, "answered");
+  assert.match(vstepGrade?.content ?? "", /nộp chứng chỉ về khoa/);
+  assert.match(vstepGrade?.citations[1].url ?? "", /nhan-chung-chi-vstep-dot-thi-ngay-05092026/);
+  assert.doesNotMatch(check("diem len mydtu k?", "han nop pk vstep dot 12/11/2026?")?.content ?? "", /nộp chứng chỉ về khoa|05\/09\/2026/);
+
+  const sep = "tra kq pk thi tn t9/2026 o dau?";
+  assert.match(check(sep)?.content ?? "", /02\/10\/2026.*mở tệp PDF/);
+  const sepGrade = check("diem co tu cap nhat mydtu ko?", sep);
+  assert.equal(sepGrade?.status, "partial");
+  assert.match(sepGrade?.content ?? "", /không nêu việc tự cập nhật điểm lên myDTU/);
+  const dec = "con dot t12/2026 tra kq o dau?";
+  const decLookup = check(dec, sep, "diem co tu cap nhat mydtu ko?");
+  assert.match(decLookup?.content ?? "", /12\/2026.*chưa nêu cách tra kết quả/);
+  assert.match(decLookup?.citations[0].url ?? "", /a5b4b174-2287/);
+  const decGrade = check("tren mydtu ko?", sep, "diem co tu cap nhat mydtu ko?", dec);
+  assert.match(decGrade?.content ?? "", /12\/2026.*chưa nêu việc cập nhật điểm phúc khảo lên myDTU/);
+  assert.doesNotMatch(decGrade?.content ?? "", /02\/10\/2026|09\/2026/);
+});
