@@ -107,6 +107,7 @@ test("localized graduation switches topics and explanations preserve the dated D
     assert.deepEqual(explanation.citations, answer.citations);
     assert.match(explanation.citations[0]?.url ?? "", /639235058923923299-khtn122026\.pdf$/);
     assert.equal(explanation.citations[0]?.page, 6);
+    assert.equal(explanation.citations[0]?.pageEnd, 7);
     assert.equal(tuitionFollowUp("Còn K27 thì sao?", [tuition, { role: "user", content: canonicalAcademicQuestion(question) }]), null);
   }
 });

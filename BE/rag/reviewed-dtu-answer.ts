@@ -231,12 +231,13 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
   if ((!generalGraduation && !scopedGraduation && !decemberGraduation) || today < "2026-08-26" || today > "2027-01-08") return null;
   const answer = fromOfficialSource(
     graduationUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026 (PDF)",
-    "Mục 4 · Xét công nhận tốt nghiệp và cấp bằng",
+    "Mục 4–5 · Xét công nhận tốt nghiệp và hồ sơ, lệ phí",
     "Điểm trung bình chung tích lũy toàn khóa học đạt từ 2.00 trở lên.",
     "Thông báo 1411/TB-DHDT ngày 26/08/2026, đợt tháng 12/2026.",
     "Theo Thông báo 1411/TB-DHDT cho đợt xét tốt nghiệp tháng 12/2026, sinh viên cần đáp ứng các điều kiện sau [1].\n\n1. Hoàn thành các học phần trong chương trình đào tạo.\n2. Điểm trung bình tích lũy toàn khóa từ 2,00/4,00 và điểm rèn luyện toàn khóa từ mức Trung bình trở lên.\n3. Có chứng chỉ Giáo dục quốc phòng – an ninh và hoàn thành các học phần Giáo dục thể chất.\n4. Đạt chuẩn đầu ra Ngoại ngữ và Tin học.\n5. Đáp ứng điều kiện về truy cứu trách nhiệm hình sự và kỷ luật đình chỉ học tập tại thời điểm xét.\n6. Nộp đủ học phí còn nợ, lệ phí bảo vệ đồ án hoặc khóa luận nếu thuộc diện áp dụng, và bổ sung hồ sơ theo yêu cầu.\n7. Đạt từ 5,5 điểm ở các nội dung tốt nghiệp cuối khóa áp dụng cho mình và đạt điểm trung bình của hội đồng chấm đồ án hoặc khóa luận từ 5,5 nếu làm đồ án hoặc khóa luận.\n\nNếu bạn xét ở đợt khác, đối chiếu thông báo của đợt đó.",
     6,
   );
+  answer.citations[0].pageEnd = 7;
   if (scopedGraduation) {
     answer.content += key.endsWith("k29")
       ? "\n\nĐây là tiêu chí cho sinh viên K29 thuộc diện xét đợt này. Số tín chỉ và các chuẩn chi tiết cần đối chiếu chương trình ngành của bạn."
