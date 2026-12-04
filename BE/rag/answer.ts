@@ -1,4 +1,4 @@
-import { examQuery, resolveExamQuestion } from "./exam-query";
+import { examQuery, examRowDetails, resolveExamQuestion } from "./exam-query";
 import { normalize } from "./parser";
 // Mục đích file: Điều phối nhận diện câu hỏi, truy xuất và kiểm tra bằng chứng trước khi tạo câu trả lời.
 import { Agent } from "@mastra/core/agent";
@@ -250,6 +250,20 @@ export async function answerQuestion(
         status: "clarification", content: `${query.course} có ${schedules.size} lịch thi theo nhóm lớp. Bạn thuộc lớp/khối nào? Bạn có thể gửi mã lớp, ví dụ Q hoặc lớp AA.`,
         citations: [], retrieval: [], reason: "exam_class_required", webStatus: "not_needed",
       };
+      const source = [...examEvidence].sort((a, b) => (b.issuedOn || "").localeCompare(a.issuedOn || ""))[0];
+      const details = examRowDetails(source.text);
+      const signature = JSON.stringify(details);
+      if (details && examEvidence.every(item => JSON.stringify(examRowDetails(item.text)) === signature)) {
+        const course = details.courseName ? `${query.course} · ${details.courseName}` : query.course;
+        const group = query.group ? (english ? `, group ${query.group}` : `, khối ${query.group}`) : "";
+        const place = [details.room, details.location].filter(Boolean).join(" · ");
+        return {
+          status: "answered", reason: "indexed_exam_schedule", webStatus: "not_needed",
+          content: `**${course}${group}**\n\n${english ? "Exam" : "Thi"}: ${details.time} · ${details.day}${place ? `\n${english ? "Location" : "Địa điểm"}: ${place}` : ""}. [1]\n\n${source.title}`,
+          citations: [citationFromEvidence(source, "1")],
+          retrieval: [{ chunkId: source.chunkId, score: source.score }],
+        };
+      }
       return groundAnswer(question, history, examEvidence, { resolvedQuestion: examQuestion, signal, webStatus: "not_needed" });
     }
   }

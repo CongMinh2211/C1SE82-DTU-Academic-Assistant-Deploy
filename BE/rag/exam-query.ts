@@ -33,3 +33,19 @@ export function matchesExamRow(text: string, query: NonNullable<ReturnType<typeo
   const groups = text.match(/Khối thi \([A-Z]+\d+\):[^|]*?\(([^)]+)\)/i)?.[1];
   return !!groups?.split(/[-,\s]+/).includes(query.group);
 }
+
+export function examRowDetails(text: string) {
+  const fields = new Map(text.split("|").flatMap(part => {
+    const field = part.trim().match(/^(.+?)\s*\([A-Z]+\d+\):\s*(.+)$/i);
+    return field ? [[normalize(field[1]).trim(), field[2].trim()]] : [];
+  }));
+  const day = fields.get("ngay thi");
+  const time = fields.get("gio thi");
+  if (!day || !time || !/\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}/.test(day) || !/\d{1,2}\s*(?::|h|g)\s*\d{2}/i.test(time)) return null;
+  return {
+    day, time,
+    room: fields.get("phong thi") || fields.get("phong"),
+    location: fields.get("dia diem thi") || fields.get("dia diem") || fields.get("co so thi") || fields.get("co so"),
+    courseName: fields.get("mon thi") || fields.get("ten mon") || fields.get("ten mon thi") || fields.get("ten hoc phan"),
+  };
+}

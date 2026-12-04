@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { examQuery, matchesExamRow, resolveExamQuestion } from "../rag/exam-query";
+import { examQuery, examRowDetails, matchesExamRow, resolveExamQuestion } from "../rag/exam-query";
 
 const row = "Mã môn (G544): MGT 403 | Khối thi (J544): MGT 403 (A-AA-AC-AG-AI-Q-S-W)";
+test("a complete exam row preserves fields and an incomplete row does not imply a schedule", () => {
+  const details = examRowDetails(row + " | Tên môn (H544): Quản trị | Ngày thi (K544): 22/12/2026 | Giờ thi (L544): 15g30 | Phòng thi (M544): A706 | Cơ sở (N544): 120 Hoàng Minh Thảo");
+  assert.deepEqual(details, {day:"22/12/2026",time:"15g30",room:"A706",location:"120 Hoàng Minh Thảo",courseName:"Quản trị"});
+  assert.equal(examRowDetails(row + " | Ngày thi (K544): 22/12/2026"), null);
+});
 test("class follow-ups retain course context and stop after topic changes", () => {
   const history = [{role:"user",content:"lịch thi MGT 403"},{role:"assistant",content:"Bạn thuộc lớp nào?"}];
   assert.equal(resolveExamQuestion("Q",history),"lịch thi MGT 403 lớp q");
