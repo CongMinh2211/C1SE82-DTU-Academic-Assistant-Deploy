@@ -13,6 +13,61 @@ const followsUp = (q: string) =>
     normalize(q),
   );
 const year = (q: string) => q.match(/20\d{2}\s*[-–/]\s*20\d{2}/)?.[0];
+const normalizedYear = (q: string) => year(q)?.replace(/\s/g, "").replace(/[–/]/g, "-");
+
+const tuitionPayment = /\b(?:nop|dong|chuyen khoan) hoc phi\b|\bpay tuition\b/;
+const managementSystems = /\bhe thong thong tin quan ly\b/;
+const allMajors = /\b(?:tat ca (?:cac )?nganh|tung (?:chuyen )?nganh|moi (?:chuyen )?nganh)\b/;
+
+export function reviewedCohortFollowUp(question: string, history: Turn[]) {
+  if (!/^(?:khoa )?k\s*29[?.! ]*$/.test(normalize(question).trim())) return null;
+  const previous = history.findLast(turn => turn.role === "user");
+  if (!previous) return null;
+  const q = normalize(previous.content);
+  if (tuitionPayment.test(q) && normalizedYear(q) === "2026-2027")
+    return "cần nộp học phí cho năm học 2026-2027";
+  if (/^dieu kien (?:de duoc )?tot nghiep(?: nam hoc 2026\s*[-–/]\s*2027)?[?.! ]*$/.test(q))
+    return "điều kiện tốt nghiệp của K29";
+  return null;
+}
+
+export function tuitionCatalogueContext(question: string, history: Turn[], today: string) {
+  const q = normalize(question).trim().replace(/[?.!]+$/, "");
+  const previous = history.findLast(turn => turn.role === "user")?.content || "";
+  const prior = normalize(previous);
+  const cohortDetail = /^(?:khoa )?k\s*\d{2}(?: (?:cmu|moi nhat)){0,2}$/.test(q);
+  const majorDetail = /^(?:nganh )?he thong thong tin quan ly(?: (?:chuan )?cmu)?$/.test(q);
+  if (!cohortDetail && !majorDetail && !tuitionQuestion(question)) return null;
+  if ((cohortDetail || majorDetail) && (!tuitionQuestion(previous) || tuitionPayment.test(prior))) return null;
+  if (tuitionPayment.test(q) || /\b(?:web|website|internet|giam|mien|phat|tinh tong|dang ky|hoc bong|tot nghiep|le phi|han nop|bao luu)\b/.test(q))
+    return null;
+
+  const activePeriod = today >= "2026-08-21" && today < "2027-08-01" ? "2026-2027" : "";
+  const all = allMajors.test(q) || (cohortDetail && allMajors.test(prior));
+  const period = normalizedYear(q) || (cohortDetail || majorDetail || all ? normalizedYear(prior) : undefined) || activePeriod;
+  if (period !== "2026-2027") return null;
+  const latestWithScope = q.includes("moi nhat");
+  if (latestWithScope && !activePeriod) return null;
+  const cohorts = questionCohorts(q);
+  const carriedCohort = questionCohorts(prior);
+  const cohort = cohorts.length === 1 ? cohorts[0] : (majorDetail || all) && carriedCohort.length === 1 ? carriedCohort[0] : undefined;
+  if (cohorts.length > 1) return null;
+
+  const prefix = "Học phí";
+  const forYear = `năm học ${period}`;
+  if (majorDetail || (managementSystems.test(q) && /^(?:muc )?hoc phi (?:cua )?k\s*\d{2} (?:nganh )?(?:(?:chuan )?cmu )?he thong thong tin quan ly(?: (?:chuan )?cmu)?(?: nam hoc 2026[-–/]2027)?(?: bao nhieu)?$/.test(q))) {
+    return { exact: `${prefix} ${cohort ? `K${cohort}` : "K27, K28, K29, K30 và K31"} mã 410(CMU) ${forYear}` };
+  }
+  if (cohort === "29" && !all && /\bcmu\b/.test(q)
+      && (cohortDetail || /^(?:muc )?hoc phi (?:cua )?k29 (?:chuong trinh |chuan )?cmu(?: moi nhat)?(?: nam hoc 2026[-–/]2027)?$/.test(q))) {
+    return { exact: `${prefix} K29 mã 102(CMU), 116(CMU) và 410(CMU) ${forYear}` };
+  }
+  if (all || cohortDetail || /^(?:muc )?hoc phi (?:cua )?(?:khoa )?k\s*\d{2}(?: (?:nam hoc )?2026\s*[-–/]\s*2027)?$/.test(q)
+      || /^(?:(?:toi |minh )?muon )?(?:tim hieu ve )?(?:muc )?hoc phi(?: (?:nam hoc )?2026\s*[-–/]\s*2027| nam hoc nay)?(?: (?:la )?bao nhieu)?$/.test(q)) {
+    return { catalogue: { period, cohort, all } };
+  }
+  return null;
+}
 
 // Nhận diện chủ đề độc lập để ngăn chi tiết của câu hỏi cũ lọt sang câu hỏi mới.
 function topics(text: string): string[] {
@@ -128,7 +183,7 @@ function followUpKey(text: string) {
 
 export function faqExplanationQuestion(question: string, history: Turn[]) {
   const isExplanation = (text: string) =>
-    /^(?:giai thich(?: ro| ky)? hon|cu the hon(?: duoc khong)?|(?:toi |minh |em )?chua hieu|explain (?:it|that|further))$/.test(followUpKey(text));
+    /^(?:giai thich(?: ro| ky)? hon|cu the(?: hon)?(?: duoc khong)?|(?:toi |minh |em )?chua hieu|explain (?:it|that|further))$/.test(followUpKey(text));
   if (!isExplanation(question)) return undefined;
   return history.filter((turn) => turn.role === "user" && !followUpFacet.test(followUpKey(turn.content))).at(-1)?.content;
 }

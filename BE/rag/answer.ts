@@ -31,12 +31,14 @@ import {
   asksForWebEvidence,
   standaloneAcademicLookup,
   faqExplanationQuestion,
+  reviewedCohortFollowUp,
+  tuitionCatalogueContext,
   tuitionFollowUp,
   rewriteAcademicFollowUp,
   vagueWithoutContext,
 } from "./context";
 import { universityDate } from "./date";
-import { tuitionCatalogueLookup, tuitionLookupSpec, tuitionTableAnswer } from "./tuition";
+import { tuitionCatalogueAnswer, tuitionCatalogueLookup, tuitionLookupSpec, tuitionTableAnswer } from "./tuition";
 import { examDirectoryAnswer } from "./exam-directory";
 import { portalAnswer } from "./portal";
 import { practicalDirections } from "./practical-directions";
@@ -55,6 +57,7 @@ import {
   retrieve,
   matchesCapstone,
   exactTuitionEvidence,
+  tuitionCatalogueEvidence,
   tuitionQuestion,
   questionCohort,
   type Evidence,
@@ -324,7 +327,8 @@ export async function answerQuestion(
     if (procedure?.status === "answered") return procedure;
   }
   const faqQuestion = faqExplanationQuestion(question, history);
-  const approvedFaq = reviewedDtuAnswer(faqQuestion || question, undefined, !!faqQuestion) ?? await lookupApprovedFaq(faqQuestion || question);
+  const reviewedQuestion = faqQuestion || reviewedCohortFollowUp(question, history) || question;
+  const approvedFaq = reviewedDtuAnswer(reviewedQuestion, undefined, !!faqQuestion) ?? await lookupApprovedFaq(faqQuestion || question);
   if (approvedFaq) {
     if (!faqQuestion || approvedFaq.reason === "reviewed_dtu_explanation") return approvedFaq;
     const parts = approvedFaq.content.split(/\n+/).map((part) => part.trim()).filter(Boolean);
@@ -374,7 +378,15 @@ export async function answerQuestion(
       webStatus: "not_needed",
     };
   // Với câu hỏi tiếp về học phí, dùng tham số người dùng đã nêu trước đó để tìm bảng chính xác.
-  const structuredQuestion = tuitionFollowUp(question, history) || tuitionCatalogueLookup(question, universityDate()) || question;
+  const catalogue = english ? null : tuitionCatalogueContext(question, history, universityDate());
+  if (catalogue?.catalogue) {
+    const { period, cohort } = catalogue.catalogue;
+    const evidence = await tuitionCatalogueEvidence(period, cohort);
+    signal?.throwIfAborted();
+    const answer = tuitionCatalogueAnswer(catalogue.catalogue, evidence);
+    if (answer) return answer;
+  }
+  const structuredQuestion = catalogue?.exact || tuitionCatalogueLookup(question, universityDate()) || tuitionFollowUp(question, history) || question;
   if (tuitionLookupSpec(structuredQuestion)) {
     const table = tuitionTableAnswer(
       structuredQuestion,

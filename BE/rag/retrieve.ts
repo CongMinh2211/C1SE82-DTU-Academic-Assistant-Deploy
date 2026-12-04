@@ -186,7 +186,22 @@ export async function exactTuitionEvidence(
     `${select} AND (${codes.map(() => "c.text LIKE ?").join(" OR ")}) ORDER BY c.id`,
     ...codes.map((code) => `%| ${code.toUpperCase()} |%`),
   );
-  return exact.filter(c => usable(c, question)).map((c, i) => ({
+  return tuitionEvidence(exact, question);
+}
+
+export async function tuitionCatalogueEvidence(period: string, cohort?: string) {
+  const records = await rows<ChunkRow>(
+    `${select} AND r.mime='application/pdf' AND r.title_snapshot LIKE ? AND r.scope_snapshot LIKE ?
+       AND (c.page=2 OR (c.page=1 AND r.title_snapshot LIKE '%K27%'))
+       ORDER BY c.page, c.id`,
+    `%khóa K${cohort || "%"}% - Năm học ${period}`,
+    "%đơn vị%",
+  );
+  return tuitionEvidence(records, `Học phí năm học ${period}`);
+}
+
+function tuitionEvidence(records: ChunkRow[], question: string): Evidence[] {
+  return records.filter(c => usable(c, question)).map((c, i) => ({
     id: `S${i + 1}`,
     chunkId: c.id,
     documentId: c.document_id,

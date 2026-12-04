@@ -16,6 +16,20 @@ const conductNotice = "https://khaothi.duytan.edu.vn/uploads/fc8e3cac-04a8-4a52-
 type CiteReviewedSource = (url: string, title: string, section: string, quote: string, scope: string, content: string, page?: number) => Answer;
 
 export function reviewedAcademicSources(question: string, key: string, today: string, cite: CiteReviewedSource): Answer | null {
+  if (/^(?:muc )?hoc phi (?:nam hoc |nam )?2025 2026(?: (?:la )?bao nhieu)?$/.test(key)) {
+    const answer = cite(files + "kkientruc-duytan/638925770616479169-thong-bao-nop-hp-hoc-ky-1-nam-25-26.pdf",
+      "Thông báo 985/TB-ĐHĐT · Học phí học kỳ I năm học 2025–2026",
+      "Mục 1 · Thời hạn và mức học phí", "Mức học phí học kỳ I năm học 2025-2026 không thay đổi so với mức học phí của năm học 2024-2025.",
+      "Thông báo lịch sử của DTU ngày 06/08/2025, chỉ áp dụng học kỳ I năm học 2025–2026.",
+      "Theo thông báo của DTU, **mức học phí học kỳ I năm 2025–2026 giữ nguyên so với năm học 2024–2025**. Hạn nộp kỳ đó là **25/09/2025** [1]. Các PDF dưới đây là thông báo nộp học phí theo từng kỳ, không kèm bảng giá từng mã ngành. Để tra lại số tiền của mình, mở **Học phí** trong MyDTU và xem khoản thu của kỳ tương ứng [1].");
+    const semesterTwo = cite(files + "khoay-duytan/639023615127109055-vv-nop-hoc-phi-hoc-ky-2-nam-hoc-2025-2026.pdf",
+      "Thông báo nộp học phí học kỳ II năm học 2025–2026 · PDF DTU",
+      "Thông báo nộp học phí", "V/v nộp Học phí Học kỳ 2 năm học 2025-2026",
+      "Thông báo lịch sử của DTU cho học kỳ II năm 2025–2026.", "");
+    answer.content += "\n\n**Học kỳ II năm 2025–2026:** xem thông báo riêng của DTU [2].";
+    answer.citations.push({ ...semesterTwo.citations[0], id: "2" });
+    return answer;
+  }
   if (/^(?:mau|phieu|don|mau don) dang ky (?:hoc phan|mon hoc)(?: o dau)?$/.test(key)) {
     return cite(files + "lhss-duytan/639270716630990346-9.don-dang-ky-vuot-rut-chuyen-lop-mon-hoc.pdf",
       "Bộ biểu mẫu học phần của DTU", "Trang 1 · Phiếu đăng ký học phần", "PHIẾU ĐĂNG KÝ HỌC PHẦN",

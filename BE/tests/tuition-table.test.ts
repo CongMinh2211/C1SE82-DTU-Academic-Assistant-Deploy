@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parseConsolidated, chunkPages } from "../../BE/rag/parser";
 import {
+  tuitionCatalogueAnswer,
   tuitionTableAnswer,
   tuitionLookupSpec,
 } from "../../BE/rag/tuition";
@@ -35,6 +36,15 @@ for (const source of sources.slice(3))
         score: 1,
       });
 // Đối chiếu từng dòng học phí với giá trị, đơn vị và nguồn gốc.
+test("catalogues link the official PDF for the selected cohort or each eligible cohort", () => {
+  const all = tuitionCatalogueAnswer({ period: "2026-2027", all: true }, corpus);
+  assert.equal(all?.citations.length, 5);
+  const k29 = tuitionCatalogueAnswer({ period: "2026-2027", cohort: "29", all: true }, corpus);
+  assert.match(k29?.content || "", /toàn bộ chuyên ngành.*K29/);
+  assert.match(k29?.citations[0].url || "", /files01\.duytan\.edu\.vn.*k29.*\.pdf/);
+  assert.equal(tuitionCatalogueAnswer({ period: "2026-2027", all: true }, corpus.filter(e => !e.title.includes("K29"))), null);
+});
+
 test("all 499 original tuition rows report exact source values, units and references", () => {
   assert.equal(corpus.length, 499);
   for (const evidence of corpus) {

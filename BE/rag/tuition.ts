@@ -10,6 +10,55 @@ import { isEnglish } from "./dialogue";
 import { citationFromEvidence } from "./citations";
 import type { Answer } from "./answer";
 
+const official2026Tables: Readonly<Record<string, string>> = {
+  "27": "set-duytan/639202204811369433-2961.hp-k2720262027.pdf",
+  "28": "set-duytan/639202204822914575-2961.hp-k2820262027.pdf",
+  "29": "cmp-duytan/639201529348748991-tb-muc-thu-hoc-phi-trinh-do-dai-hoc-doi-voi-khoa-k29-nam-hoc-20262027.pdf",
+  "30": "cmp-duytan/639201530022789032-tb-muc-thu-hoc-phi-trinh-do-dai-hoc-doi-voi-khoa-k30-nam-hoc-20262027.pdf",
+  "31": "cmp-duytan/639201531496816994-tb-muc-thu-hoc-phi-trinh-do-dai-hoc-doi-voi-khoa-k31-nam-hoc-20262027.pdf",
+};
+
+function tuitionCitation(source: Evidence, id: string, cohort: string, period: string) {
+  const path = period === "2026-2027" ? official2026Tables[cohort] : undefined;
+  const citation = citationFromEvidence(source, id);
+  return !citation.url && path
+    ? { ...citation, url: `https://files01.duytan.edu.vn/svruploads/${path}` }
+    : citation;
+}
+
+export function tuitionCatalogueAnswer(
+  scope: { period: string; cohort?: string; all: boolean },
+  evidence: Evidence[],
+): Answer | null {
+  const sources = new Map<string, Evidence>();
+  const revisions = new Map<string, string>();
+  for (const source of evidence) {
+    if (!/\bdon vi\s*:?\s*dong\b/.test(normalize(source.scope))) continue;
+    const cohort = normalize(source.title).match(/\bkhoa k(\d{2})\b/)?.[1];
+    if (!cohort || (scope.cohort && cohort !== scope.cohort)) continue;
+    if (revisions.has(cohort) && revisions.get(cohort) !== source.revisionId) return null;
+    revisions.set(cohort, source.revisionId);
+    const matchesTable = source.page === 2 && /^\d+\s*\|/m.test(source.text);
+    const matchesDecision = /ban hanh muc thu hoc phi/i.test(normalize(source.text));
+    if (!sources.has(cohort) && (matchesTable || (!scope.cohort && !scope.all && matchesDecision)))
+      sources.set(cohort, source);
+  }
+  if (scope.cohort ? sources.size !== 1 : sources.size !== 5) return null;
+  const ordered = [...sources.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const tableLinks = ordered.map(([cohort], i) => `**K${cohort}** [${i + 1}]`).join(" · ");
+  const intro = scope.cohort
+    ? `Bảng học phí toàn bộ chuyên ngành **khóa K${scope.cohort} năm học ${scope.period}** nằm trong phụ lục PDF [1].`
+    : `Đại học Duy Tân công bố bảng học phí **năm học ${scope.period}** riêng cho từng khóa. Mở bảng tương ứng với khóa của bạn: ${tableLinks}.`;
+  return {
+    status: "answered",
+    content: `${intro}\n\nTra theo **mã chuyên ngành** để phân biệt các chương trình. Trong bảng, đọc riêng cột **đơn giá tín chỉ** và **mức học phí/học kỳ** (đồng).${scope.all ? "" : " Nếu muốn mình đọc giúp một dòng cụ thể, bạn gửi mã hoặc tên chuyên ngành."}`,
+    citations: ordered.map(([cohort, source], i) => tuitionCitation(source, String(i + 1), cohort, scope.period)),
+    retrieval: ordered.map(([, source]) => ({ chunkId: source.chunkId, score: source.score })),
+    reason: "structured_tuition_catalogue",
+    webStatus: "not_needed",
+  };
+}
+
 export function tuitionCatalogueLookup(question: string, today: string): string | null {
   if (today < "2026-08-21" || today >= "2027-08-01") return null;
   const q = normalize(question).trim().replace(/[?.!]+$/, "");
@@ -109,7 +158,7 @@ export function tuitionTableAnswer(
     }
   const english = replyInEnglish ?? isEnglish(question);
   const citations = matches.map((m, i) =>
-    citationFromEvidence(m.source, String(i + 1)),
+    tuitionCitation(m.source, String(i + 1), m.cohort, spec.period),
   );
   const amount = (value: string) =>
     value
