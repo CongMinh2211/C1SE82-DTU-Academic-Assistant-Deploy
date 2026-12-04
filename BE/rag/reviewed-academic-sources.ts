@@ -38,12 +38,21 @@ export function reviewedAcademicSources(question: string, key: string, today: st
       "Hồ sơ Trịnh Đình Thanh – Khoa Khoa học Xã hội và Nhân văn DTU", "Thông tin giảng viên", "Giảng viên (Khoa Khoa học Xã hội và Nhân văn)",
       "Hồ sơ công khai của Khoa.", "Có. Theo hồ sơ DTU, **ThS. Trịnh Đình Thanh** là giảng viên Khoa Khoa học Xã hội và Nhân văn, có chuyên môn về triết học. Email công khai của thầy là **trinhdinhthanh@duytan.edu.vn** [1].");
   }
-  if (/\btruong khoa\b/.test(key) && /\b(?:cmu|dao tao quoc te)\b/.test(key)) {
-    const answer = cite("https://is.duytan.edu.vn/international-school/1-nguyen-duc-man",
-      "Hồ sơ Nguyễn Đức Mận – Khoa Đào tạo Quốc tế DTU", "Vị trí và chức vụ", "Trưởng chương trình Công nghệ Phần mềm",
-      "Hồ sơ nhân sự công khai. Hai trường chức vụ của khoa ghi khác nhau.",
-      "Hồ sơ DTU ghi **TS. Nguyễn Đức Mận** là **Trưởng chương trình Công nghệ Phần mềm**. Riêng chức vụ lãnh đạo Khoa Đào tạo Quốc tế, mục Vị trí ghi Phó Trưởng khoa còn mục Chức vụ ghi Trưởng khoa [1]. Nếu bạn cần xác nhận người đang giữ chức Trưởng khoa, có thể hỏi văn phòng Khoa qua **intlschool@duytan.edu.vn**.");
-    return { ...answer, status: "partial", reason: "faculty_role_conflict" };
+  if (/(?<!pho )\btruong khoa\b/.test(key) && /\b(?:cmu|dao tao quoc te)\b/.test(key)
+      && !/\b(?:truoc day|tung la|19\d{2}|20(?!26)\d{2})\b/.test(key)) {
+    const answer = cite("https://is.duytan.edu.vn/international-school/73-lim-sang-taek",
+      "Hồ sơ Lim Sang Taek – Khoa Đào tạo Quốc tế DTU", "Vị trí và chức vụ",
+      "Phó Giám đốc Đại học Duy Tân, Trưởng Khoa Đào tạo Quốc tế",
+      "Hồ sơ lãnh đạo công khai của Khoa Đào tạo Quốc tế.",
+      "Theo hồ sơ chính thức của DTU, **GS.TS. Lim Sang Taek** là **Trưởng Khoa Đào tạo Quốc tế**, đồng thời giữ chức **Phó Giám đốc Đại học Duy Tân** [1].\n\nNếu bạn muốn tìm người phụ trách chương trình **Kỹ thuật Phần mềm chuẩn CMU**, đầu mối là **TS. Nguyễn Đức Mận**. Tin DTU ngày 01/12/2026 ghi ông là **Phó Trưởng khoa Đào tạo Quốc tế**, và tin DevDay 2026 giới thiệu ông là Trưởng ngành Kỹ thuật Phần mềm [2][3].");
+    const deputy = cite("https://duytan.edu.vn/NEWS/hop-tac-hoi-nhap/dai-hoc-duy-tan-va-dai-hoc-niigata-hop-tac-dao-tao-ky-su-xay-dung-viet-nam",
+      "DTU và Đại học Niigata ký kết hợp tác ngày 01/12/2026", "Chức danh người phát biểu",
+      "TS. Nguyễn Đức Mận - Phó Trưởng khoa Đào tạo Quốc tế", "Công bố của DTU ngày 01/12/2026.", "");
+    const program = cite("https://ktienghan.duytan.edu.vn/news/gap-go-dien-gia-tien-si-nguyen-duc-man-va-tha-ef3ec",
+      "Giới thiệu diễn giả Nguyễn Đức Mận tại DevDay 2026 – DTU", "Thông tin diễn giả",
+      "Phó trưởng khoa và Trưởng ngành Kỹ thuật Phần mềm", "Giới thiệu vai trò tại DevDay tháng 4/2026.", "");
+    answer.citations.push({ ...deputy.citations[0], id: "2" }, { ...program.citations[0], id: "3" });
+    return answer;
   }
   if (/^(?:truong|dtu|dai hoc duy tan) co bao nhieu giang vien$/.test(key)) {
     return cite("https://duytan.edu.vn/news/dai-hoc-cao-dang/dai-hoc-duy-tan-khai-giang-nam-hoc-2025-2026-chao-don-tan-sinh-vien-khoa-k31-83t",

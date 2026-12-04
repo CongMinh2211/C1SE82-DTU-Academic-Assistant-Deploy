@@ -60,3 +60,14 @@ test("a bare credit question offers sourced semester limits without guessing the
   assert.equal(creditScopeAnswer("cần bao nhiêu tín chỉ tốt nghiệp K29?", "2026-12-04"), null);
   assert.deepEqual(creditScopeAnswer("cần bao nhiêu tín chỉ?", "2026-07-01")?.citations, []);
 });
+
+test("the international school dean and the software engineering lead retain their separate sourced roles", () => {
+  const answer = reviewedDtuAnswer("biết trưởng khoa của dtu cmu là ai ko", "2026-12-04");
+  assert.equal(answer?.status, "answered");
+  assert.match(answer?.content ?? "", /Lim Sang Taek.*Trưởng Khoa Đào tạo Quốc tế/);
+  assert.match(answer?.content ?? "", /Nguyễn Đức Mận.*Phó Trưởng khoa Đào tạo Quốc tế/);
+  assert.match(answer?.citations[0].url ?? "", /73-lim-sang-taek/);
+  assert.match(answer?.citations[1].url ?? "", /dai-hoc-niigata/);
+  assert.match(answer?.citations[2].title ?? "", /DevDay/);
+  assert.equal(reviewedDtuAnswer("Phó trưởng khoa Đào tạo Quốc tế là ai?", "2026-12-04"), null);
+});
