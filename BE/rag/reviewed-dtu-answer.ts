@@ -28,6 +28,20 @@ function fromOfficialSource(url: string, title: string, section: string, quote: 
   };
 }
 
+export function creditScopeAnswer(question: string, today = universityDate()): Answer | null {
+  if (!/^(?:can )?bao nhieu tin chi$/.test(faqQuestionKey(question))) return null;
+  const content = "Bạn muốn tra số tín chỉ **đăng ký trong một học kỳ**, **cần để tốt nghiệp** hay **của một môn cụ thể**? Nếu hỏi tốt nghiệp, cho mình tên ngành và khóa để tra đúng chương trình.";
+  if (today < "2026-07-13") {
+    return { status: "clarification", content, citations: [], retrieval: [], reason: "credit_scope_required", webStatus: "not_needed" };
+  }
+  const answer = fromOfficialSource(registrationNotice,
+    "Thông báo đăng ký học phần học kỳ I năm học 2026–2027 – DTU",
+    "Mục 5 · Quy định đăng ký", "Số tín chỉ đăng ký tối đa",
+    "Giới hạn đăng ký học kỳ I năm học 2026–2027. Không tính 1 tín chỉ Giáo dục thể chất.",
+    "**Nếu hỏi đăng ký học phần**, ví dụ học kỳ I năm học 2026–2027 có trần **19 tín chỉ** cho chương trình thường và **20 tín chỉ** cho chương trình Tiên tiến và Quốc tế. Cả hai mức đều chưa tính 1 tín chỉ Giáo dục thể chất [1].\n\n**Nếu hỏi tốt nghiệp**, tra tổng số tín chỉ trong chương trình của ngành và khóa. **Nếu hỏi một môn**, tra số tín chỉ trong đề cương hoặc khung chương trình.\n\nBạn muốn tra trường hợp nào? Nếu hỏi tốt nghiệp, cho mình tên ngành và khóa.", 2);
+  return { ...answer, status: "clarification", reason: "credit_scope_required" };
+}
+
 export function reviewedDtuAnswer(question: string, today = universityDate(), explain = false): Answer | null {
   const key = faqQuestionKey(expandAcademicShorthand(question))
     .replace(/^(?:cho minh hoi|cho em hoi|minh muon hoi|em muon hoi|xin hoi) /, "")

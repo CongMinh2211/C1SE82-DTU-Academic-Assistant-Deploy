@@ -45,7 +45,7 @@ import { facultyDirectoryAnswer } from "./faculty-directory";
 import { mydtuGuideAnswer } from "./mydtu-guide";
 import { paymentGuideAnswer } from "./payment-guide";
 import { expandAcademicShorthand } from "./academic-shorthand";
-import { reviewedDtuAnswer } from "./reviewed-dtu-answer";
+import { creditScopeAnswer, reviewedDtuAnswer } from "./reviewed-dtu-answer";
 import { lookupApprovedFaq } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -291,6 +291,8 @@ export async function answerQuestion(
       fallback: (reason) => fallback(english, reason),
     });
   }
+  const creditScope = history.length ? null : creditScopeAnswer(question);
+  if (creditScope) return creditScope;
   const faqQuestion = faqExplanationQuestion(question, history);
   const approvedFaq = reviewedDtuAnswer(faqQuestion || question, undefined, !!faqQuestion) ?? await lookupApprovedFaq(faqQuestion || question);
   if (approvedFaq) {
@@ -364,12 +366,6 @@ export async function answerQuestion(
       webStatus: "not_needed",
     };
   // Nếu chưa có đường trả lời trực tiếp, phân loại ý định và xây dựng câu hỏi tra cứu độc lập.
-  if (!history.length && /^(?:can )?bao nhieu tin chi[\s?!.,]*$/.test(normalize(question).trim())) {
-    return {
-      status: "clarification", content: "Bạn muốn tra số tín chỉ để đăng ký trong một học kỳ, để tốt nghiệp hay của một môn cụ thể? Nếu hỏi tốt nghiệp, cho mình tên ngành và khóa.",
-      citations: [], retrieval: [], reason: "credit_scope_required", webStatus: "not_needed",
-    };
-  }
   let contextQuestion = question;
   let searchQueries: string[] = [];
   try {

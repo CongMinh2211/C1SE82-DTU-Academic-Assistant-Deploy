@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
+import { creditScopeAnswer, reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
 
 test("BHYT deadlines follow the collection round and publication date", () => {
   const general = "Theo thông báo BHYT sinh viên năm học 2026–2027, hạn nộp là khi nào?";
@@ -32,4 +32,31 @@ test("DTU tuition reductions distinguish the student eligibility groups from the
   assert.match(answer?.content ?? "", /8 nhóm sinh viên, không phân theo ngành đào tạo/);
   assert.match(answer?.citations[1].title ?? "", /1229/);
   assert.match(answer?.citations[2].title ?? "", /Hướng dẫn/);
+});
+
+test("DTU contact answers match the named lecturer and cite the source of the contact", () => {
+  const email = reviewedDtuAnswer("tôi cần email cô Phạm Thị Minh Hằng");
+  assert.equal(email?.status, "answered");
+  assert.match(email?.content ?? "", /phamthiminhhang@dtu\.edu\.vn/);
+  assert.match(email?.citations[0].title ?? "", /Tạp chí/);
+  assert.match(email?.citations[1].url ?? "", /ktiengtrung\.duytan/);
+  const phone = reviewedDtuAnswer("Số Điện Thoại Đặng Ngọc Trung");
+  assert.equal(phone?.status, "answered");
+  assert.match(phone?.content ?? "", /0985 001 291/);
+  assert.match(phone?.citations[0].url ?? "", /dscap1-22026/);
+  assert.match(phone?.citations[1].quote ?? "", /0985\.001\.291/);
+  const unverified = reviewedDtuAnswer("thầy Huỳnh Bá Hiệu có ở trường này không?");
+  assert.equal(unverified?.status, "clarification");
+  assert.match(unverified?.content ?? "", /chưa tìm thấy.*Huỳnh Bá Hiệu/);
+  assert.match(unverified?.content ?? "", /Nếu bạn muốn hỏi thầy \*\*Huỳnh Bá Diệu/);
+  assert.doesNotMatch(unverified?.content ?? "", /@|\b0\d{9}\b/);
+});
+
+test("a bare credit question offers sourced semester limits without guessing the intended total", () => {
+  const answer = creditScopeAnswer("cần bao nhiêu tín chỉ?", "2026-12-04");
+  assert.equal(answer?.status, "clarification");
+  assert.match(answer?.content ?? "", /học kỳ I năm học 2026–2027.*19 tín chỉ.*20 tín chỉ/);
+  assert.equal(answer?.citations[0].page, 2);
+  assert.equal(creditScopeAnswer("cần bao nhiêu tín chỉ tốt nghiệp K29?", "2026-12-04"), null);
+  assert.deepEqual(creditScopeAnswer("cần bao nhiêu tín chỉ?", "2026-07-01")?.citations, []);
 });

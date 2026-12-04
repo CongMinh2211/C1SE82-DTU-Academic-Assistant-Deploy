@@ -100,15 +100,25 @@ export function reviewedAcademicSources(question: string, key: string, today: st
     answer.citations.push({ ...answer.citations[0], id: "2", page: 5, pageEnd: 5, section: "Điều 5 · Bảng quy đổi", quote: "Điều 5 · Bảng quy đổi sang điểm chữ" });
     return answer;
   }
-  if (/^(?:toi can )?(?:email|mail) (?:co )?pham thi minh hang$/.test(key)) {
-    const answer = cite("https://ktiengtrung.duytan.edu.vn/danh-sach-to-bo-mon-n3p/danh-sach-to-bo-mon-khoa-tieng-trung-po2",
+  if (/^(?:(?:toi|minh|em) (?:can|muon) |cho (?:minh|em) )?(?:email|mail)(?: cua)? (?:co )?pham thi minh hang(?: la gi)?$/.test(key)) {
+    const answer = cite("https://files02.duytan.edu.vn/svruploads/dtu-duytan/upload/file/638644945718206412-25%2866%29.-%C4%90%E1%BB%91i-chi%E1%BA%BFu-d%E1%BA%A5u-%E1%BA%A5n-v%C4%83n-h%C3%B3a-d%C3%A2n-t%E1%BB%99c-b%C3%AAn-trong-nh%E1%BB%AFng-c%C3%A2u-t%E1%BB%A5c-ng%E1%BB%AF-Vi%E1%BB%87t-Nam-v%C3%A0-t%E1%BB%A5c-ng%E1%BB%AF-Trung-Hoa-%28Ph%E1%BA%A1m-Th%E1%BB%8B-Minh-H%E1%BA%B1ng%29.pdf",
+      "Tạp chí Khoa học và Công nghệ Đại học Duy Tân · Số 05(66), 2024",
+      "Trang 242 · Tác giả liên hệ", "Email: phamthiminhhang@dtu.edu.vn",
+      "Email tác giả liên hệ do tạp chí DTU công bố năm 2024.",
+      "Email DTU công khai của cô **Phạm Thị Minh Hằng** là **phamthiminhhang@dtu.edu.vn**. Tạp chí DTU công bố địa chỉ này ở mục tác giả liên hệ của bài báo năm 2024 [1]. Danh sách Khoa Tiếng Trung xác nhận đúng họ tên và đơn vị [2].");
+    const directory = cite("https://ktiengtrung.duytan.edu.vn/danh-sach-to-bo-mon-n3p/danh-sach-to-bo-mon-khoa-tieng-trung-po2",
       "Danh sách tổ bộ môn Khoa Tiếng Trung – DTU", "Danh sách giảng viên", "Phạm Thị Minh Hằng",
-      "Danh sách công khai của Khoa Tiếng Trung.", "Khoa Tiếng Trung DTU có liệt kê cô Phạm Thị Minh Hằng [1]. Trang danh sách chưa công bố email riêng của cô. Bạn có thể liên hệ văn phòng Khoa Tiếng Trung qua trang của khoa để nhờ chuyển lời.");
-    return { ...answer, status: "partial", reason: "individual_contact_unverified" };
+      "Danh sách công khai của Khoa Tiếng Trung.", "");
+    answer.citations.push({ ...directory.citations[0], id: "2" });
+    return answer;
   }
   if (/^(?:thay )?huynh ba hieu co (?:o |tai )?truong nay khong$/.test(key)) {
     const answer = cite(dtuContacts, "Danh bạ các đơn vị Đại học Duy Tân", "Liên hệ", "Danh bạ liên hệ",
-      "Đầu mối xác minh theo khoa.", "Chưa đủ thông tin công khai để xác nhận thầy Huỳnh Bá Hiệu đang công tác ở DTU. Nếu bạn biết khoa hoặc môn thầy dạy, hãy cho mình biết để tra đúng người. Bạn cũng có thể dùng danh bạ DTU để hỏi văn phòng khoa [1].");
+      "Đầu mối liên hệ để xác minh theo khoa.", "Mình chưa tìm thấy hồ sơ giảng viên DTU công khai mang đúng tên **Huỳnh Bá Hiệu**. Bạn cho mình biết khoa hoặc môn thầy dạy để tra đúng người, hoặc hỏi văn phòng khoa qua danh bạ DTU [1]. Nếu bạn muốn hỏi thầy **Huỳnh Bá Diệu**, Khoa Đào tạo Quốc tế có hồ sơ giảng viên mang tên đó [2].");
+    const similarName = cite("https://is.duytan.edu.vn/international-school/70-huynh-ba-dieu",
+      "Hồ sơ Huỳnh Bá Diệu – Khoa Đào tạo Quốc tế DTU", "Họ tên và vị trí", "Huỳnh Bá Diệu · Giảng viên",
+      "Hồ sơ công khai của Huỳnh Bá Diệu.", "");
+    answer.citations.push({ ...similarName.citations[0], id: "2" });
     return { ...answer, status: "clarification", reason: "lecturer_unit_required" };
   }
   if (/^\s*टीचर सान्ह का फ़ोन नंबर[?？]?\s*$/u.test(question)) {
@@ -116,13 +126,17 @@ export function reviewedAcademicSources(question: string, key: string, today: st
       "Số điện thoại", "0987 409 464", "Thông tin do Khoa Đào tạo Quốc tế công khai.",
       "अगर आप DTU के Trần Kim Sanh की बात कर रहे हैं, तो अंतरराष्ट्रीय प्रशिक्षण संकाय की आधिकारिक प्रोफ़ाइल में उनका फ़ोन नंबर **0987 409 464** है [1]।");
   }
-  if (/^(?:so dien thoai|sdt) (?:thay )?dang ngoc trung$/.test(key)) {
-    const answer = cite(files + "is-duytan/638910246091068300-DS_CAPSTONE_VER22.0_STUDENT_LEC.pdf",
-      "Danh sách giảng viên hướng dẫn Capstone CMU năm 2025 – Khoa Đào tạo Quốc tế DTU",
-      "Danh sách giảng viên hướng dẫn", "ThS. Đặng Ngọc Trung · Enrollment and Media Center",
-      "Danh sách Capstone năm 2025, chỉ xác nhận thông tin được in trong tài liệu.",
-      "Danh sách hướng dẫn Capstone CMU năm 2025 của Khoa Đào tạo Quốc tế ghi số của ThS. Đặng Ngọc Trung ở cột SĐT là **985001291** [1]. Tài liệu in 9 chữ số và chưa xác nhận số còn dùng. Để lấy số hiện tại, liên hệ Trung tâm Tuyển sinh và Truyền thông DTU qua danh bạ trường.", 3);
-    return { ...answer, status: "partial", reason: "dated_contact_unverified" };
+  if (/^(?:(?:toi|minh|em) (?:can|muon) |cho (?:minh|em) )?(?:so dien thoai|sdt)(?: cua)? (?:thay )?dang ngoc trung(?: la gi)?$/.test(key)) {
+    const answer = cite(files + "is-duytan/639054716897522780-dscap1-22026ver6.0student.pdf",
+      "Danh sách hướng dẫn Capstone CMU năm 2026 – Khoa Đào tạo Quốc tế DTU",
+      "Trang 3 · Danh sách giảng viên hướng dẫn", "Đặng Ngọc Trung · SĐT 985001291",
+      "Số liên hệ của giảng viên hướng dẫn được công bố trong danh sách Capstone CMU.",
+      "Số liên hệ DTU công bố cho **ThS. Đặng Ngọc Trung** là **0985 001 291**. Danh sách hướng dẫn Capstone CMU năm 2026 ghi tên thầy và dãy số 985001291 [1]. Trang tuyển sinh Khoa Công nghệ Thông tin công bố cùng dãy số với đủ số 0 đầu [2].", 3);
+    const admissions = cite("https://kcntt.duytan.edu.vn/dai-hoc-ipt/tin-tuc-tuyen-sinhqt1t4/chuyen-muc-tuyen-sinhz40x7/thong-tin-tuyen-tinhm1xdr",
+      "Liên hệ tuyển sinh – Khoa Công nghệ Thông tin DTU", "Liên hệ", "0985.001.291",
+      "Trang tuyển sinh xác nhận định dạng đầy đủ của số liên hệ.", "");
+    answer.citations.push({ ...admissions.citations[0], id: "2" });
+    return answer;
   }
   if (/^(?:danh sach )?giang vien khoa cong nghe thong tin(?: dtu)?$/.test(key)) {
     return cite("https://kcntt.duytan.edu.vn/", "Khoa Công nghệ Thông tin – Đại học Duy Tân",
