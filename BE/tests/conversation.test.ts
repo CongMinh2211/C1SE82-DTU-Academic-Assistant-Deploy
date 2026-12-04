@@ -40,6 +40,43 @@ test("asking what the app can answer stays in capability support", async () => {
   assert.equal(asksCapabilities("Bạn có thể trả lời giúp mình học phí K29 không?"), false);
 });
 
+test("capability follow-ups explain the previous answer without academic retrieval", async () => {
+  const question = "bạn có chức năng gì";
+  const previous = await answerQuestion(question, []);
+  const answer = await answerQuestion("Giải thích rõ hơn câu trả lời vừa rồi và giữ đúng nguồn nếu có.", [
+    { role: "user", content: "điều kiện tốt nghiệp" },
+    { role: "user", content: question },
+    { role: "assistant", ...previous },
+  ]);
+  assert.equal(answer.status, "conversation");
+  assert.equal(answer.reason, "capabilities_explanation");
+  assert.match(answer.content, /hướng dẫn từng bước.*soạn bản nháp/);
+  assert.deepEqual(answer.citations, []);
+  assert.equal(answer.webStatus, "not_needed");
+});
+
+test("abbreviated course registration uses the reviewed PDF and keeps it in the chat summary", async () => {
+  const question = "dk hp dtu ntn";
+  const answer = await answerQuestion(question, []);
+  assert.equal(answer.status, "answered");
+  assert.equal(answer.webStatus, "not_needed");
+  assert.match(answer.content, /myDTU.*đợt do trường thông báo/);
+  assert.match(answer.content, /Phiếu đăng ký môn học/);
+  const [source] = answer.citations;
+  assert.match(source.url ?? "", /banctsv-duytan\/.*sotaydangkyhoctapsv\.pdf$/);
+  assert.equal(source.page, 5);
+  assert.deepEqual(reviewedDtuAnswer("Đăng ký học phần tại DTU như thế nào?")?.citations, answer.citations);
+  assert.equal(reviewedDtuAnswer("Đăng ký học phần DTU khi nào?"), null);
+  const summary = await answerQuestion("Tóm tắt đoạn chat trên.", [
+    { role: "user", content: question },
+    { role: "assistant", ...answer },
+  ]);
+  assert.equal(summary.status, "conversation");
+  assert.match(summary.content, /^Tóm tắt nội dung/);
+  assert.match(summary.content, /myDTU/);
+  assert.deepEqual(summary.citations, answer.citations);
+});
+
 test("the general lecturer count uses the 2026 full-time figure, with 2025 as a historical lookup", () => {
   const answer = reviewedDtuAnswer("trường có bao nhiêu giảng viên", "2026-12-04");
   assert.match(answer?.content || "", /1\.013 giảng viên toàn thời gian/);

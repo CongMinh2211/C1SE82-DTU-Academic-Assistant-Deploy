@@ -249,6 +249,15 @@ export async function answerQuestion(
       reason: "greeting_explanation", webStatus: "not_needed",
     };
   }
+  if (!documentOnly && faqQuestion && asksCapabilities(faqQuestion)) {
+    return {
+      content: english
+        ? "For example, if you ask how to register for courses, I can explain the steps and link to DTU's instructions. If you ask for help writing an email to a lecturer, I can draft it for you to review and send. You can ask a follow-up in the same chat without repeating the topic."
+        : "Ví dụ, nếu bạn hỏi cách đăng ký học phần, mình sẽ hướng dẫn từng bước và dẫn tài liệu DTU. Nếu bạn cần gửi email cho giảng viên, mình có thể soạn bản nháp để bạn xem lại rồi tự gửi. Bạn có thể hỏi tiếp trong cùng cuộc trò chuyện mà không cần nhắc lại chủ đề.",
+      status: "conversation", citations: [], retrieval: [],
+      reason: "capabilities_explanation", webStatus: "not_needed",
+    };
+  }
   if (!documentOnly && asksCapabilities(question))
     return {
       content: capabilitiesReply(english, isRepair(question, history)),
