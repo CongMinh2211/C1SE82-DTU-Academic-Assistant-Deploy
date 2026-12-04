@@ -259,7 +259,7 @@ export async function answerQuestion(
         const place = [details.room, details.location].filter(Boolean).join(" · ");
         return {
           status: "answered", reason: "indexed_exam_schedule", webStatus: "not_needed",
-          content: `**${course}${group}**\n\n${english ? "Exam" : "Thi"}: ${details.time} · ${details.day}${place ? `\n${english ? "Location" : "Địa điểm"}: ${place}` : ""}. [1]\n\n${source.title}`,
+          content: `${course}${group}\n\n${english ? "Exam" : "Thi"}: ${details.time} · ${details.day}${place ? `\n${english ? "Location" : "Địa điểm"}: ${place}` : ""}. [1]\n\n${source.title}`,
           citations: [citationFromEvidence(source, "1")],
           retrieval: [{ chunkId: source.chunkId, score: source.score }],
         };

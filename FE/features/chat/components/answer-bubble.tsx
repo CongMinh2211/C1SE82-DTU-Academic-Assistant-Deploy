@@ -63,7 +63,7 @@ export function AnswerBubble({
         <Status value={message.status} language={language} />
         {typeof message.response_ms === "number" && message.response_ms > 0 && (
           <span className="answer-time" title={studentCopy[language].processingTime}>
-            {new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(message.response_ms / 1000)}s
+            {new Intl.NumberFormat(language, { maximumFractionDigits: 3 }).format(message.response_ms / 1000)}s
           </span>
         )}
       </div>
