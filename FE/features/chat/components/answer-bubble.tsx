@@ -54,14 +54,14 @@ export function AnswerBubble({
   // Tập ID cho phép xác định dấu [n] nào thực sự có nguồn trong câu trả lời.
   const cited = new Set(message.citations.map((c) => c.id));
   // Tách văn bản thành các đoạn thường, số trích dẫn và URL để xử lý từng loại.
-  const parts = message.content.split(/(\[\d+\]|https:\/\/[^\s<>]+)/g);
+  const parts = message.content.split(/(```html\n[\s\S]*?\n```|\[\d+\]|https:\/\/[^\s<>]+)/g);
   return (
     <div
       className={`answer-bubble ${message.status === "insufficient" ? "fallback-answer" : ""}`}
     >
       <div className="answer-progress">
         <Status value={message.status} language={language} />
-        {typeof message.response_ms === "number" && message.response_ms > 0 && (
+        {typeof message.response_ms === "number" && message.response_ms >= 0 && (
           <span className="answer-time" title={studentCopy[language].processingTime}>
             {new Intl.NumberFormat(language, { maximumFractionDigits: 3 }).format(message.response_ms / 1000)}s
           </span>
@@ -69,6 +69,8 @@ export function AnswerBubble({
       </div>
       <div className="answer-text">
         {parts.map((part, i) => {
+          if (part.startsWith("```html\n") && part.endsWith("\n```"))
+            return <pre className="answer-code" key={i}><code>{part.slice(8, -4)}</code></pre>;
           // Chỉ biến số trích dẫn có thật thành liên kết xem nguồn.
           const id = part.match(/^\[(\d+)\]$/)?.[1];
           // Bỏ dấu câu cuối URL khi kiểm tra; chỉ tạo link nếu URL thuộc nguồn đã trích.
