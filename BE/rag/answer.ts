@@ -5,6 +5,7 @@ import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { z } from "zod";
 import { academicModel, modelDeadline } from "./model";
+import { timeChatStage } from "./chat-timing";
 import {
   planRequest,
   greetingReply,
@@ -598,7 +599,8 @@ export async function answerQuestion(
   }
   const localFirst = web && !asksForWebEvidence(contextQuestion);
   const searchWeb = () =>
-    searchUniversityWeb(contextQuestion, signal, searchQueries, question + " " + contextQuestion).catch(() => null);
+    timeChatStage("search", "web", () =>
+      searchUniversityWeb(contextQuestion, signal, searchQueries, question + " " + contextQuestion)).catch(() => null);
   const searchPromise = web && !localFirst ? searchWeb() : null;
   const evidence = [...await retrieve(contextQuestion)];
   signal?.throwIfAborted();
@@ -721,12 +723,12 @@ export async function groundAnswer(
     const generate = async (input: string) => {
       abortSignal.throwIfAborted();
       const phase = modelDeadline(12000, abortSignal);
-      const result = await mastra.getAgent("answer").generate(input, {
+      const result = await timeChatStage("ai", "grounded_draft", () => mastra.getAgent("answer").generate(input, {
         maxSteps: 1,
         abortSignal: phase,
         modelSettings: { maxOutputTokens: 2000, maxRetries: 0 },
         structuredOutput: { schema: draftSchema, jsonPromptInjection: true },
-      });
+      }));
       phase.throwIfAborted();
       return result;
     };
@@ -835,8 +837,7 @@ export async function groundAnswer(
         continue;
       }
       const verificationSignal = modelDeadline(8000, abortSignal);
-      const checked = await verificationMastra.getAgent("verifier").generate(
-        JSON.stringify({
+      const verificationInput = JSON.stringify({
           today: universityDate(),
           timezone: "Asia/Ho_Chi_Minh",
           question,
@@ -849,14 +850,16 @@ export async function groundAnswer(
             text: c.text,
             citedSourceIds: c.evidence.map(({ sourceId }) => sourceId),
           })),
-        }),
+        });
+      const checked = await timeChatStage("verify", "grounded_answer", () => verificationMastra.getAgent("verifier").generate(
+        verificationInput,
         {
           maxSteps: 1,
           abortSignal: verificationSignal,
           modelSettings: { maxOutputTokens: 850, maxRetries: 0 },
           structuredOutput: { schema: verdictSchema, jsonPromptInjection: true },
         },
-      );
+      ));
       verificationSignal.throwIfAborted();
       const checks = checked.object?.checks || [];
       review = { attempt, complete: checked.object?.complete === true, checks };

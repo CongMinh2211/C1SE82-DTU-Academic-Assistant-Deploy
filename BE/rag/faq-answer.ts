@@ -4,6 +4,7 @@ import { currentlyUsable, usableForQuestion } from "./source-validity";
 import { rows } from "../db";
 import { normalize } from "./parser";
 import type { Answer } from "./answer";
+import { timeChatStage } from "./chat-timing";
 
 type ApprovedFaq = {
   id?: string;
@@ -107,6 +108,10 @@ export async function eligibleFaqs() {
   });
 }
 
-export async function lookupApprovedFaq(question: string) {
+export function lookupApprovedFaq(question: string) {
+  return timeChatStage("search", "approved_faq", () => findApprovedFaq(question));
+}
+
+async function findApprovedFaq(question: string) {
   return approvedFaqAnswer(question, await eligibleFaqs());
 }

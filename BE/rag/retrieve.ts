@@ -8,6 +8,7 @@ import { EvidenceCache } from "./evidence-cache";
 import { universityDate } from "./date";
 import { QueryVectorCache } from "./query-vector-cache";
 import { vectors, vectorIndex } from "./vectors";
+import { timeChatStage } from "./chat-timing";
 export type Evidence = {
   id: string;
   chunkId: string;
@@ -224,7 +225,11 @@ function titleWords(text: string) {
   return (normalize(text).match(/[a-z0-9]+/g) || []).join(" ");
 }
 
-export async function retrieve(question: string): Promise<Evidence[]> {
+export function retrieve(question: string): Promise<Evidence[]> {
+  return timeChatStage("search", "indexed_documents", () => retrieveEvidence(question));
+}
+
+async function retrieveEvidence(question: string): Promise<Evidence[]> {
   const exam = examQuery(question);
   if (exam) {
     const records = await rows<ChunkRow>(`${select} AND c.text LIKE ?`, `%${exam.course}%`);

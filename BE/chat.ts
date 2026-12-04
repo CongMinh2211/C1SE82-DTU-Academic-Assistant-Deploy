@@ -6,6 +6,7 @@ import { HttpError, jsonBody, rateLimit, sameOrigin, session } from "./http";
 import type { Message } from "@/lib/contracts";
 import { attachBankDetails } from "./rag/fee-bank-details";
 import { isEnglish } from "./rag/dialogue";
+import { withChatTiming } from "./rag/chat-timing";
 type StoredMessage = Omit<Message, "citations"> & {
   citations_json: string;
 };
@@ -146,7 +147,7 @@ export async function chat(request: Request) {
   if (duplicateConversationId) return conversationDetail(duplicateConversationId, user.id);
   const background = input.background && !process.env.VERCEL;
   const clientSignal = background ? undefined : request.signal;
-  const finish = async () => {
+  const finish = () => withChatTiming(input.requestId, async (timing) => {
     const started = Date.now();
     const budgetMs = 35000;
     const deadline = AbortSignal.timeout(budgetMs);
@@ -165,6 +166,7 @@ export async function chat(request: Request) {
       );
       // Bổ sung tài khoản ngân hàng có nguồn và phạm vi học kỳ phù hợp khi cần.
       const answer = input.documentOnly ? rawAnswer : attachBankDetails(input.question, rawAnswer);
+      timing.reason = answer.reason;
       const english = isEnglish(input.question);
       const webNote =
         !input.documentOnly && input.useWeb && ["unavailable", "no_results"].includes(answer.webStatus)
@@ -230,6 +232,7 @@ export async function chat(request: Request) {
       })();
       return await conversationDetail(conversationId, user.id);
     } catch {
+      timing.reason = clientSignal?.aborted ? "cancelled" : deadline.aborted ? "chat_timeout" : "retrieval_or_provider_failure";
       await db()
         .prepare("UPDATE messages SET content=?,status='error' WHERE id=?")
         .run(
@@ -251,7 +254,7 @@ export async function chat(request: Request) {
         );
       return await conversationDetail(conversationId, user.id);
     }
-  };
+  });
   if (!background) return finish();
   void finish().catch(() => console.error("background_chat_persistence_failed"));
   return conversationDetail(conversationId, user.id);
