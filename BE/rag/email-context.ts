@@ -127,12 +127,13 @@ export function capstoneRegistrationDraft(question: string) {
   const course = `Capstone ${match[3]}`;
   const rawName = match[2];
   const name = rawName ? rawName[0].toUpperCase() + rawName.slice(1) : "[Tên giảng viên]";
+  const title = normalize(match[1]) === "thay" ? "thầy" : "cô";
   return [
     `Tiêu đề: Xin hướng dẫn đăng ký học phần ${course}`,
-    `Kính gửi ${normalize(match[1]) === "thay" ? "thầy" : "cô"} ${name},`,
+    `Kính gửi ${title} ${name},`,
     `Em là [Họ và tên], mã sinh viên [Mã sinh viên], lớp [Lớp]. Em mong được đăng ký học phần ${course} vào [Học kỳ].`,
-    "Thầy/cô có thể hướng dẫn em kiểm tra điều kiện, lịch đăng ký và cách nộp hồ sơ nếu cần được không ạ?",
-    "Em cảm ơn thầy/cô.\nTrân trọng,\n[Họ và tên]",
+    `Em mong ${title} hướng dẫn em kiểm tra điều kiện, lịch đăng ký và cách nộp hồ sơ nếu cần ạ.`,
+    `Em cảm ơn ${title}.\nTrân trọng,\n[Họ và tên]`,
   ].join("\n\n");
 }
 

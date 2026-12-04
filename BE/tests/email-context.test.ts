@@ -83,6 +83,8 @@ test("a purpose supplied after the draft keeps the lecturer and does not swallow
   assert.match(draft.content, /Kính gửi thầy Mận,/);
   assert.match(draft.content, /Capstone 1/);
   assert.match(draft.content, /\[Học kỳ\]/);
+  assert.match(draft.content, /Em cảm ơn thầy\./);
+  assert.doesNotMatch(draft.content, /thầy\/cô/);
   assert.equal(academicEmailDraft("hỏi học phí K31 bao nhiêu", turns), null);
   assert.equal(academicEmailDraft("email thầy Mận", turns), null);
   assert.equal(academicEmailDraft("xin học cap1", [...turns, { role: "user", content: "lịch thi ở đâu" }]), null);
