@@ -51,6 +51,7 @@ import { facultyDirectoryAnswer } from "./faculty-directory";
 import { mydtuGuideAnswer } from "./mydtu-guide";
 import { paymentGuideAnswer } from "./payment-guide";
 import { expandAcademicShorthand } from "./academic-shorthand";
+import { canonicalAcademicQuestion } from "./academic-query-language";
 import { capabilityExplanationLocales, capabilityLocales } from "./reviewed-locales";
 import type { AnswerLanguage } from "./translate-answer";
 import { creditScopeAnswer, reviewedDtuAnswer } from "./reviewed-dtu-answer";
@@ -242,8 +243,11 @@ export async function answerQuestion(
   // Ưu tiên các hướng dẫn và FAQ đã kiểm chứng trước khi gọi mô hình AI.
   signal?.throwIfAborted();
   const originalHistory = history;
-  question = expandAcademicShorthand(question);
-  history = history.map(({ role, content }) => ({ role, content: role === "user" ? expandAcademicShorthand(content) : content }));
+  question = expandAcademicShorthand(canonicalAcademicQuestion(question));
+  history = history.map(({ role, content }) => ({
+    role,
+    content: role === "user" ? expandAcademicShorthand(canonicalAcademicQuestion(content)) : content,
+  }));
   const summary = conversationSummary(question, originalHistory);
   if (summary) return {status:"conversation",...summary,retrieval:[],reason:"conversation_summary",webStatus:"not_needed"};
   const quickReply = documentOnly ? null : quickConversation(question);

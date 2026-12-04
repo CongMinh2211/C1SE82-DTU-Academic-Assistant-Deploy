@@ -5,6 +5,8 @@ import { quickConversation } from "../../BE/rag/intent";
 import { answerQuestion } from "../../BE/rag/answer";
 import { reviewedDtuAnswer } from "../../BE/rag/reviewed-dtu-answer";
 import { asksCapabilities } from "../../BE/rag/dialogue";
+import { tuitionFollowUp } from "../../BE/rag/context";
+import { canonicalAcademicQuestion } from "../../BE/rag/academic-query-language";
 
 // Lời chào thông thường được trả lời mà không cần tài liệu, web hay mô hình.
 test("ordinary greetings work without retrieval, web or the model", async () => {
@@ -87,6 +89,26 @@ test("a repeated explanation keeps the original academic question and source", a
   assert.equal(again.status, "answered");
   assert.match(again.content, /Khoa Đào tạo Quốc tế/);
   assert.deepEqual(again.citations, original.citations);
+});
+
+test("localized graduation switches topics and explanations preserve the dated DTU PDF", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-04T12:00:00Z") });
+  const tuition = { role: "user" as const, content: "Học phí K29 mã 410(CMU) năm học 2026-2027" };
+  for (const [locale, question, followUp, simple] of [
+    ["ko", "DTU 2026년 12월 학부 졸업 인정 요건은 무엇인가요?", "방금 답변을 더 쉽게 설명해 주세요.", /^쉽게 말하면/],
+    ["zh", "DTU 2026年12月本科毕业认定有哪些条件？", "请把刚才的回答解释得更简单一点。", /^简单说/],
+    ["hi", "DTU में दिसंबर 2026 में स्नातक की डिग्री पाने के लिए क्या शर्तें हैं?", "पिछला उत्तर आसान शब्दों में समझाइए।", /^आसान शब्दों में/],
+  ] as const) {
+    const answer = await answerQuestion(question, [tuition]);
+    assert.match(answer.localizedContent?.[locale] ?? "", /2\.00\/4\.00/);
+    const history = [tuition, { role: "user" as const, content: question }, { role: "assistant" as const, ...answer }];
+    const explanation = await answerQuestion(followUp, history);
+    assert.match(explanation.localizedContent?.[locale] ?? "", simple);
+    assert.deepEqual(explanation.citations, answer.citations);
+    assert.match(explanation.citations[0]?.url ?? "", /639235058923923299-khtn122026\.pdf$/);
+    assert.equal(explanation.citations[0]?.page, 6);
+    assert.equal(tuitionFollowUp("Còn K27 thì sao?", [tuition, { role: "user", content: canonicalAcademicQuestion(question) }]), null);
+  }
 });
 
 test("the general lecturer count uses the 2026 full-time figure, with 2025 as a historical lookup", () => {

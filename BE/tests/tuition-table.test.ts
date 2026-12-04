@@ -9,6 +9,8 @@ import {
   tuitionLookupSpec,
 } from "../../BE/rag/tuition";
 import type { Evidence } from "../../BE/rag/retrieve";
+import { canonicalAcademicQuestion } from "../../BE/rag/academic-query-language";
+import { tuitionFollowUp } from "../../BE/rag/context";
 const sources = parseConsolidated(
   await readFile("knowledge/originals/Tailieu_AI_Tong_hop.txt", "utf8"),
 );
@@ -36,6 +38,32 @@ for (const source of sources.slice(3))
         score: 1,
       });
 // Đối chiếu từng dòng học phí với giá trị, đơn vị và nguồn gốc.
+test("localized tuition follows a new cohort while preserving the source year and exact programme code", () => {
+  for (const [locale, question, followUp, keyword] of [
+    ["ko", "DTU 2026-2027학년도 K29 전공 코드 410(CMU)의 학기당 등록금과 학점당 금액은 얼마인가요?", "그럼 K27은요? 전공 코드와 학년도는 같아요.", /학기당 등록금/],
+    ["zh", "DTU 2026-2027学年 K29 届专业代码 410(CMU) 的每学期学费和每学分费用是多少？", "那 K27 呢？专业代码和学年不变。", /每学期学费/],
+    ["hi", "DTU में 2026-2027 शैक्षणिक वर्ष में K29 बैच, विशेषज्ञता कोड 410(CMU) की प्रति सेमेस्टर और प्रति क्रेडिट फीस कितनी है?", "और K27 के लिए? कोड और शैक्षणिक वर्ष वही रखें।", /प्रति सेमेस्टर फीस/],
+  ] as const) {
+    const initial = canonicalAcademicQuestion(question);
+    assert.deepEqual(tuitionLookupSpec(initial), { cohorts: ["29"], codes: ["410(cmu)"], period: "2026-2027" });
+    const next = tuitionFollowUp(canonicalAcademicQuestion(followUp), [{ role: "user", content: initial }])!;
+    assert.deepEqual(tuitionLookupSpec(next), { cohorts: ["27"], codes: ["410(cmu)"], period: "2026-2027" });
+    const answer = tuitionTableAnswer(next, corpus);
+    const text = answer?.localizedContent?.[locale] ?? "";
+    assert.match(text, keyword);
+    assert.match(text, /K27.*410\(CMU\)/);
+    assert.match(text, /12\.800\.000/);
+    assert.match(text, /800\.000/);
+    assert.doesNotMatch(text, /K29|14\.900\.000/);
+    assert.match(answer?.citations[0].url ?? "", /k2720262027\.pdf$/);
+    assert.equal(answer?.citations[0].page, 4);
+  }
+  const compound = "DTU 2026-2027学年 K29 届专业代码 410(CMU) 的学费是多少，还能退费吗？";
+  assert.equal(canonicalAcademicQuestion(compound), compound);
+  const otherCode = canonicalAcademicQuestion("2026-2027학년도 K31 코드 102의 등록금은 얼마인가요?");
+  assert.deepEqual(tuitionLookupSpec(otherCode), { cohorts: ["31"], codes: ["102"], period: "2026-2027" });
+});
+
 test("catalogues link the official PDF for the selected cohort or each eligible cohort", () => {
   const all = tuitionCatalogueAnswer({ period: "2026-2027", all: true }, corpus);
   assert.equal(all?.citations.length, 5);

@@ -18,6 +18,14 @@ const official2026Tables: Readonly<Record<string, string>> = {
   "31": "cmp-duytan/639201531496816994-tb-muc-thu-hoc-phi-trinh-do-dai-hoc-doi-voi-khoa-k31-nam-hoc-20262027.pdf",
 };
 
+const feeLabels = {
+  vi: { cohort: "Khóa", code: "mã", year: "Năm học", semester: "Học phí học kỳ", credit: "Đơn giá tín chỉ", note: "Ghi chú trong bảng", currency: "đồng", blank: "chưa ghi trong bảng gốc" },
+  en: { cohort: "Cohort", code: "code", year: "Academic year", semester: "Per semester", credit: "Per credit", note: "Table note", currency: "VND", blank: "not specified in the original table" },
+  ko: { cohort: "입학 기수", code: "전공 코드", year: "학년도", semester: "학기당 등록금", credit: "학점당 금액", note: "표의 비고 (원문)", currency: "VND", blank: "원본 표에 기재되지 않음" },
+  zh: { cohort: "入学届别", code: "专业代码", year: "学年", semester: "每学期学费", credit: "每学分费用", note: "表格备注（原文）", currency: "越南盾", blank: "原表未注明" },
+  hi: { cohort: "बैच", code: "कोड", year: "शैक्षणिक वर्ष", semester: "प्रति सेमेस्टर फीस", credit: "प्रति क्रेडिट शुल्क", note: "तालिका की टिप्पणी (मूल पाठ)", currency: "VND", blank: "मूल तालिका में दर्ज नहीं है" },
+};
+
 function tuitionCitation(source: Evidence, id: string, cohort: string, period: string) {
   const path = period === "2026-2027" ? official2026Tables[cohort] : undefined;
   const citation = citationFromEvidence(source, id);
@@ -114,7 +122,7 @@ export function tuitionTableAnswer(
 ): Answer | null {
   const spec = tuitionLookupSpec(question);
   if (!spec) return null;
-  const matches = [];
+  const matches: { cohort: string; source: Evidence; cells: string[] }[] = [];
   for (const cohort of spec.cohorts)
     for (const code of spec.codes) {
       const candidates = evidence.flatMap((source) => {
@@ -154,27 +162,34 @@ export function tuitionTableAnswer(
         1
       )
         return null;
-      matches.push({ cohort, code, ...candidates[0] });
+      matches.push({ cohort, ...candidates[0] });
     }
   const english = replyInEnglish ?? isEnglish(question);
   const citations = matches.map((m, i) =>
     tuitionCitation(m.source, String(i + 1), m.cohort, spec.period),
   );
-  const amount = (value: string) =>
-    value
-      ? `${/^\d{1,3}(?:,\d{3})+$/.test(value) ? value.replaceAll(",", ".") : value} ${english ? "VND" : "đồng"}`
-      : english
-        ? "not specified in the original table"
-        : "chưa ghi trong bảng gốc";
-  const content = matches
-    .map(
-      (m, i) =>
-        `${english ? "Cohort" : "Khóa"} K${m.cohort} · ${m.cells[1]} (${english ? "code" : "mã"} ${m.cells[2]})\n${english ? "Academic year" : "Năm học"} ${spec.period}:\n• ${english ? "Per semester" : "Học phí học kỳ"}: ${amount(m.cells[4])}.\n• ${english ? "Per credit" : "Đơn giá tín chỉ"}: ${amount(m.cells[3])}.${m.cells.slice(5).filter(Boolean).length ? `\n${english ? "Table note" : "Ghi chú trong bảng"}: ${m.cells.slice(5).filter(Boolean).join(" | ")}` : ""} [${i + 1}]`,
-    )
-    .join("\n\n");
+  const render = (labels: (typeof feeLabels)[keyof typeof feeLabels]) => {
+    const amount = (value: string) => value
+      ? `${/^\d{1,3}(?:,\d{3})+$/.test(value) ? value.replaceAll(",", ".") : value} ${labels.currency}`
+      : labels.blank;
+    return matches.map(({ cohort, cells }, i) => {
+      const note = cells.slice(5).filter(Boolean).join(" | ");
+      return [
+        `${labels.cohort} K${cohort} · ${cells[1]} (${labels.code} ${cells[2]})`,
+        `${labels.year} ${spec.period}:`,
+        `• ${labels.semester}: ${amount(cells[4])}.`,
+        `• ${labels.credit}: ${amount(cells[3])}.${note ? `\n${labels.note}: ${note}` : ""} [${i + 1}]`,
+      ].join("\n");
+    }).join("\n\n");
+  };
   return {
     status: "answered",
-    content,
+    content: render(english ? feeLabels.en : feeLabels.vi),
+    localizedContent: {
+      ko: render(feeLabels.ko),
+      zh: render(feeLabels.zh),
+      hi: render(feeLabels.hi),
+    },
     citations,
     retrieval: matches.map((m) => ({ chunkId: m.source.chunkId, score: 1 })),
     reason: "structured_tuition",

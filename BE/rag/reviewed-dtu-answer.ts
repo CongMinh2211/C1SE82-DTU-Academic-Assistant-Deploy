@@ -4,6 +4,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { faqQuestionKey } from "./faq-answer";
 import { findAcademicForm } from "../../FE/lib/academic-forms";
 import { reviewedAcademicSources } from "./reviewed-academic-sources";
+import { decemberGraduationLocales } from "./reviewed-locales";
 
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
@@ -226,7 +227,8 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
   }
   const generalGraduation = /^(?:sinh vien )?(?:can (?:thoa man )?nhung dieu kien gi de duoc xet (?:cong nhan )?tot nghiep|dieu kien (?:de (?:duoc )?)?(?:xet (?:va )?)?(?:cong nhan )?tot nghiep(?: (?:la gi|gom (?:nhung )?gi|can gi|can nhung gi|the nao|ntn))?|(?:xet )?tot nghiep can (?:nhung )?(?:gi|dieu kien gi))(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?$/.test(key);
   const scopedGraduation = /^(?:dieu kien (?:de duoc )?tot nghiep) (?:cua k29|nam hoc 2026 2027)$/.test(key);
-  if ((!generalGraduation && !scopedGraduation) || today < "2026-08-26" || today > "2027-01-08") return null;
+  const decemberGraduation = key === "dieu kien xet cong nhan tot nghiep dot thang 12 2026";
+  if ((!generalGraduation && !scopedGraduation && !decemberGraduation) || today < "2026-08-26" || today > "2027-01-08") return null;
   const answer = fromOfficialSource(
     graduationUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026 (PDF)",
     "Mục 4 · Xét công nhận tốt nghiệp và cấp bằng",
@@ -239,6 +241,8 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
     answer.content += key.endsWith("k29")
       ? "\n\nĐây là tiêu chí cho sinh viên K29 thuộc diện xét đợt này. Số tín chỉ và các chuẩn chi tiết cần đối chiếu chương trình ngành của bạn."
       : "\n\nNăm học 2026–2027 có thể có nhiều đợt xét. Các mốc trên áp dụng riêng cho đợt tháng 12/2026.";
+  } else {
+    answer.localizedContent = decemberGraduationLocales(explain);
   }
   if (!explain) return answer;
   return {
