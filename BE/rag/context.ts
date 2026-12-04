@@ -85,13 +85,23 @@ function topics(text: string): string[] {
   return patterns.filter(([, pattern]) => pattern.test(q)).map(([name]) => name);
 }
 
+const studyAction = /\b(?:viet|soan|lap ke hoach|tom tat|dich|giai thich (?:doan|phan|van ban)|write|draft|summari[sz]e|translate|explain (?:this|the) (?:text|passage)|make a plan)\b/;
+
+export function numberedNoticeLookup(question: string) {
+  const text = normalize(question).trim();
+  return !studyAction.test(text)
+    && /^(?:(?:van |con )?(?:theo|trong) )?(?:(?:thong bao|quyet dinh|quy dinh) (?:so )?\d{2,5}|(?:van |con )?theo \d{2,5})\b/.test(text)
+    && /\b(?:ghi|khi nao|ngay nao|bao nhieu|duoc|dieu kien|thu tuc|o dau|the nao|lam sao|chua|can gi)\b/.test(text);
+}
+
 export function standaloneAcademicLookup(question: string, history: Turn[]) {
   const text = normalize(question).trim();
   if (/^(?:do an )?capstone\s*[12](?:\s+la gi)?[?.! ]*$/.test(text)) return true;
+  if (numberedNoticeLookup(question)) return true;
   if (history.length) return false;
   if (!topics(text).some((topic) => topic !== "contact") && !/\b(?:quy che dao tao|hoan thi|thi ghep)\b/.test(text))
     return false;
-  if (/\b(?:viet|soan|lap ke hoach|tom tat|dich|giai thich (?:doan|phan|van ban)|write|draft|summari[sz]e|translate|explain (?:this|the) (?:text|passage)|make a plan)\b/.test(text))
+  if (studyAction.test(text))
     return false;
   return /\b(?:la gi|bao nhieu|the nao|lam sao|o dau|khi nao|gom nhung gi|can gi|can lam gi|dieu kien|thu tuc|co duoc|what|when|where|how|requirements?)\b/.test(text);
 }

@@ -85,27 +85,31 @@ Actual app: published academic documents + autonomous whole-web search for DTU-r
 For lookup, searchQueries contains 1–2 concise search phrases without site: restrictions; include an English variant when useful. For other modes use []. resolvedQuestion is a concise self-contained version of the request, never a factual answer. Do not write a study plan, email or explanation in resolvedQuestion. Only conversation/clarification have a brief reply; all other modes have reply="".`,
   });
   const mastra = new Mastra({ agents: { planner: agent }, logger: false });
-  const result = await timeChatStage("ai", "plan", () => mastra.getAgent("planner").generate(
-    JSON.stringify({
-      question,
-      responseLanguage: isEnglish(question)
-        ? "English"
-        : "Vietnamese with diacritics",
-      history: history.slice(-12),
-    }),
-    {
-      maxSteps: 1,
-      abortSignal: modelDeadline(7500, signal),
-      modelSettings: { maxOutputTokens: 550, maxRetries: 0 },
-      structuredOutput: {
-        schema: planSchema,
-        jsonPromptInjection: true,
-        errorStrategy: "strict",
+  const deadline = modelDeadline(7500, signal);
+  return timeChatStage("ai", "plan", async () => {
+    const result = await mastra.getAgent("planner").generate(
+      JSON.stringify({
+        question,
+        responseLanguage: isEnglish(question)
+          ? "English"
+          : "Vietnamese with diacritics",
+        history: history.slice(-12),
+      }),
+      {
+        maxSteps: 1,
+        abortSignal: deadline,
+        modelSettings: { maxOutputTokens: 550, maxRetries: 0 },
+        structuredOutput: {
+          schema: planSchema,
+          jsonPromptInjection: true,
+          errorStrategy: "strict",
+        },
       },
-    },
-  ));
-  if (!result.object) throw new Error("No support plan");
-  return result.object;
+    );
+    deadline.throwIfAborted();
+    if (!result.object) throw new Error("No support plan");
+    return result.object;
+  });
 }
 
 export async function writeStudySupport(

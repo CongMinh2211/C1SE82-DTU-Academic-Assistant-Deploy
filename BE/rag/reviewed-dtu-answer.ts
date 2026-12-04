@@ -8,6 +8,7 @@ import { decemberGraduationLocales } from "./reviewed-locales";
 import type { Turn } from "./dialogue";
 import { examReviewTerms, trainingDirectoryAnswer } from "./exam-review-terms";
 import { gradeReviewEmailDraft } from "./email-context";
+import { normalize } from "./parser";
 
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
@@ -92,6 +93,56 @@ export function creditScopeAnswer(question: string, today = universityDate()): A
 
 type ReviewedStyle = boolean | "example" | "summary" | "simple";
 
+const decemberNoticeTitle = "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026";
+const decemberNoticeScope = "Đợt tháng 12/2026, trình độ đại học chính quy.";
+const thesisTopic = /\b(?:kltn|datn|khoa luan|do an tot nghiep)\b/;
+const decemberNotice = /^(?:(?:van |con )?(?:theo|trong) )?thong bao (?:so )?1411\b|^(?:van |con )?theo 1411\b/;
+
+export function reviewedThesisCase(question: string, previousQuestion?: string, today = universityDate()): Answer | null {
+  if (today < "2026-08-26") return null;
+  const key = faqQuestionKey(question);
+  const prior = previousQuestion ? faqQuestionKey(previousQuestion) : "";
+  const explicit = decemberNotice.test(key);
+  const followsDecemberNotice = decemberNotice.test(prior) && thesisTopic.test(prior)
+    && /^(?:con|vay)(?: neu)?\b/.test(key) && !/\b(?:thong bao|quyet dinh|quy dinh|dot|thang|20\d{2})\b/.test(key);
+  if ((!explicit && !followsDecemberNotice) || /\b(?:cao dang|thac si|tien si|capstone|moi nhat|thay the)\b/.test(key)) return null;
+  if (/\b20(?!26)\d{2}\b|\bthang (?!12\b)\d{1,2}\b|\b(?:thong bao|quyet dinh|quy dinh) (?:so )?(?!1411\b)\d{2,5}\b/.test(key))
+    return null;
+
+  if (thesisTopic.test(key) && /\bbao ve\b/.test(key)
+      && /\b(?:khung thoi gian|bat dau va ket thuc|tu ngay nao den ngay nao)\b/.test(key)) {
+    return fromOfficialSource(graduationUrl, decemberNoticeTitle, "Mục 1.1.b · Kế hoạch KLTN/ĐATN",
+      "Bảo vệ ĐATN từ 20/12/2026 đến 23/12/2026.", decemberNoticeScope,
+      "Theo Thông báo 1411, mục KLTN/ĐATN ghi khung **bảo vệ ĐATN từ 20/12/2026 đến 23/12/2026** [1]. Thông báo không ghi riêng ngày bảo vệ KLTN trong mục này. Bạn đối chiếu lịch của Khoa để biết ngày bảo vệ cụ thể của mình.", 2);
+  }
+
+  const text = normalize(question);
+  const gpaText = /\b(?:gpa|diem tich luy)\s*(?:la\s+|[=:]\s*)?([0-4](?:[,.]\d{1,3})?)(?!\d|[,.]\d)/.exec(text)?.[1];
+  if (gpaText && /\b(?:chuyen nganh|nganh) cho chon\b/.test(key)
+      && /\b(?:dat|du|qua) moc gpa\b/.test(key) && thesisTopic.test(key)
+      && /\bthi\b/.test(key)) {
+    const gpa = Number(gpaText.replace(",", "."));
+    if (gpa > 4) return null;
+    const value = gpa.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+    const result = gpa < 3.2 ? "**chưa đạt mốc GPA 3,20/4,00**" : "**đạt mốc GPA 3,20/4,00**";
+    return fromOfficialSource(graduationUrl, decemberNoticeTitle, "Mục 2 · Hình thức và số tín chỉ tốt nghiệp",
+      "điểm trung bình chung tích lũy quá trình học tập đạt từ 3.2 trở lên (theo thang điểm 4)", decemberNoticeScope,
+      `Với GPA **${value}/4,00**, bạn ${result} để chọn khóa luận hoặc đồ án trong diện chuyên ngành cho chọn giữa thi và KLTN/ĐATN. Đợt tháng 12/2026 còn yêu cầu không nợ học phần. Khoa có thể áp dụng ngưỡng cao hơn nếu được duyệt [1].`, 3);
+  }
+
+  if (!/\bxet vot\b/.test(key) || (!thesisTopic.test(key) && !followsDecemberNotice)) return null;
+  const failingPrerequisite = /\b(?:(khong|k|ko) )?(?:co (?:diem )?|bi (?:diem )?)f (?:o |trong )?(?:mon|hoc phan) tien quyet\b/.exec(key);
+  const total = Number(/\b(?:hoc |tong (?:cong )?(?:la )?)(\d{1,3}) tin chi\b/.exec(key)?.[1]);
+  const incomplete = Number(/\bcon (\d{1,3}) tin chi(?: chua hoan thanh)?\b/.exec(key)?.[1]);
+  if (!failingPrerequisite || failingPrerequisite[1] || /\b(?:chua chac|khong ro|chua biet|co the)\b/.test(key)) return null;
+  const ratio = Number.isInteger(incomplete) && total > 0 && incomplete <= total
+    ? `Còn ${incomplete}/${total} tín chỉ, tương đương ${(incomplete * 100 / total).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}% (mức tối đa là 5%). `
+    : "";
+  return fromOfficialSource(graduationUrl, decemberNoticeTitle, "Mục 1.2.2.b · Điều kiện xét vớt",
+    "Không bị điểm F ở các học phần tiên quyết", decemberNoticeScope,
+    `${ratio}Bạn **không đạt điều kiện xét vớt KLTN/ĐATN** vì có **điểm F ở học phần tiên quyết**. Thông báo 1411 yêu cầu đồng thời còn tối đa 5% tín chỉ chưa hoàn thành và không có điểm F ở học phần tiên quyết [1].`, 3);
+}
+
 function thesisEligibility(key: string, today: string, style: ReviewedStyle): Answer | null {
   const unscoped = key.replace(/\b(?:dot )?(?:thang )?12 2026\b/g, "");
   if (today < "2026-08-26" || today > "2027-01-08" ||
@@ -120,7 +171,7 @@ function thesisEligibility(key: string, today: string, style: ReviewedStyle): An
         : "Theo kế hoạch đại học chính quy đợt tháng 12/2026, diện xét tham gia thông thường cần hoàn thành tất cả học phần, GPA tích lũy từ **2,00/4,00**, không nợ học phí, không đang bị đình chỉ học tập và không bị truy cứu trách nhiệm hình sự. [1]\n\n"
           + "Nếu chuyên ngành cho chọn giữa thi tốt nghiệp và làm khóa luận/đồ án, người chọn khóa luận hoặc đồ án cần GPA từ **3,20/4,00** và không nợ học phần. Khoa có thể đề xuất ngưỡng cao hơn để trường phê duyệt. [1]\n\n"
           + "Diện xét vớt cần đáp ứng điều kiện về học phí, kỷ luật, trách nhiệm hình sự, còn tối đa **5%** tín chỉ chưa hoàn thành và không có điểm F ở học phần tiên quyết. Đối chiếu hình thức tốt nghiệp và danh sách môn tiên quyết của chuyên ngành. [1]";
-  const answer = fromOfficialSource(graduationUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026",
+  const answer = fromOfficialSource(graduationUrl, decemberNoticeTitle,
     "Mục 1.2.2 và 2 · Điều kiện thực hiện ĐATN/KLTN", "điểm trung bình chung tích lũy quá trình học tập đạt từ 3.2 trở lên",
     "Đợt tháng 12/2026, trình độ đại học chính quy. Điều kiện cụ thể tùy hình thức tốt nghiệp của chuyên ngành.", content, 2);
   answer.citations[0].pageEnd = 3;

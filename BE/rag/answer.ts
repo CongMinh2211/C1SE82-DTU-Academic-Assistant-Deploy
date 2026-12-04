@@ -34,6 +34,7 @@ import {
   explicitTopicShift,
   asksForPreviousExample,
   asksForWebEvidence,
+  numberedNoticeLookup,
   standaloneAcademicLookup,
   faqExplanationQuestion,
   substantiveAcademicQuestions,
@@ -58,7 +59,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 import { capabilityExplanationLocales, capabilityLocales } from "./reviewed-locales";
 import type { AnswerLanguage } from "./translate-answer";
-import { creditScopeAnswer, reviewedDtuAnswer, reviewedExamFollowUp, reviewedGradeEmail } from "./reviewed-dtu-answer";
+import { creditScopeAnswer, reviewedDtuAnswer, reviewedExamFollowUp, reviewedGradeEmail, reviewedThesisCase } from "./reviewed-dtu-answer";
 import { lookupApprovedFaq } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -369,13 +370,14 @@ export async function answerQuestion(
       content: "Ví dụ minh họa: nếu mục tên hiển thị trong hồ sơ ghi **Nguyễn Văn A**, bạn hỏi “Tôi tên gì?” thì mình sẽ đọc tên **Nguyễn Văn A** từ hồ sơ.",
     };
   }
+  const noticeLookup = numberedNoticeLookup(question);
   if (documentOnly) {
     // Không đi qua danh bạ dựng sẵn hoặc tìm web trong chế độ chỉ dùng tài liệu.
     return answerFromDocuments(question, {
       faq: lookupApprovedFaq,
       resolve: async () => {
         let resolved = tuitionFollowUp(question, history) || rewriteAcademicFollowUp(question, history) || question;
-        if ((history.length || /[\u0900-\u097f\p{Script=Han}\p{Script=Hangul}]/u.test(question)) && resolved === question && !explicitTopicShift(question, history)) {
+        if (!noticeLookup && (history.length || /[\u0900-\u097f\p{Script=Han}\p{Script=Hangul}]/u.test(question)) && resolved === question && !explicitTopicShift(question, history)) {
           try {
             const plan = await planRequest(question, history, signal);
             if (plan.mode === "lookup" && plan.resolvedQuestion?.trim()) resolved = plan.resolvedQuestion;
@@ -404,6 +406,8 @@ export async function answerQuestion(
   }
   const examReview = reviewedExamFollowUp(question, history);
   if (examReview) return examReview;
+  const thesisCase = reviewedThesisCase(question, substantiveAcademicQuestions(history).at(-1));
+  if (thesisCase) return thesisCase;
   if (previousUser && /^nop (?:don |ho so )?o dau[\s?.!]*$/.test(normalize(question).trim())
       && /\b(?:ho so (?:xet )?tot nghiep|bao luu|phuc khao|(?:mau|don) (?:xin )?hoan thi)\b/.test(normalize(previousUser.content))) {
     const procedure = reviewedDtuAnswer(previousUser.content);
@@ -597,7 +601,8 @@ export async function answerQuestion(
     signal?.throwIfAborted();
     // Keep the grounded lookup path available if planning is unavailable.
   }
-  const localFirst = web && !asksForWebEvidence(contextQuestion);
+  // A numbered notice gives both searches an exact anchor. Merge their evidence before drafting.
+  const localFirst = web && !noticeLookup && !asksForWebEvidence(contextQuestion);
   const searchWeb = () =>
     timeChatStage("search", "web", () =>
       searchUniversityWeb(contextQuestion, signal, searchQueries, question + " " + contextQuestion)).catch(() => null);
@@ -723,14 +728,16 @@ export async function groundAnswer(
     const generate = async (input: string) => {
       abortSignal.throwIfAborted();
       const phase = modelDeadline(12000, abortSignal);
-      const result = await timeChatStage("ai", "grounded_draft", () => mastra.getAgent("answer").generate(input, {
-        maxSteps: 1,
-        abortSignal: phase,
-        modelSettings: { maxOutputTokens: 2000, maxRetries: 0 },
-        structuredOutput: { schema: draftSchema, jsonPromptInjection: true },
-      }));
-      phase.throwIfAborted();
-      return result;
+      return timeChatStage("ai", "grounded_draft", async () => {
+        const result = await mastra.getAgent("answer").generate(input, {
+          maxSteps: 1,
+          abortSignal: phase,
+          modelSettings: { maxOutputTokens: 2000, maxRetries: 0 },
+          structuredOutput: { schema: draftSchema, jsonPromptInjection: true },
+        });
+        phase.throwIfAborted();
+        return result;
+      });
     };
     let draft: Draft | undefined = (await generate(payload)).object;
     // Only server-assigned citation numbers belong in the displayed prose.
@@ -851,16 +858,16 @@ export async function groundAnswer(
             citedSourceIds: c.evidence.map(({ sourceId }) => sourceId),
           })),
         });
-      const checked = await timeChatStage("verify", "grounded_answer", () => verificationMastra.getAgent("verifier").generate(
-        verificationInput,
-        {
+      const checked = await timeChatStage("verify", "grounded_answer", async () => {
+        const result = await verificationMastra.getAgent("verifier").generate(verificationInput, {
           maxSteps: 1,
           abortSignal: verificationSignal,
           modelSettings: { maxOutputTokens: 850, maxRetries: 0 },
           structuredOutput: { schema: verdictSchema, jsonPromptInjection: true },
-        },
-      ));
-      verificationSignal.throwIfAborted();
+        });
+        verificationSignal.throwIfAborted();
+        return result;
+      });
       const checks = checked.object?.checks || [];
       review = { attempt, complete: checked.object?.complete === true, checks };
       followUpSafe = checked.object?.followUpSafe === true;

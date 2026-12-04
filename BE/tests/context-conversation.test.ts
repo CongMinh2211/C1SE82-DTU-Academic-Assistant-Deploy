@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp, faqExplanationQuestion } from "../rag/context";
+import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp, faqExplanationQuestion, standaloneAcademicLookup } from "../rag/context";
 import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/retrieve";
 
 import { expandAcademicShorthand } from "../rag/academic-shorthand";
 import { conversationSummary } from "../rag/dialogue";
-import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
+import { reviewedDtuAnswer, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
 
 test("December 2026 separates permission to defend from graduation recognition", () => {
   const faq = "Sinh viên chưa có chứng chỉ GDQP-AN hoặc chưa đạt chuẩn Tin học/Ngoại ngữ có được bảo vệ KLTN không?";
@@ -22,6 +22,32 @@ import { answerLanguageForQuestion } from "../rag/translate-answer";
 type Turn = { role: "user" | "assistant"; content: string };
 const user = (content: string): Turn => ({role:"user",content});
 const ai = (content: string): Turn => ({role:"assistant",content});
+
+test("tra cứu thông báo có số xác định không cần mô hình phân loại, kể cả khi có lịch sử", () => {
+  const history = [user("Học phí K29 là bao nhiêu?")];
+  assert.equal(standaloneAcademicLookup("Thông báo 1411 ghi ngày nào bắt đầu thi tốt nghiệp?", history), true);
+  assert.equal(standaloneAcademicLookup("Vẫn theo 1411, em được xét vớt không?", history), true);
+  assert.equal(standaloneAcademicLookup("Theo thông báo 1411 em nên soạn mail như thế nào?", history), false);
+  assert.equal(standaloneAcademicLookup("Vậy em được xét không?", history), false);
+});
+
+test("Thông báo 1411 áp dụng điểm, xét vớt và lịch bảo vệ đúng phạm vi, đúng trang", () => {
+  const today = "2026-12-05";
+  const gpa = "Theo thông báo 1411 đợt tháng 12/2026, nếu chuyên ngành cho chọn thi hoặc khóa luận, GPA 3,10 và không nợ học phần thì em đạt mốc GPA chọn khóa luận chưa?";
+  const answer = reviewedThesisCase(gpa, undefined, today);
+  assert.match(answer?.content ?? "", /3,10\/4,00.*chưa đạt mốc GPA 3,20/);
+  assert.equal(answer?.citations[0].page, 3);
+  assert.match(reviewedThesisCase(gpa.replace("3,10", "3.25"), undefined, today)?.content ?? "", /3,25\/4,00.*\*\*đạt mốc GPA 3,20/);
+  assert.equal(reviewedThesisCase(gpa.replace("12/2026", "6/2027"), undefined, today), null);
+  assert.equal(reviewedThesisCase(gpa.replace("1411", "3122"), undefined, today), null);
+  const prerequisite = "Vậy nếu học 120 tín chỉ, còn 6 tín chỉ chưa hoàn thành và có F ở học phần tiên quyết thì được xét vớt không?";
+  assert.match(reviewedThesisCase(prerequisite, gpa, today)?.content ?? "", /6\/120.*5%.*không đạt điều kiện xét vớt/);
+  assert.equal(reviewedThesisCase(prerequisite, "Học phí DTU", today), null);
+  assert.equal(reviewedThesisCase(prerequisite.replace("có F", "không có F"), gpa, today), null);
+  const schedule = reviewedThesisCase("Thông báo 1411 ghi khung thời gian bảo vệ KLTN/ĐATN đợt tháng 12/2026 bắt đầu và kết thúc ngày nào?", undefined, today);
+  assert.match(schedule?.content ?? "", /20\/12\/2026 đến 23\/12\/2026.*không ghi riêng ngày bảo vệ KLTN/);
+  assert.equal(schedule?.citations[0].page, 2);
+});
 
 test("giải thích và hỏi nơi nộp tiếp nối chủ đề học vụ gần nhất", () => {
   const history = [user("Học phí K29 là bao nhiêu?"), ai("Mức phí là 100."),
