@@ -146,10 +146,9 @@ export async function reviewedGraduationExamSchedule(question: string, previousQ
     if (!aligned) return null;
     const first = plan.firstDay.split("-").reverse().join("/");
     const last = plan.lastDay.split("-").reverse().join("/");
-    const range = `**${first} đến ${last}**`;
     const reply = teachingFollowUp
-      ? `Bạn xem **lịch học cụ thể trên MyDTU**. Khung giảng dạy các học phần thi tốt nghiệp đợt tháng 12/2026 là ${range} [1].`
-      : `Theo mục 1.1.c của Thông báo 1411, các học phần thi tốt nghiệp đợt tháng 12/2026 bắt đầu học ngày **${first}**, giảng dạy đến **${last}**. Xem lịch từng học phần trên **MyDTU** [1].`;
+      ? `Bạn xem lịch học cụ thể trên MyDTU. Khung giảng dạy các học phần thi tốt nghiệp đợt tháng 12/2026 là ${first} đến ${last} [1].`
+      : `Theo mục 1.1.c của Thông báo 1411, các học phần thi tốt nghiệp đợt tháng 12/2026 bắt đầu học ngày ${first}, giảng dạy đến ${last}. Xem lịch từng học phần trên MyDTU [1].`;
     const answer = fromOfficialSource(graduationUrl, decemberNoticeTitle, "Mục 1.1.c · Thời gian giảng dạy học phần thi tốt nghiệp",
       `Thời gian tổ chức giảng dạy các học phần Thi tốt nghiệp từ ngày ${first} đến ngày ${last} theo lịch học trên hệ thống mydtu.`,
       decemberNoticeScope, reply, 2);

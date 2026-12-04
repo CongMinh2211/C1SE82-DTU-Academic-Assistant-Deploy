@@ -69,7 +69,7 @@ export function academicModel() {
       ?? (model === "qwen/qwen3.8-max:free" ? "qwen/qwen3.5-flash:free" : "");
     if (fast && fast !== model) add("savegate-fast", key, fast, url, 8000);
     add("savegate", key, model, url, 12000);
-    add("xkiro", process.env.XKIRO_API_KEY, "qwen/qwen3.8-max:free", "https://api.xkiro.com/v1");
+    add("xkiro", process.env.XKIRO_API_KEY, process.env.XKIRO_MODEL?.trim() || "qwen/qwen3.7-flash:free", "https://api.xkiro.com/v1");
     // A full SaveGate step must leave time for the next gateway inside the call deadline.
     for (const provider of providers.slice(0, -1)) {
       provider.modelSettings.timeout.stepMs = 3500;

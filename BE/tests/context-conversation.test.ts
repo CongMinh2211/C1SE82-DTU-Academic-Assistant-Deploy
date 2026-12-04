@@ -75,7 +75,7 @@ test("Thông báo 1411 tách lịch học từ 26/10 và lịch thi ngày 12/12"
   assert.equal(result.citations[0]?.page, 2);
   assert.match(result.citations[0]?.title ?? "", /1411/);
   const followUp = await reviewedGraduationExamSchedule("Còn lịch học cụ thể xem ở đâu?", question, today);
-  assert.match(followUp?.content ?? "", /^Bạn xem \*\*lịch học cụ thể trên MyDTU/);
+  assert.match(followUp?.content ?? "", /^Bạn xem lịch học cụ thể trên MyDTU/);
   assert.equal(await reviewedGraduationExamSchedule(question.replace("12/2026", "6/2027"), undefined, today), null);
   assert.equal(await reviewedGraduationExamSchedule(question.replace("1411", "1933"), undefined, today), null);
 });
