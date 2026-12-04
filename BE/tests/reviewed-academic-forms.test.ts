@@ -96,5 +96,45 @@ test("graduation notices do not substitute one month for another or price an uns
   const fee = reviewedExamFollowUp("phi bn?", [...history, user("con dot t9/2026?")], date);
   assert.equal(fee?.status, "partial");
   assert.match(fee?.citations[0].url ?? "", /639254021031138881/);
+  assert.match(fee?.content ?? "", /150\.000 đồng/);
+  assert.match(fee?.citations[1].url ?? "", /639031974186059635/);
   assert.doesNotMatch(fee?.content ?? "", /400\.000|12\/2026/);
+});
+
+test("exam review result follow-ups keep the exam and distinguish its result date from the submission window", () => {
+  const date = "2026-12-05";
+  const course = [user("pk diem thi kthp ntn"), user("nop don o dau va can ghi gi?")];
+  const courseResult = reviewedExamFollowUp("bao lau co kq?", course, date);
+  assert.equal(courseResult?.status, "partial");
+  assert.match(courseResult?.content ?? "", /không nêu thời gian trả kết quả/);
+  assert.match(courseResult?.citations[0].url ?? "", /300daotaotinchi\.pdf$/);
+  assert.equal(reviewedExamFollowUp("bao lau co kq?", [...course, user("lịch thi Toán")], date), null);
+
+  const vstep = "nop don pk vstep dot 05/09/2026 ntn?";
+  const vstepSubmit = reviewedExamFollowUp(vstep, [], date);
+  assert.match(vstepSubmit?.content ?? "", /phòng 501, tầng 5, cơ sở 254 Nguyễn Văn Linh/);
+  const vstepResult = reviewedExamFollowUp("khi nao co kq pk?", [user(vstep)], date);
+  assert.equal(vstepResult?.status, "partial");
+  assert.match(vstepResult?.content ?? "", /không nêu ngày trả kết quả/);
+  assert.equal(vstepResult?.citations[0].url, vstepSubmit?.citations[0].url);
+  assert.doesNotMatch(vstepResult?.content ?? "", /13\/09\/2026|137 Nguyễn Văn Linh/);
+
+  const grad = "nop don pk thi tn t9/2026 ntn?";
+  assert.match(reviewedExamFollowUp(grad, [], date)?.content ?? "", /137 Nguyễn Văn Linh/);
+  const gradResult = reviewedExamFollowUp("bn ngay co kq?", [user(grad)], date);
+  assert.equal(gradResult?.status, "answered");
+  assert.match(gradResult?.content ?? "", /sau ngày 25\/09\/2026/);
+  assert.match(gradResult?.content ?? "", /02\/10\/2026.*9 ngày theo lịch/);
+  assert.match(gradResult?.citations[1].url ?? "", /ID=11791/);
+  const beforePosting = reviewedExamFollowUp("bn ngay co kq?", [user(grad)], "2026-09-25");
+  assert.doesNotMatch(beforePosting?.content ?? "", /02\/10\/2026/);
+  const it = "nop don pk khao sat tin hoc t9/2026 ntn?";
+  assert.match(reviewedExamFollowUp("kq khi nao?", [user(it)], date)?.citations[1].url ?? "", /ID=11796/);
+
+  const dec = "con dot t12/2026 nop o dau?";
+  const history = [user(grad), user("bn ngay co kq?")];
+  assert.match(reviewedExamFollowUp(dec, history, date)?.content ?? "", /12\/2026.*chưa nêu nơi và cách nộp/);
+  const decResult = reviewedExamFollowUp("kq khi nao?", [...history, user(dec)], date);
+  assert.match(decResult?.content ?? "", /12\/2026.*chưa nêu ngày trả kết quả/);
+  assert.doesNotMatch(decResult?.content ?? "", /02\/10\/2026|137 Nguyễn Văn Linh/);
 });
