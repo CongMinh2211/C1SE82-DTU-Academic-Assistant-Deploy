@@ -25,3 +25,11 @@ test("a late tuition question gives the stated sanctions instead of inventing a 
   assert.match(answer?.citations[1].title ?? "", /4792/);
   assert.doesNotMatch(answer?.content ?? "", /\d[\d.,]+\s*đồng/);
 });
+
+test("DTU tuition reductions distinguish the student eligibility groups from the state policy", () => {
+  const answer = reviewedDtuAnswer("Có ngành nào được giảm học phí không", "2026-12-04");
+  assert.equal(answer?.status, "answered");
+  assert.match(answer?.content ?? "", /8 nhóm sinh viên, không phân theo ngành đào tạo/);
+  assert.match(answer?.citations[1].title ?? "", /1229/);
+  assert.match(answer?.citations[2].title ?? "", /Hướng dẫn/);
+});

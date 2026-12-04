@@ -5,6 +5,7 @@ const examForm = files + "lhss-duytan/639270716622922235-1.don-hoan-thithi-ghep.
 const septemberPlan = files + "set-duytan/639213515542522297-10392026tb-%C3%B0hdtkh-totnghiept92016.pdf";
 const paymentNotice = files + "is-duytan/639202195162387320-tbnophocphihki20262027.pdf";
 const discountNotice = files + "banctsv-duytan/639231725166627152-72fa7de7805fd7ae172250664fe91c3a.pdf";
+const discountRegulation = files + "set-duytan/639232625484706840-2024.-qd-1229-ban-hanh-quy-dinh-mien-giam-hoc-phi.pdf";
 const supportGuide = files + "banctsv-duytan/639234434308201253-huong-dan-thuc-hien-238-nam-hoc-2026-2027.pdf";
 const gradeRegulation = files + "kdientu-duytan/639133598114130843-5b942d2f-7c25-4eee-8a99-881612956e7aquidinhso3197vedaotaotinchitaidtu.pdf";
 const decemberInsurance = files + "ktiengtrung-duytan/upload/files/639318203899840790-aea4e99df0975d4afbde52f388428069.pdf";
@@ -75,19 +76,21 @@ export function reviewedAcademicSources(question: string, key: string, today: st
   }
   if (/^(?:(?:toi muon )?(?:huong dan|lam ho so) (?:ho tro )?(?:mien )?giam hoc phi|co nganh nao duoc (?:mien )?giam hoc phi khong)$/.test(key) &&
       today >= "2026-09-23") {
+    const asksByMajor = key.startsWith("co nganh nao");
     const answer = cite(discountNotice, "Thông báo xét giảm học phí năm học 2026–2027 – DTU",
       "Mục 1–3 · Đối tượng, hồ sơ và thời gian", "sinh viên hệ chính quy thuộc 8 nhóm đối tượng",
       "Đợt nhận hồ sơ xét giảm học phí năm học 2026–2027 theo thông báo này.",
-      `DTU xét giảm theo **nhóm đối tượng và giấy tờ chứng minh**, gồm 8 nhóm theo Điều 3 của Quyết định 1229/QĐ-ĐHDT. Hồ sơ gồm **đơn M01 và giấy tờ minh chứng**, nộp tại Phòng Tổng hợp của trường đào tạo [1]. Hạn của đợt này là **10/10/2026**${today > "2026-10-10" ? " và đã qua" : ""}. Nếu bạn đang tra diện miễn giảm hoặc hỗ trợ khác, xem thêm hướng dẫn thực hiện Nghị định 238 của DTU cho năm học 2026–2027 [2].`);
+      asksByMajor
+        ? "Trong **đợt xét giảm nội bộ của DTU năm học 2026–2027**, trường xét theo 8 nhóm sinh viên, không phân theo ngành đào tạo [1][2]. Ví dụ có sinh viên thuộc hộ nghèo, sinh viên mồ côi cả cha lẫn mẹ hoặc sinh viên học cùng lúc hai chương trình tại trường. Quy định còn xét kết quả học tập và rèn luyện năm liền trước [2]. Nếu hỏi diện hỗ trợ theo chính sách của Nhà nước, xem hướng dẫn thực hiện Nghị định 238 của DTU [3]."
+        : `DTU xét giảm theo **8 nhóm đối tượng** tại Điều 3 của Quyết định 1229. Kiểm tra diện áp dụng và kết quả học tập, rèn luyện của năm học liền trước [2]. Hồ sơ đợt 2026–2027 gồm **đơn M01 và giấy tờ minh chứng**, nộp tại Phòng Tổng hợp của trường đào tạo [1]. Hạn của đợt này là **10/10/2026**${today > "2026-10-10" ? " và đã qua" : ""}. Nếu tra diện miễn giảm hoặc hỗ trợ theo chính sách của Nhà nước, xem hướng dẫn thực hiện Nghị định 238 của DTU [3].`);
+    const regulation = cite(discountRegulation, "Quyết định 1229/QĐ-ĐHDT – Quy định miễn, giảm học phí đối với sinh viên hệ chính quy",
+      "Điều 3–4 · Đối tượng, mức giảm và thủ tục", "Căn cứ vào kết quả học tập và rèn luyện năm học liền kề trước đó",
+      "Áp dụng từ năm học 2025–2026 và được thông báo xét giảm 2026–2027 dẫn chiếu.", "", 3);
     const policy = cite(supportGuide, "Hướng dẫn miễn, giảm và hỗ trợ học phí năm học 2026–2027 – DTU",
       "Hướng dẫn thực hiện Nghị định 238/2025/NĐ-CP", "Chính sách học phí, miễn, giảm, hỗ trợ học phí",
       "Hướng dẫn năm học 2026–2027.", "");
-    answer.citations.push({ ...policy.citations[0], id: "2" });
-    if (!key.startsWith("co nganh nao")) return answer;
-    return {
-      ...answer, status: "partial", reason: "tuition_discount_program_unverified",
-      content: "Thông báo xét giảm năm học 2026–2027 yêu cầu đối chiếu **8 nhóm đối tượng và hồ sơ theo Quyết định 1229**. Chưa đủ căn cứ để nói mọi sinh viên một ngành cụ thể đều được giảm [1]. Với các diện miễn giảm và hỗ trợ theo Nghị định 238, xem hướng dẫn của DTU và đối chiếu diện áp dụng trước khi nộp [2].",
-    };
+    answer.citations.push({ ...regulation.citations[0], id: "2", pageEnd: 4 }, { ...policy.citations[0], id: "3" });
+    return answer;
   }
   if (/^(?:quy dinh danh gia diem hoc phan (?:tai dtu )?la gi|cach tinh diem hoc phan va quy doi diem chu nhu the nao)$/.test(key)) {
     const answer = cite(gradeRegulation, "Quy định 3197 về đào tạo theo tín chỉ – DTU",
