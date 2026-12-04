@@ -51,6 +51,8 @@ import { facultyDirectoryAnswer } from "./faculty-directory";
 import { mydtuGuideAnswer } from "./mydtu-guide";
 import { paymentGuideAnswer } from "./payment-guide";
 import { expandAcademicShorthand } from "./academic-shorthand";
+import { capabilityExplanationLocales, capabilityLocales } from "./reviewed-locales";
+import type { AnswerLanguage } from "./translate-answer";
 import { creditScopeAnswer, reviewedDtuAnswer } from "./reviewed-dtu-answer";
 import { lookupApprovedFaq } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
@@ -149,6 +151,7 @@ export function validateDraft(draft: Draft, evidence: Evidence[]) {
 }
 export type Answer = {
   content: string;
+  localizedContent?: Partial<Record<Exclude<AnswerLanguage, "auto">, string>>;
   status: string;
   citations: Citation[];
   retrieval: { chunkId: string; score: number }[];
@@ -163,6 +166,16 @@ export type Answer = {
   dialogueReview?: { allowed: boolean; reason: string }[];
   validationErrors?: string[];
 };
+
+function capabilityAnswer(english: boolean, repairing: boolean): Answer {
+  const vi = capabilitiesReply(false, repairing), en = capabilitiesReply(true, repairing);
+  return {
+    content: english ? en : vi,
+    localizedContent: { vi, en, ...capabilityLocales },
+    status: "conversation", citations: [], retrieval: [],
+    reason: "capabilities", webStatus: "not_needed",
+  };
+}
 function fallback(
   english: boolean,
   reason: string,
@@ -251,19 +264,14 @@ export async function answerQuestion(
   }
   if (!documentOnly && faqQuestion && asksCapabilities(faqQuestion)) {
     return {
-      content: english
-        ? "For example, if you ask how to register for courses, I can explain the steps and link to DTU's instructions. If you ask for help writing an email to a lecturer, I can draft it for you to review and send. You can ask a follow-up in the same chat without repeating the topic."
-        : "Ví dụ, nếu bạn hỏi cách đăng ký học phần, mình sẽ hướng dẫn từng bước và dẫn tài liệu DTU. Nếu bạn cần gửi email cho giảng viên, mình có thể soạn bản nháp để bạn xem lại rồi tự gửi. Bạn có thể hỏi tiếp trong cùng cuộc trò chuyện mà không cần nhắc lại chủ đề.",
+      content: capabilityExplanationLocales[english ? "en" : "vi"],
+      localizedContent: capabilityExplanationLocales,
       status: "conversation", citations: [], retrieval: [],
       reason: "capabilities_explanation", webStatus: "not_needed",
     };
   }
   if (!documentOnly && asksCapabilities(question))
-    return {
-      content: capabilitiesReply(english, isRepair(question, history)),
-      status: "conversation", citations: [], retrieval: [],
-      reason: "capabilities", webStatus: "not_needed",
-    };
+    return capabilityAnswer(english, isRepair(question, history));
   const studyReply = documentOnly ? null : structuredStudyPlan(question) ?? registrationInquiryDraft(question) ?? assignmentExtensionDraft(question) ?? capstoneRegistrationDraft(question);
   if (studyReply) return {
     content: studyReply, status: "conversation", citations: [], retrieval: [],
@@ -397,7 +405,7 @@ export async function answerQuestion(
   if (lecturer) return lecturer;
   const portal = portalAnswer(question);
   if (portal) return portal;
-  const directions = practicalDirections(question);
+  const directions = practicalDirections(faqQuestion || question);
   if (directions) return directions;
   const missingDetail = missingQuestionDetail(question, history);
   if (missingDetail) return { status:"clarification", content:missingDetail, citations:[], retrieval:[], reason:"needs_detail", webStatus:"not_needed" };
@@ -494,14 +502,7 @@ export async function answerQuestion(
       contextQuestion = question;
     searchQueries = plan.searchQueries;
     if (plan.mode === "capabilities")
-      return {
-        content: capabilitiesReply(english, isRepair(question, history)),
-        status: "conversation",
-        citations: [],
-        retrieval: [],
-        reason: "capabilities",
-        webStatus: "not_needed",
-      };
+      return capabilityAnswer(english, isRepair(question, history));
     if (
       plan.mode !== "lookup" &&
       !(plan.mode === "clarification" && tuitionQuestion(contextQuestion))

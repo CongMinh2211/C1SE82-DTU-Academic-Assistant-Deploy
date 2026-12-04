@@ -77,6 +77,18 @@ test("abbreviated course registration uses the reviewed PDF and keeps it in the 
   assert.deepEqual(summary.citations, answer.citations);
 });
 
+test("a repeated explanation keeps the original academic question and source", async () => {
+  const question = "giảng viên khoa đào tạo quốc tế";
+  const askMore = "cụ thể hơn được không";
+  const original = await answerQuestion(question, []);
+  const history = [{ role: "user" as const, content: question }, { role: "assistant" as const, ...original }];
+  const explained = await answerQuestion(askMore, history);
+  const again = await answerQuestion(askMore, [...history, { role: "user", content: askMore }, { role: "assistant", ...explained }]);
+  assert.equal(again.status, "answered");
+  assert.match(again.content, /Khoa Đào tạo Quốc tế/);
+  assert.deepEqual(again.citations, original.citations);
+});
+
 test("the general lecturer count uses the 2026 full-time figure, with 2025 as a historical lookup", () => {
   const answer = reviewedDtuAnswer("trường có bao nhiêu giảng viên", "2026-12-04");
   assert.match(answer?.content || "", /1\.013 giảng viên toàn thời gian/);

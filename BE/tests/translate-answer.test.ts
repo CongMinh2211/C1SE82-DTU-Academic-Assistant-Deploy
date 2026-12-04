@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { alreadyInLanguage, preservesReferences, translateAnswer } from "../rag/translate-answer";
 import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
+import { answerQuestion } from "../rag/answer";
+import { answerLanguageForQuestion } from "../rag/translate-answer";
 test("bản dịch phải giữ nguyên số, nguồn và đường dẫn", () => {
   const a="Học phí 2.000 đồng [1] https://example.edu.vn/";
   assert.equal(preservesReferences(a,"Fee 2.000 VND [1] https://example.edu.vn/"),true);
@@ -40,4 +42,43 @@ test("English payment instructions keep the literal Vietnamese transfer referenc
   assert.match(answer.content, /`nộp học phí HK I năm học 2026–2027`/);
   assert.equal(alreadyInLanguage(answer.content, "vi"), false);
   assert.deepEqual(await translateAnswer(answer.content, "en"), { text: answer.content, translated: false });
+});
+
+test("five languages select the same reviewed library and registration sources", async () => {
+  for (const [language, library, registration] of [
+    ["vi", "Thư viện DTU ở đâu?", "đkhp dtu ntn"],
+    ["en", "Where is the DTU library?", "How do I register for courses at DTU?"],
+    ["hi", "DTU का पुस्तकालय कहाँ है?", "DTU में पाठ्यक्रमों के लिए पंजीकरण कैसे करूँ?"],
+    ["ko", "DTU 도서관은 어디에 있나요?", "DTU 수강 신청은 어떻게 하나요?"],
+    ["zh", "DTU 的图书馆在哪里？", "在 DTU 如何选课？"],
+  ] as const) {
+    for (const [question, url, pages] of [
+      [library, /sbe\.duytan\.edu\.vn\/library-services\/19$/, 1],
+      [registration, /sotaydangkyhoctapsv\.pdf$/, 5],
+    ] as const) {
+      assert.equal(answerLanguageForQuestion("auto", question), language);
+      const answer = await answerQuestion(question, []);
+      assert.equal(answer.status, "answered", question);
+      assert.match(answer.citations[0]?.url ?? "", url);
+      assert.equal(answer.citations[0]?.page, pages);
+      const text = answer.localizedContent?.[language] ?? "";
+      assert.ok(alreadyInLanguage(text, language), question);
+      assert.match(text, /\[1\]/);
+    }
+  }
+});
+
+test("answering a translated capability follow-up keeps the same topic on every turn", async () => {
+  for (const [language, question, followUp] of [
+    ["hi", "आप क्या कर सकते हैं?", "फिर से समझाइए।"],
+    ["ko", "어떤 기능이 있나요?", "다시 설명해 주세요."],
+    ["zh", "你有什么功能？", "请再解释一下。"],
+  ] as const) {
+    const first = await answerQuestion(question, []);
+    const answer = await answerQuestion(followUp, [{ role: "user", content: question }, { role: "assistant", ...first }]);
+    assert.equal(first.reason, "capabilities");
+    assert.equal(answer.reason, "capabilities_explanation");
+    assert.ok(alreadyInLanguage(answer.localizedContent?.[language] ?? "", language));
+    assert.deepEqual(answer.citations, []);
+  }
 });

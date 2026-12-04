@@ -1,6 +1,7 @@
 // Mục đích file: Nhận diện cách hỏi và các trường hợp hội thoại; hạn chế trộn yêu cầu soạn thảo với tra cứu.
 import { normalize } from "./parser";
 import type { Citation } from "@/lib/contracts";
+import { reviewedIntent } from "./reviewed-locales";
 
 export type Turn = { role: "user" | "assistant"; content: string; citations?: Citation[] };
 
@@ -174,6 +175,7 @@ Mình chưa truy cập được điểm/hồ sơ riêng trên myDTU hay thực h
 }
 
 export function asksCapabilities(question: string) {
+  if (reviewedIntent(question) === "capabilities") return true;
   const text = normalize(question)
     .replace(/[!?.,;:…]/g, " ")
     .replace(/\s+/g, " ")

@@ -1,4 +1,5 @@
 import type { Answer } from "./answer";
+import { registrationLocales, reviewedIntent } from "./reviewed-locales";
 
 const files = "https://files01.duytan.edu.vn/svruploads/";
 const examForm = files + "lhss-duytan/639270716622922235-1.don-hoan-thithi-ghep.pdf";
@@ -19,11 +20,13 @@ const conductNotice = "https://khaothi.duytan.edu.vn/uploads/fc8e3cac-04a8-4a52-
 type CiteReviewedSource = (url: string, title: string, section: string, quote: string, scope: string, content: string, page?: number) => Answer;
 
 export function reviewedAcademicSources(question: string, key: string, today: string, cite: CiteReviewedSource): Answer | null {
-  if (/^(?:(?:cach|huong dan|quy trinh) )?dang ky (?:hoc phan|mon hoc)(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?(?: (?:ntn|nhu the nao|the nao|lam sao|sao))?$/.test(key)) {
-    return cite(registrationHandbook, "Sổ tay đăng ký học tập cho sinh viên chính quy – DTU",
+  if (reviewedIntent(question) === "registration" ||
+      /^(?:(?:cach|huong dan|quy trinh) )?dang ky (?:hoc phan|mon hoc)(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?(?: (?:ntn|nhu the nao|the nao|lam sao|sao))?$/.test(key)) {
+    const answer = cite(registrationHandbook, "Sổ tay đăng ký học tập cho sinh viên chính quy – DTU",
       "Hướng dẫn đăng ký · Quy trình thực hiện", "Đăng ký/Hủy lớp/Bỏ môn trên website https://mydtu.duytan.edu.vn",
       "Hướng dẫn chung cho sinh viên chính quy theo hệ tín chỉ. Lịch đăng ký theo thông báo từng học kỳ.",
       "Bạn đăng ký học phần trên **myDTU** trong đợt do trường thông báo [1].\n\n1. Đăng nhập [myDTU](https://mydtu.duytan.edu.vn) và chọn lớp phù hợp với chương trình, điều kiện tiên quyết và giới hạn tín chỉ.\n2. Khi đợt đăng ký kết thúc, điền Phiếu đăng ký môn học trong Sổ tay đăng ký học tập và gửi cố vấn học tập xem xét.\n3. Theo dõi lịch học và các thông báo trên myDTU. [1]", 5);
+    return { ...answer, localizedContent: { vi: answer.content, ...registrationLocales } };
   }
   const academicStanding = /^(?:(?:sinh vien (?:duoc )?)?xep (?:loai|hang) hoc luc(?: xuat sac gioi kha)?(?: (?:dua tren (?:thang diem nao|gi)|(?:tinh )?(?:nhu )?the nao|la gi))?|thang diem xep (?:loai|hang) hoc luc)(?: (?:tai |o )?dtu)?$/;
   if (today >= "2024-11-06" && academicStanding.test(key)) {

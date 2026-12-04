@@ -6,6 +6,7 @@ import {
   tuitionQuestion,
 } from "./retrieve";
 import type { Turn } from "./dialogue";
+import { reviewedIntent } from "./reviewed-locales";
 
 // Tìm các cách nói thường dùng khi sinh viên muốn hỏi tiếp thay vì bắt đầu chủ đề mới.
 const followsUp = (q: string) =>
@@ -205,9 +206,10 @@ export function asksForPreviousExample(question: string) {
 
 export function faqExplanationQuestion(question: string, history: Turn[]) {
   const isExplanation = (text: string) =>
-    /^(?:giai thich(?: ro| ky)? hon(?: cau tra loi vua roi)?|cu the(?: hon)?(?: duoc khong)?|(?:toi |minh |em )?chua hieu|explain (?:it|that|further))$/.test(followUpKey(text));
+    reviewedIntent(text) === "explanation" ||
+    /^(?:giai thich(?: ro| ky)? hon(?: cau tra loi vua roi)?|giai thich (?:lai|them)|cu the(?: hon)?(?: duoc khong)?|(?:toi |minh |em )?chua hieu|(?:please )?explain (?:it|that|further|again))$/.test(followUpKey(text));
   if (!isExplanation(question)) return undefined;
-  return history.filter((turn) => turn.role === "user" && !followUpFacet.test(followUpKey(turn.content))).at(-1)?.content;
+  return history.findLast(turn => turn.role === "user" && !isExplanation(turn.content) && !followUpFacet.test(followUpKey(turn.content)))?.content;
 }
 
 // Chỉ lấy chủ đề từ câu sinh viên đã hỏi trong hội thoại hiện tại. Không dùng nội dung AI làm bằng chứng.

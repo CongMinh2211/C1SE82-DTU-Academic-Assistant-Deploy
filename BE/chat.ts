@@ -174,12 +174,15 @@ export async function chat(request: Request) {
       const { translateAnswer, answerLanguageForQuestion } = await import("./rag/translate-answer");
       const preference = input.answerLanguage ? undefined : await row<{answer_language: import("./rag/translate-answer").AnswerLanguage}>("SELECT answer_language FROM user_language_preferences WHERE user_id=?", user.id);
       const targetLanguage = answerLanguageForQuestion(input.answerLanguage || preference?.answer_language || "auto", input.question);
-      const rendered = await translateAnswer(
+      const reviewedTranslation = !webNote && answer.content === rawAnswer.content
+        ? answer.localizedContent?.[targetLanguage]
+        : undefined;
+      const rendered = reviewedTranslation ?? (await translateAnswer(
         answer.content + webNote,
         targetLanguage,
         clientSignal,
         budgetMs - (Date.now() - started),
-      );
+      )).text;
       const qualityNote = answer.review
         ? `;review:${JSON.stringify({
             attempt: answer.review.attempt,
@@ -198,7 +201,7 @@ export async function chat(request: Request) {
             "UPDATE messages SET content=?,status=?,citations_json=? WHERE id=?",
           )
           .run(
-            rendered.text,
+            rendered,
             answer.status,
             JSON.stringify(answer.citations),
             input.requestId,
