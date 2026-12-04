@@ -68,6 +68,13 @@ test("xem câu trả lời ghi nhật ký mã lượt mà không sao chép nội
     detail: "{}",
   });
 });
+test("chat exposes stored response time and scopes it to the conversation owner", async () => {
+  const { conversationDetail } = await import("../chat");
+  await connection.prepare("UPDATE traces SET latency_ms=? WHERE id=?").run(1275, "trace");
+  assert.equal((await conversationDetail("conversation", "student")).messages[0].response_ms, 1275);
+  await assert.rejects(conversationDetail("conversation", "unknown"), /Không tìm thấy hội thoại/);
+});
+
 test("ẩn cả câu hỏi và câu trả lời khi hội thoại đã xóa", async () => {
   await connection
     .prepare("UPDATE conversations SET deleted_at=? WHERE id=?")

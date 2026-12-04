@@ -13,16 +13,27 @@ export function TypingDots() {
   );
 }
 
-export function WaitingAnswer({ onStop }: { onStop: () => void }) {
+export function useElapsedSeconds(startedAt?: string) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
-    const start = Date.now();
+    const timestamp = startedAt ? Date.parse(startedAt) : NaN;
+    const start = Number.isFinite(timestamp) ? timestamp : Date.now();
     const timer = window.setInterval(
-      () => setElapsed(Math.floor((Date.now() - start) / 1000)),
-      1000,
+      () => setElapsed(Math.max(0, Math.floor((Date.now() - start) / 1000))),
+      250,
     );
     return () => window.clearInterval(timer);
-  }, []);
+  }, [startedAt]);
+  return elapsed;
+}
+
+export function ProcessingElapsed({ startedAt }: { startedAt: string }) {
+  const elapsed = useElapsedSeconds(startedAt);
+  return <span className="answer-time">{elapsed}s</span>;
+}
+
+export function WaitingAnswer({ onStop }: { onStop: () => void }) {
+  const elapsed = useElapsedSeconds();
   return (
     <div className="answer-bubble loading-answer" role="status">
       <div className="waiting-copy">

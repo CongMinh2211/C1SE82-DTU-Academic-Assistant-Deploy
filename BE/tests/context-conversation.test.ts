@@ -142,3 +142,13 @@ test("Capstone 2 có mã học phần, điều kiện tiên quyết và nguồn 
   assert.equal(reviewedDtuAnswer("Lịch bảo vệ Capstone 2 tháng 12/2026"), null);
   assert.equal(reviewedDtuAnswer("Capstone 2 chương trình An ninh mạng"), null);
 });
+
+test("reviewed DTU form lookups cite only the matching PDF and keep their scope", () => {
+  assert.match(reviewedDtuAnswer("Mẫu đơn xin bảo lưu")?.citations[0].url || "", /Bao-luu\.pdf$/);
+  assert.match(reviewedDtuAnswer("mau don xin di hoc lai sau bao luu")?.content || "", /một học kỳ/);
+  assert.match(reviewedDtuAnswer("Mẫu đơn thôi học")?.citations[0].url || "", /Thoi-hoc\.pdf$/);
+  assert.match(reviewedDtuAnswer("thông báo nộp học phí HK1 2026-2027", "2026-12-04")?.citations[0].url || "", /tbnophocphihki20262027\.pdf$/);
+  assert.equal(reviewedDtuAnswer("quy trình đăng ký học lại một môn"), null);
+  assert.equal(reviewedDtuAnswer("thông báo nộp học phí HK2 2026-2027", "2026-12-04"), null);
+  assert.match(rewriteAcademicFollowUp("Mình cần làm bước gì tiếp theo theo nguồn vừa dùng?", [user("Mẫu đơn xin bảo lưu")]) || "", /Mẫu đơn xin bảo lưu/);
+});

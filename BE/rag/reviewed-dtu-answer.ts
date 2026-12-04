@@ -3,6 +3,8 @@ import { universityDate } from "./date";
 import { expandAcademicShorthand } from "./academic-shorthand";
 import { faqQuestionKey } from "./faq-answer";
 
+const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
+const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
 const graduationUrl = "https://files01.duytan.edu.vn/svruploads/set-duytan/639235058923923299-khtn122026.pdf";
 const physicalEducationForm = "https://files01.duytan.edu.vn/svruploads/gdtcqp-duytan/639033748103443609-gdtc-hoan-thi-va-thi-ghep.pdf";
 const capstoneUrl = "https://is.duytan.edu.vn/chuong-trinh-cmu/software-engineering/mo-ta-mon-hoc4dtup/mo-ta-mon-hoc-b09";
@@ -26,6 +28,38 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
   const key = faqQuestionKey(expandAcademicShorthand(question))
     .replace(/^(?:cho minh hoi|cho em hoi|minh muon hoi|em muon hoi|xin hoi) /, "")
     .replace(/(?: (?:voi|a|nhe|nhi|vay|ak))+$/, "");
+  if (/^(?:mau )?don (?:xin |de nghi )?bao luu(?: ket qua hoc tap)?(?: (?:o dau|tai o dau))?$/.test(key)) {
+    return fromOfficialSource(
+      academicFormsBase + "638961140798980768-2.Don-xin-Bao-luu.pdf", "Đơn đề nghị bảo lưu kết quả học tập – Khoa Đào tạo Quốc tế DTU",
+      "Ghi chú trên mẫu đơn", "SV nộp đơn tại Phòng Tổng hợp của Trường đào tạo",
+      "Mẫu đơn công khai của Khoa Đào tạo Quốc tế.",
+      "Bạn có thể tải mẫu Đơn đề nghị bảo lưu kết quả học tập của Khoa Đào tạo Quốc tế [1]. Điền thời gian xin bảo lưu, lý do, số kỳ đã học và đã đóng học phí. Mẫu có phần ký của sinh viên, phụ huynh và cố vấn học tập. Ghi chú trên mẫu hướng dẫn nộp tại Phòng Tổng hợp của Trường đào tạo.",
+    );
+  }
+  if (/^(?:mau )?don (?:xin |de nghi )?(?:xet )?(?:di )?hoc lai sau (?:khi )?(?:bao luu|nghi hoc|tam ngung hoc)(?: (?:o dau|tai o dau))?$/.test(key)) {
+    return fromOfficialSource(
+      academicFormsBase + "638961140799591021-3.Don-xin-Hoc-lai.pdf", "Đơn đề nghị xét học lại – Khoa Đào tạo Quốc tế DTU",
+      "Đơn đề nghị xét học lại", "ĐƠN ĐỀ NGHỊ XÉT HỌC LẠI",
+      "Mẫu dùng để xin trở lại học sau thời gian nghỉ, bảo lưu hoặc tạm ngưng.",
+      "Bạn có thể tải mẫu Đơn đề nghị xét học lại của Khoa Đào tạo Quốc tế [1]. Mẫu yêu cầu ghi lý do, thời gian đã nghỉ và thông tin quyết định bảo lưu hoặc tạm ngưng học nếu thuộc diện đó. Mẫu cũng ghi sinh viên nghỉ từ một học kỳ trở lên cần có xác nhận của địa phương hoặc cơ quan đang công tác.",
+    );
+  }
+  if (/^(?:mau )?don (?:xin |de nghi )?thoi hoc(?: (?:o dau|tai o dau))?$/.test(key)) {
+    return fromOfficialSource(
+      academicFormsBase + "638961140800108978-4.Don-xin-Thoi-hoc.pdf", "Đơn đề nghị thôi học – Khoa Đào tạo Quốc tế DTU",
+      "Ghi chú trên mẫu đơn", "SV nộp đơn tại Phòng Tổng hợp của Trường đào tạo",
+      "Mẫu đơn công khai của Khoa Đào tạo Quốc tế.",
+      "Bạn có thể tải mẫu Đơn đề nghị thôi học của Khoa Đào tạo Quốc tế [1]. Điền thông tin sinh viên, ngành và lý do. Mẫu có phần xác nhận của phụ huynh và cố vấn học tập; ghi chú hướng dẫn nộp tại Phòng Tổng hợp của Trường đào tạo.",
+    );
+  }
+  if (today >= "2026-08-21" && /^(?:xin |cho minh )?thong bao (?:ve viec )?nop hoc phi (?:hk i|hk1|hk 1|hoc ky (?:i|1)) (?:nam hoc )?2026 2027(?: o dau)?$/.test(key)) {
+    return fromOfficialSource(
+      tuitionNoticeUrl, "Thông báo nộp học phí học kỳ I năm học 2026–2027 – PDF DTU",
+      "Thông báo nộp học phí học kỳ I", "V/v nộp học phí học kỳ I năm học 2026–2027",
+      "Thông báo áp dụng cho học kỳ I năm học 2026–2027.",
+      "Đây là thông báo nộp học phí học kỳ I năm học 2026–2027 của DTU [1]. Bạn xem thời hạn, đối tượng và cách nộp trong PDF. Khi thanh toán cho học kỳ khác, dùng thông báo đúng học kỳ đang nộp.",
+    );
+  }
   if (today >= "2026-01-01" && /\bgiao duc the chat\b/.test(key)
       && /\b(?:hoan thi|thi ghep)\b/.test(key)
       && !/\b(?:20[0-9]{2}|le phi|bao nhieu tien|nop phi|lich thi ghep|thi ghep ngay nao)\b/.test(key)) {

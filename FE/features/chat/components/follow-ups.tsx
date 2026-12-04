@@ -15,6 +15,7 @@ export function ChatFollowUps({
     .replace(/[đĐ]/g, "d")
     .toLowerCase();
   const suggestions = [
+    [translated.summarize, "Tóm tắt đoạn chat trên"],
     [
       translated.explain,
       "Giải thích rõ hơn câu trả lời vừa rồi và giữ đúng nguồn nếu có.",
@@ -41,6 +42,8 @@ export function ChatFollowUps({
       "Điều kiện liên quan",
       "Những điều kiện liên quan đến nội dung vừa hỏi là gì?",
     ]);
+  if (/thu tuc|mau don|hoan thi|thi ghep|bao luu|thoi hoc|dang ky/.test(topic))
+    suggestions.push([translated.nextStep, "Mình cần làm bước gì tiếp theo theo nguồn vừa dùng?"]);
   return (
     <div className="chat-follow-ups" aria-label="Tiếp tục hội thoại">
       {suggestions.map(([label, question]) => (

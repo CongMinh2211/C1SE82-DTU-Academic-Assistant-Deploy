@@ -25,6 +25,7 @@ export type Message = {
   citations: Citation[];
   created_at: string;
   trace_id?: string;
+  response_ms?: number | null;
 };
 export type Conversation = {
   id: string;

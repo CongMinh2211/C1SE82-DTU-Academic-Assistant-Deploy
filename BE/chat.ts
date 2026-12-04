@@ -30,7 +30,9 @@ export async function conversationDetail(
   // Khôi phục danh sách citation từ JSON theo đúng thứ tự tin nhắn đã lưu.
   const messages = (
     await rows<StoredMessage>(
-      "SELECT * FROM messages WHERE conversation_id=? ORDER BY created_at,rowid",
+      `SELECT m.*, t.latency_ms AS response_ms
+       FROM messages m LEFT JOIN traces t ON t.id=m.trace_id AND t.conversation_id=m.conversation_id
+       WHERE m.conversation_id=? ORDER BY m.created_at,m.rowid`,
       conversationId,
     )
   ).map(({ citations_json, ...m }) => ({

@@ -110,9 +110,10 @@ export function vagueWithoutContext(question: string, history: Turn[]) {
   );
 }
 
-const followUpFacet = /^(?:tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?|giai thich(?: ro| ky)? hon(?: (?:giup|cho) (?:minh|toi|em))?|(?:toi |minh |em )?chua hieu|cho(?: minh| toi| em)? vi du(?: cu the)?|dieu kien lien quan|han (?:nop|chot)(?: la)? (?:khi nao|ngay nao)|nop (?:don |ho so )?o dau|can (?:nop |mang )?(?:nhung )?giay to gi|what is the deadline|explain (?:it|that|further)|where (?:do i|can i) (?:submit|apply))$/;
+const followUpFacet = /^(?:buoc tiep theo|tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?|giai thich(?: ro| ky)? hon(?: (?:giup|cho) (?:minh|toi|em))?|(?:toi |minh |em )?chua hieu|cho(?: minh| toi| em)? vi du(?: cu the)?|dieu kien lien quan|han (?:nop|chot)(?: la)? (?:khi nao|ngay nao)|nop (?:don |ho so )?o dau|can (?:nop |mang )?(?:nhung )?giay to gi|what is the deadline|explain (?:it|that|further)|where (?:do i|can i) (?:submit|apply))$/;
 
 const followUpButtons = new Map([
+  ["minh can lam buoc gi tiep theo theo nguon vua dung", "buoc tiep theo"],
   ["giai thich ro hon cau tra loi vua roi va giu dung nguon neu co", "giai thich ro hon"],
   ["toi chua hieu cau tra loi vua roi hay giai thich de hieu hon", "toi chua hieu"],
   ["cho vi du minh hoa de hieu cho cau tra loi vua roi ghi ro do la vi du va khong bia quy dinh", "cho vi du"],

@@ -6,7 +6,7 @@ import { routes } from "@/lib/routes";
 import type { Message } from "@/lib/contracts";
 import { useApp } from "@/components/app-provider";
 import { Status } from "@/components/live-shared";
-import { TypingDots } from "./waiting-answer";
+import { ProcessingElapsed, TypingDots } from "./waiting-answer";
 import { isGoogleMapsLink } from "@/lib/map-link";
 
 export function AnswerBubble({
@@ -32,6 +32,7 @@ export function AnswerBubble({
         <div className="answer-progress" role="status">
           <Status value={message.status} language={language} />
           <TypingDots />
+          <ProcessingElapsed startedAt={message.created_at} />
         </div>
       </div>
     );
@@ -57,7 +58,14 @@ export function AnswerBubble({
     <div
       className={`answer-bubble ${message.status === "insufficient" ? "fallback-answer" : ""}`}
     >
-      <Status value={message.status} language={language} />
+      <div className="answer-progress">
+        <Status value={message.status} language={language} />
+        {typeof message.response_ms === "number" && message.response_ms > 0 && (
+          <span className="answer-time">
+            {new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(message.response_ms / 1000)}s
+          </span>
+        )}
+      </div>
       <div className="answer-text">
         {parts.map((part, i) => {
           // Chỉ biến số trích dẫn có thật thành liên kết xem nguồn.

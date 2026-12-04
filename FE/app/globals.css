@@ -3274,6 +3274,11 @@ textarea:focus,
   align-items: center;
   gap: 10px;
 }
+.answer-time {
+  color: #526582;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .typing-dots {
   display: inline-flex;
   gap: 4px;
