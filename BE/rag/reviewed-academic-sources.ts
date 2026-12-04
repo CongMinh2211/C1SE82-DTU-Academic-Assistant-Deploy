@@ -237,13 +237,14 @@ export function reviewedAcademicSources(question: string, key: string, today: st
     answer.citations.push({ ...directory.citations[0], id: "2" });
     return answer;
   }
-  if (/^(?:thay )?huynh ba hieu co (?:o |tai )?truong nay khong$/.test(key)) {
-    const answer = cite(dtuContacts, "Danh bạ các đơn vị Đại học Duy Tân", "Liên hệ", "Danh bạ liên hệ",
-      "Đầu mối liên hệ để xác minh theo khoa.", "Mình chưa tìm thấy hồ sơ giảng viên DTU công khai mang đúng tên **Huỳnh Bá Hiệu**. Bạn cho mình biết khoa hoặc môn thầy dạy để tra đúng người, hoặc hỏi văn phòng khoa qua danh bạ DTU [1]. Nếu bạn muốn hỏi thầy **Huỳnh Bá Diệu**, Khoa Đào tạo Quốc tế có hồ sơ giảng viên mang tên đó [2].");
-    const similarName = cite("https://is.duytan.edu.vn/international-school/70-huynh-ba-dieu",
+  if (/^(?:thay )?huynh ba hieu (?:co (?:o |tai |day (?:o |tai )?|phai la giang vien )?(?:truong nay|dtu|dai hoc duy tan) khong|thuoc khoa nao(?: (?:o |tai )?(?:dtu|dai hoc duy tan))?)$/.test(key)) {
+    const answer = cite("https://is.duytan.edu.vn/international-school/70-huynh-ba-dieu",
       "Hồ sơ Huỳnh Bá Diệu – Khoa Đào tạo Quốc tế DTU", "Họ tên và vị trí", "Huỳnh Bá Diệu · Giảng viên",
-      "Hồ sơ công khai của Huỳnh Bá Diệu.", "");
-    answer.citations.push({ ...similarName.citations[0], id: "2" });
+      "Hồ sơ công khai của Huỳnh Bá Diệu, một tên khác với tên trong câu hỏi.",
+      "Mình chưa xác minh được **Huỳnh Bá Hiệu** là giảng viên DTU hoặc công tác ở khoa nào. Hồ sơ công khai của **Khoa Đào tạo Quốc tế** ghi tên giảng viên **TS. Huỳnh Bá Diệu** [1]. Nếu bạn nhớ tên môn thầy Hiệu dạy, mình có thể tra theo môn. Bạn cũng có thể hỏi văn phòng khoa qua danh bạ DTU [2].");
+    const contacts = cite(dtuContacts, "Danh bạ các đơn vị Đại học Duy Tân", "Liên hệ", "Danh bạ liên hệ",
+      "Đầu mối liên hệ để xác minh theo khoa.", "");
+    answer.citations.push({ ...contacts.citations[0], id: "2" });
     return { ...answer, status: "clarification", reason: "lecturer_unit_required" };
   }
   if (/^\s*टीचर सान्ह का फ़ोन नंबर[?？]?\s*$/u.test(question)) {

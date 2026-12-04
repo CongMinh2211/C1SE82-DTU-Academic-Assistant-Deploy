@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { creditScopeAnswer, reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
+import { answerQuestion } from "../rag/answer";
 
 test("BHYT deadlines follow the collection round and publication date", () => {
   const general = "Theo thông báo BHYT sinh viên năm học 2026–2027, hạn nộp là khi nào?";
@@ -45,11 +46,23 @@ test("DTU contact answers match the named lecturer and cite the source of the co
   assert.match(phone?.content ?? "", /0985 001 291/);
   assert.match(phone?.citations[0].url ?? "", /dscap1-22026/);
   assert.match(phone?.citations[1].quote ?? "", /0985\.001\.291/);
-  const unverified = reviewedDtuAnswer("thầy Huỳnh Bá Hiệu có ở trường này không?");
-  assert.equal(unverified?.status, "clarification");
-  assert.match(unverified?.content ?? "", /chưa tìm thấy.*Huỳnh Bá Hiệu/);
-  assert.match(unverified?.content ?? "", /Nếu bạn muốn hỏi thầy \*\*Huỳnh Bá Diệu/);
-  assert.doesNotMatch(unverified?.content ?? "", /@|\b0\d{9}\b/);
+});
+
+test("explicit DTU and contextual queries distinguish the unverified name from the sourced lecturer", async () => {
+  for (const question of [
+    "thầy Huỳnh Bá Hiệu có ở trường này không?",
+    "thầy Huỳnh Bá Hiệu có ở DTU không?",
+    "Huỳnh Bá Hiệu thuộc khoa nào ở Đại học Duy Tân?",
+  ]) {
+    const answer = await answerQuestion(question, [], true);
+    assert.equal(answer.status, "clarification");
+    assert.equal(answer.reason, "lecturer_unit_required");
+    assert.match(answer.content, /chưa xác minh được.*Huỳnh Bá Hiệu/);
+    assert.match(answer.content, /Khoa Đào tạo Quốc tế.*Huỳnh Bá Diệu/);
+    assert.match(answer.citations[0].url ?? "", /70-huynh-ba-dieu/);
+    assert.equal(answer.webStatus, "not_needed");
+    assert.doesNotMatch(answer.content, /@|\b0\d{9}\b/);
+  }
 });
 
 test("a bare credit question offers sourced semester limits without guessing the intended total", () => {
