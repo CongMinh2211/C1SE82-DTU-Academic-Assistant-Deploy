@@ -99,6 +99,34 @@ try{
    await page.goto(origin+'/quan-tri/tai-lieu');assert.equal(new URL(page.url()).pathname,email.startsWith('admin')?'/quan-tri/tai-lieu':'/sinh-vien');await context.close();
   }
  });
+ await check('Student FAQ finds verified forms without an AI request',async()=>{
+  const context=await browser.newContext();
+  const page=await context.newPage();
+  let chatRequests=0;
+  page.on('request',request=>{if(request.url().endsWith('/api/app/chat')) chatRequests++;});
+  await page.goto(origin+'/dang-nhap');
+  await login(page);
+  await page.waitForURL('**/sinh-vien');
+  await page.goto(origin+'/sinh-vien/faq');
+  const lookup=page.getByRole('region',{name:'Tìm biểu mẫu',exact:true});
+  const search=lookup.getByRole('searchbox',{name:'Tên mẫu hoặc thủ tục'});
+  for(const [query,filename] of [
+   ['giay xac nhan dang hoc','hethongcapgiayxacnhan'],
+   ['xac nhan dang hoc tra no','mau-giay-xac-nhan-dang-hoc-thi-tra-no.pdf'],
+   ['in bang diem','don-de-nghi-dang-ky-in-bang-diem'],
+   ['rut hoc phan','9.don-dang-ky-vuot-rut-chuyen-lop'],
+   ['phuc khao','12.don-xin-xem-xet-bai-thi'],
+  ]){
+   await search.fill(query);
+   const link=lookup.getByRole('link',{name:'Mở PDF chính thức'});
+   await link.waitFor();
+   assert.ok((await link.getAttribute('href')).includes(filename));
+  }
+  await search.fill('không có mẫu này');
+  await lookup.getByRole('status').getByText('Chưa tìm thấy mẫu phù hợp.').waitFor();
+  assert.equal(chatRequests,0);
+  await context.close();
+ });
  await check('AI failure keeps draft; reload never automatically sends again',async()=>{
   const context=await browser.newContext();const page=await context.newPage();const requests=await mockChat(context,true);
   await page.goto(origin);await page.locator('#home-question').fill('Học phí');await page.locator('.question-composer button[type=submit]').click();await page.waitForURL('**/dang-nhap');await login(page);await page.waitForURL('**/sinh-vien/hoi-dap');await page.locator('.form-error[role=alert]').waitFor();

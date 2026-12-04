@@ -7,6 +7,7 @@ import { routes } from "@/lib/routes";
 import { useResource } from "@/lib/api-client";
 import type { FaqRecord } from "@/lib/contracts";
 import { faqMatches } from "@/lib/faq-search";
+import { AcademicFormLookup } from "./academic-form-lookup";
 import { ResourceState, topics } from "@/components/live-shared";
 import {
   Badge,
@@ -56,6 +57,7 @@ export function StudentFaq() {
         </div>
         <CampusImage variant="faq" />
       </section>
+      <AcademicFormLookup />
       <Card>
         <div className="filter-row">
           <SearchInput

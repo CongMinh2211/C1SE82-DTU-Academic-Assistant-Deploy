@@ -2,6 +2,7 @@ import type { Answer } from "./answer";
 import { universityDate } from "./date";
 import { expandAcademicShorthand } from "./academic-shorthand";
 import { faqQuestionKey } from "./faq-answer";
+import { findAcademicForm } from "../../FE/lib/academic-forms";
 
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
@@ -28,6 +29,12 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
   const key = faqQuestionKey(expandAcademicShorthand(question))
     .replace(/^(?:cho minh hoi|cho em hoi|minh muon hoi|em muon hoi|xin hoi) /, "")
     .replace(/(?: (?:voi|a|nhe|nhi|vay|ak))+$/, "");
+  const form = findAcademicForm(key);
+  if (form) {
+    const page = form.id === "course" && !/\brut\b/.test(key) ? 5 : form.page;
+    return fromOfficialSource(form.url, form.sourceTitle, form.title, form.quote, form.scope,
+      `${form.instructions} [1]\n\n${form.scope}`, page);
+  }
   if (/^(?:mau )?don (?:xin |de nghi )?bao luu(?: ket qua hoc tap)?(?: (?:o dau|tai o dau))?$/.test(key)) {
     return fromOfficialSource(
       academicFormsBase + "638961140798980768-2.Don-xin-Bao-luu.pdf", "Đơn đề nghị bảo lưu kết quả học tập – Khoa Đào tạo Quốc tế DTU",

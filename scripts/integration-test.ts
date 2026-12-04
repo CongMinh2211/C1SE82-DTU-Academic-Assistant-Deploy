@@ -58,7 +58,9 @@ async function start() {
   });
   for (let i = 0; i < 150; i++) {
     try {
-      const r = await fetch(origin + "/api/health");
+      // Production readiness requires a configured AI provider and published
+      // sources. The isolated integration server creates its own fixtures.
+      const r = await fetch(origin + "/api/public/auth-config");
       if (r.ok) return;
     } catch {}
     if (server.exitCode !== null) throw new Error("Test server did not start");
