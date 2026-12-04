@@ -74,8 +74,8 @@ test("không biến câu hỏi thanh toán cụ thể thành câu hỏi bảng g
 
 test("tóm tắt và giải thích đúng đoạn chat trước, phân biệt yêu cầu tóm tắt tài liệu", () => {
   const history = [user("Đồ án Capstone 1"), ai("Đây là đồ án nhóm. [1]")];
-  assert.match(conversationSummary("Tóm tắt đoạn chat phía trên", history) || "", /Đồ án Capstone 1.*\n.*đồ án nhóm/);
-  assert.match(conversationSummary("Giải thích đoạn chat trên", history) || "", /^Giải thích đoạn chat/);
+  assert.match(conversationSummary("Tóm tắt đoạn chat phía trên", history)?.content || "", /Đồ án Capstone 1.*\n.*đồ án nhóm/);
+  assert.match(conversationSummary("Giải thích đoạn chat trên", history)?.content || "", /^Giải thích đoạn chat/);
   assert.equal(conversationSummary("Tóm tắt tài liệu về tốt nghiệp", history), null);
 });
 

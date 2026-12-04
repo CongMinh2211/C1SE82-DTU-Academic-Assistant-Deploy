@@ -87,7 +87,7 @@ export async function chat(request: Request) {
   const history = previous
         .filter((m) => m.status !== "processing" && m.status !== "error")
         .slice(-12)
-        .map((m) => ({ role: m.role, content: m.content.slice(0, 3500) }));
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 3500), citations: m.citations }));
   // Lưu câu hỏi và trạng thái đang xử lý trong cùng giao dịch để tránh ghi thiếu lượt chat.
   const traceId = id();
   const duplicateConversationId = await db().transaction(async () => {

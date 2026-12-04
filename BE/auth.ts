@@ -1,6 +1,6 @@
 // Mục đích file: Cấu hình xác thực tài khoản, phiên đăng nhập và các tùy chọn bảo mật của ứng dụng.
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, emailOTP } from "better-auth/plugins";
 import { authDatabase } from "./db";
 import { appUrl, appOrigins, requiredEnv } from "./config";
@@ -22,6 +22,17 @@ function createAuth() {
     database: authDatabase(),
     trustedOrigins: appOrigins,
     socialProviders: google ? { google } : {},
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-up/email") return;
+        const name = profileSchema.shape.name.safeParse(ctx.body?.name);
+        if (!name.success)
+          throw new APIError("BAD_REQUEST", { message: "Họ tên cần từ 2 đến 100 ký tự hợp lệ." });
+        if (typeof ctx.body?.password === "string" && ctx.body.password.trim().length < 12)
+          throw new APIError("BAD_REQUEST", { message: "Vui lòng nhập mật khẩu từ 12 ký tự, không tính khoảng trắng ở hai đầu." });
+        return { context: { body: { ...ctx.body, name: name.data } } };
+      }),
+    },
     // Chỉ liên kết cùng email sau khi cả tài khoản cũ và email Google đã được xác minh.
     account: { accountLinking: { enabled: true, disableImplicitLinking: false, requireLocalEmailVerified: true, trustedProviders: [] } },
     emailAndPassword: {

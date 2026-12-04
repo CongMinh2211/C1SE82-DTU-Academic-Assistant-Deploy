@@ -1,7 +1,8 @@
 // Mục đích file: Nhận diện cách hỏi và các trường hợp hội thoại; hạn chế trộn yêu cầu soạn thảo với tra cứu.
 import { normalize } from "./parser";
+import type { Citation } from "@/lib/contracts";
 
-export type Turn = { role: "user" | "assistant"; content: string };
+export type Turn = { role: "user" | "assistant"; content: string; citations?: Citation[] };
 
 // Chỉ nhắc đúng lượt người dùng đã gửi trong hội thoại hiện tại, không đoán lịch sử khác.
 export function conversationRecall(question: string, history: Turn[]): string | null {
@@ -12,7 +13,7 @@ export function conversationRecall(question: string, history: Turn[]): string | 
 }
 
 // Tóm lược trích xuất từ hội thoại, không gọi tìm web hay suy diễn quy định mới.
-export function conversationSummary(question: string, history: Turn[]): string | null {
+export function conversationSummary(question: string, history: Turn[]): { content: string; citations: Citation[] } | null {
   const q = normalize(question).replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
   const refersToChat = /\b(?:doan chat|cuoc chat|cuoc hoi thoai|hoi thoai|noi dung (?:da|vua) (?:trao doi|noi)|doan tren|phan tren|(?:this|our|the) (?:chat|conversation)|(?:the|your) (?:above|previous) (?:answer|message|reply))\b/.test(q);
   const summary = /^(?:(?:hay|giup|ban|vui long|please) )*(?:tom tat|summari[sz]e|summary)\b/.test(q);
@@ -20,22 +21,32 @@ export function conversationSummary(question: string, history: Turn[]): string |
   if (!(summary && (refersToChat || /^(?:hay |giup |please )?(?:tom tat|summari[sz]e|summary)$/.test(q))) && !(explain && refersToChat)) return null;
 
   const clean = (text: string) => text.replace(/\[\d+\]/g, "").trim();
-  const exchanges: { question: string; answer?: string }[] = [];
+  const exchanges: { question: string; answer?: Turn }[] = [];
   for (const turn of history) {
     if (turn.role === "user") {
       if (/^(?:(?:hay|giup|please) )*(?:tom tat|summari[sz]e|summary)\b/.test(normalize(turn.content)) || /^(?:giai thich|explain).*\b(?:doan chat|hoi thoai|chat|conversation)\b/.test(normalize(turn.content))) continue;
       exchanges.push({ question: turn.content });
     } else if (exchanges.length && !/^(?:Tóm tắt nội dung|Giải thích đoạn chat|Mình đang gặp lỗi|Mình chưa kịp|Dịch vụ AI tạm thời)/.test(turn.content)) {
-      exchanges.at(-1)!.answer = turn.content;
+      exchanges.at(-1)!.answer = turn;
     }
   }
-  if (!exchanges.length) return "Chưa có nội dung trước đó trong cuộc hội thoại này.";
+  const citations: Citation[] = [];
+  if (!exchanges.length) return { content: "Chưa có nội dung trước đó trong cuộc hội thoại này.", citations };
   const points = exchanges.slice(explain ? -1 : -3).map(({ question, answer }) => {
-    const lines = clean(answer || "").split(/\n+/).map(line => line.trim()).filter(Boolean);
-    const details = lines.slice(0, explain ? 5 : 3).join("\n").slice(0, explain ? 900 : 540);
+    const lines = (answer?.content || "").split(/\n+/).map(line => line.trim()).filter(Boolean);
+    const details = lines.slice(0, explain ? 5 : 3).join("\n").slice(0, explain ? 900 : 540)
+      .replace(/\[\d*$/, "").replace(/\[(\d+)\]/g, (_, localId: string) => {
+        const source = answer?.citations?.find(citation => citation.id === localId);
+        if (!source) return "";
+        const existing = citations.find(citation => citation.chunkId === source.chunkId && citation.page === source.page && citation.quote === source.quote);
+        if (existing) return `[${existing.id}]`;
+        const id = String(citations.length + 1);
+        citations.push({ ...source, id });
+        return `[${id}]`;
+      });
     return `• Bạn hỏi: ${clean(question).slice(0, 250)}${details ? "\n  Nội dung đã trao đổi: " + details : ""}`;
   });
-  return `${explain ? "Giải thích đoạn chat vừa rồi" : "Tóm tắt nội dung đã trao đổi gần đây"}\n\n${points.join("\n\n")}`;
+  return { content: `${explain ? "Giải thích đoạn chat vừa rồi" : "Tóm tắt nội dung đã trao đổi gần đây"}\n\n${points.join("\n\n")}`, citations };
 }
 
 export function accountNameReply(question: string, accountName: string | undefined): string | null {

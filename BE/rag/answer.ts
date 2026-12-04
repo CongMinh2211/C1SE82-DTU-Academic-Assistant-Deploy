@@ -213,7 +213,7 @@ function sourceFallback(question: string, evidence: Evidence[], english: boolean
 }
 export async function answerQuestion(
   question: string,
-  history: { role: "user" | "assistant"; content: string }[],
+  history: import("./dialogue").Turn[],
   web = true,
   signal?: AbortSignal,
   documentOnly = false,
@@ -223,7 +223,9 @@ export async function answerQuestion(
   signal?.throwIfAborted();
   const originalHistory = history;
   question = expandAcademicShorthand(question);
-  history = history.map(turn => turn.role === "user" ? { ...turn, content: expandAcademicShorthand(turn.content) } : turn);
+  history = history.map(({ role, content }) => ({ role, content: role === "user" ? expandAcademicShorthand(content) : content }));
+  const summary = conversationSummary(question, originalHistory);
+  if (summary) return {status:"conversation",...summary,retrieval:[],reason:"conversation_summary",webStatus:"not_needed"};
   const english = isEnglish(question);
   const studyReply = documentOnly ? null : sqlStudyPlan(question) ?? registrationInquiryDraft(question);
   if (studyReply) return {
@@ -246,8 +248,6 @@ export async function answerQuestion(
     }
   }
 
-  const summary = conversationSummary(question, originalHistory);
-  if (summary) return {status:"conversation",content:summary,citations:[],retrieval:[],reason:"conversation_summary",webStatus:"not_needed"};
   const recalled = conversationRecall(question, originalHistory);
   if (recalled) return {status:"conversation",content:recalled,citations:[],retrieval:[],reason:"conversation_recall",webStatus:"not_needed"};
   const nameReply = accountNameReply(question, accountName);
