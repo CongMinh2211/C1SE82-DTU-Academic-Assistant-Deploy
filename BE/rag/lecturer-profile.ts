@@ -18,7 +18,7 @@ export function directoryProfiles(text: string): LecturerProfile[] {
 export function findLecturer(question: string, profiles: LecturerProfile[]) {
   const q = normalize(question);
   // Chỉ nhận ý tra liên hệ/hồ sơ; yêu cầu soạn thư vẫn chuyển đến luồng hỗ trợ viết.
-  if (!/\b(thay|co|giang vien|email|lien he|ho so|sdt|dien thoai)\b/.test(q) || /\b(soan|viet|gui)\s+(email|mail|thu)\b/.test(q)) return null;
+  if (!/\b(thay|co|giang vien|email|lien he|ho so|sdt|dien thoai)\b/.test(q) || /\b(soan|viet|gui)\s+(e-?mail|gmail|mail|thu)\b/.test(q)) return null;
   // Ưu tiên họ tên đầy đủ trước khi bỏ các từ thông dụng: tên có thể chứa “Ly”, “Cô” hoặc danh xưng.
   const unique = [...new Map(profiles.map(p => [p.url, p])).values()];
   const fullMatches = unique.filter(p => {
@@ -74,7 +74,7 @@ export async function lecturerProfileAnswer(question: string, web: boolean, sign
   }
   if (!hasIntent && (normalize(nameOnly).split(/\s+/).length > 5 || !/^[\p{L} .'-]+$/u.test(nameOnly))) return null;
   // Hồ sơ DTU công khai đã đối chiếu đúng họ tên; thông tin chỉ thuộc trang này.
-  if (/\btrinh dinh thanh\b/.test(q) && !/\b(soan|viet|gui)\s+(email|mail|thu)\b/.test(q)) {
+  if (/\btrinh dinh thanh\b/.test(q) && !/\b(soan|viet|gui)\s+(e-?mail|gmail|mail|thu)\b/.test(q)) {
     const url = "https://xhnv.duytan.edu.vn/nhan-su/33-trinh-dinh-thanh";
     return { status:"answered", reason:"official_lecturer_profile", webStatus:"not_needed", retrieval:[],
       content:`Theo hồ sơ công khai DTU, thầy Trịnh Đình Thanh là giảng viên Khoa Khoa học Xã hội và Nhân văn.\nEmail: trinhdinhthanh@duytan.edu.vn\nĐiện thoại theo hồ sơ: 0236 382 7111, máy lẻ 223. [1]\n\nXem hồ sơ: ${url}`,

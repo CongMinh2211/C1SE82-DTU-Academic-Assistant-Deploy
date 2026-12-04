@@ -62,7 +62,7 @@ export function fillKnownEmailContext(
   history: Turn[],
 ) {
   if (
-    !/\b(?:soan|viet|draft|write)\b[\s\S]*\b(?:email|mail)\b/.test(
+    !/\b(?:soan|viet|draft|write)\b[\s\S]*\b(?:e-?mail|gmail|mail|thu)\b/.test(
       normalize(question),
     )
   )
@@ -161,5 +161,70 @@ export function registrationInquiryDraft(question: string) {
     "Em là [Họ và tên], mã sinh viên [Mã sinh viên], lớp [Lớp]. Em muốn hỏi về cách " + topic + " cho học phần [Tên hoặc mã học phần].",
     "Em mong Ban Đào tạo hướng dẫn kênh đăng ký, thời hạn và giấy tờ cần chuẩn bị nếu có.",
     "Em cảm ơn quý Ban.\nTrân trọng,\n[Họ và tên]",
+  ].join("\n\n");
+}
+
+const draftPrefix = /^(?:soạn|soan|viết|viet)(?:\s+(?:giúp|giup)(?:\s+(?:mình|minh|em|tôi|toi))?)?(?:\s+(?:một|mot))?\s+(?:e-?mail|gmail|mail|thư|thu)(?:\s+(?:ngắn|ngan))?(?=\s|$)/iu;
+const requestPurpose = /^(?:(?:để|de)\s+)?(?:xin|hỏi|hoi|nhờ|nho|hẹn|hen|báo|bao|mời|moi|góp|gop|trao đổi|trao doi|cảm ơn|cam on|xác nhận|xac nhan)(?:\s|$)/iu;
+
+function lecturerDraftRequest(question: string) {
+  const text = question.normalize("NFC").trim().replace(/[?.!]+$/u, "").trim();
+  if (!draftPrefix.test(text)) return null;
+  const tail = text.replace(draftPrefix, "").trim();
+  const delivery = /^(?:(?:gửi|gui|cho)\s+)?(thầy|thay|cô|co)\s+(.+)$/iu.exec(tail);
+  if (!delivery) return null;
+  const [, title, addressed] = delivery;
+  const words = addressed.trim().split(/\s+/);
+  const start = words.findIndex((_, i) => i > 0 &&
+    (requestPurpose.test(words.slice(i).join(" ")) || /^(?:về|ve)$/iu.test(words[i])));
+  const rawName = start < 0
+    ? words.join(" ").replace(/\s+(?:sao|như thế nào|nhu the nao|ạ|nhé|nhe|với|voi)$/iu, "")
+    : words.slice(0, start).join(" ");
+  if (!/^[\p{L}\p{M}]+(?: [\p{L}\p{M}]+){0,4}$/u.test(rawName)) return null;
+  const name = rawName.replace(/(^| )\p{L}/gu, letter => letter.toLocaleUpperCase("vi"));
+  return {
+    salutation: `${normalize(title) === "thay" ? "thầy" : "cô"} ${name}`,
+    purpose: start < 0 ? "" : words.slice(start).join(" "),
+  };
+}
+
+export function academicEmailDraft(question: string, history: Turn[]) {
+  const request = question.trim().normalize("NFC");
+  const normalizedDraft = request.replace(draftPrefix, "soạn email");
+  const existing = registrationInquiryDraft(normalizedDraft) ??
+    assignmentExtensionDraft(normalizedDraft) ??
+    capstoneRegistrationDraft(normalizedDraft);
+  if (existing) return existing;
+
+  let recipient = lecturerDraftRequest(request);
+  const suppliedPurpose = request.replace(/^(?:mục đích|muc dich|nội dung|noi dung)\s+(?:là|la)\s+/iu, "");
+  const looksLikeQuestion = /[?？]$|\b(?:bao nhieu|khi nao|o dau|the nao)\b/.test(normalize(suppliedPurpose));
+  if (!recipient && requestPurpose.test(suppliedPurpose) &&
+      (suppliedPurpose !== request || (!looksLikeQuestion && !/^xin (?:hỏi|hoi|chào|chao)(?:\s|$)/iu.test(request)))) {
+    const previous = history.findLast(turn => turn.role === "user");
+    const pending = previous && lecturerDraftRequest(previous.content);
+    if (pending && !pending.purpose) recipient = { ...pending, purpose: suppliedPurpose };
+  }
+  if (!recipient) return null;
+
+  const { salutation, purpose } = recipient;
+  const recipientTitle = salutation.split(" ", 1)[0];
+  const subject = purpose.replace(/^(?:để|de|về|ve)\s+/iu, "").replace(/[?.!]+$/u, "");
+  const capstone = capstoneRegistrationDraft(`soạn email gửi ${salutation} ${subject}`);
+  if (capstone) return capstone;
+  if (/^xin gia han nop bai(?: tap)?$/.test(normalize(subject))) {
+    const extension = assignmentExtensionDraft("soạn email xin gia hạn nộp bài");
+    return extension?.replace("Kính gửi [Tên giảng viên]", `Kính gửi ${salutation}`)
+      .replaceAll("thầy cô", recipientTitle) ?? null;
+  }
+  return [
+    `Tiêu đề: ${subject ? subject[0].toLocaleUpperCase("vi") + subject.slice(1) : "[Chủ đề cần trao đổi]"}`,
+    `Kính gửi ${salutation},`,
+    "Em là [Họ và tên], sinh viên lớp [Lớp hoặc học phần].",
+    subject
+      ? `Em viết email để ${requestPurpose.test(subject) ? subject[0].toLocaleLowerCase("vi") + subject.slice(1) : "trao đổi về " + subject}. Em mong ${recipientTitle} xem xét và hướng dẫn thêm ạ.`
+      : `Em viết email để trao đổi với ${recipientTitle} về [nội dung cụ thể]. Em mong ${recipientTitle} có thể hướng dẫn em về [điều em muốn hỏi hoặc đề nghị] ạ.`,
+    `Em cảm ơn ${recipientTitle}.\nTrân trọng,\n[Họ và tên]`,
+    ...(!subject ? ["Bạn có thể nhắn mục đích gửi thư để mình điền tiếp phần nội dung."] : []),
   ].join("\n\n");
 }

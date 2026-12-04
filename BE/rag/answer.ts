@@ -26,7 +26,7 @@ import {
   accountNameReply,
 } from "./dialogue";
 import type { Turn } from "./dialogue";
-import { assignmentExtensionDraft, capstoneRegistrationDraft, registrationInquiryDraft } from "./email-context";
+import { academicEmailDraft } from "./email-context";
 import {
   explicitTopicShift,
   asksForPreviousExample,
@@ -276,7 +276,7 @@ export async function answerQuestion(
   }
   if (!documentOnly && asksCapabilities(question))
     return capabilityAnswer(english, isRepair(question, history));
-  const studyReply = documentOnly ? null : structuredStudyPlan(question) ?? registrationInquiryDraft(question) ?? assignmentExtensionDraft(question) ?? capstoneRegistrationDraft(question);
+  const studyReply = documentOnly ? null : structuredStudyPlan(question) ?? academicEmailDraft(question, history);
   if (studyReply) return {
     content: studyReply, status: "conversation", citations: [], retrieval: [],
     reason: "study_support", webStatus: "not_needed",
