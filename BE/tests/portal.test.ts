@@ -2,6 +2,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { portalAnswer } from "../../BE/rag/portal";
+import { answerQuestion } from "../rag/answer";
+
+test("MyDTU access on behalf of a student explains the privacy boundary", () => {
+  const answer = portalAnswer("Bạn đăng nhập myDTU giúp mình để xem bảng điểm cá nhân được không?");
+  assert.equal(answer?.status, "conversation");
+  assert.match(answer.content, /không thể đăng nhập MyDTU thay bạn/);
+  assert.match(answer.content, /mật khẩu/);
+  assert.equal(portalAnswer("Làm sao để đăng nhập MyDTU và xem bảng điểm?")?.status, "answered");
+});
+
+test("assignment extension email uses placeholders without citing policies", async () => {
+  const answer = await answerQuestion("Soạn email xin giảng viên gia hạn nộp bài tập", [], false);
+  assert.equal(answer.status, "conversation");
+  assert.match(answer.content, /\[Tên giảng viên\]/);
+  assert.match(answer.content, /\[Lý do\]/);
+  assert.deepEqual(answer.citations, []);
+});
 // Câu hỏi chung về nộp học phí phải dẫn tới portal và thông báo có kỳ áp dụng.
 test("hướng dẫn nộp học phí dẫn tới portal và thông báo theo kỳ", () => {
   const answer = portalAnswer("nộp học phí sao");

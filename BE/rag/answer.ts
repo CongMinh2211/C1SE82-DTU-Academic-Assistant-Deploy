@@ -25,7 +25,7 @@ import {
   accountNameReply,
 } from "./dialogue";
 import type { Turn } from "./dialogue";
-import { registrationInquiryDraft } from "./email-context";
+import { assignmentExtensionDraft, registrationInquiryDraft } from "./email-context";
 import {
   explicitTopicShift,
   asksForWebEvidence,
@@ -227,7 +227,7 @@ export async function answerQuestion(
   const summary = conversationSummary(question, originalHistory);
   if (summary) return {status:"conversation",...summary,retrieval:[],reason:"conversation_summary",webStatus:"not_needed"};
   const english = isEnglish(question);
-  const studyReply = documentOnly ? null : sqlStudyPlan(question) ?? registrationInquiryDraft(question);
+  const studyReply = documentOnly ? null : sqlStudyPlan(question) ?? registrationInquiryDraft(question) ?? assignmentExtensionDraft(question);
   if (studyReply) return {
     content: studyReply, status: "conversation", citations: [], retrieval: [],
     reason: "study_support", webStatus: "not_needed",

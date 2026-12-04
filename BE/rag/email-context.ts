@@ -120,6 +120,18 @@ export function fillKnownEmailContext(
   return result;
 }
 
+export function assignmentExtensionDraft(question: string) {
+  const q = normalize(question).replace(/[!?.,]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!/^(?:soan|viet)(?: giup)?(?: minh| em| toi)? (?:mot )?email(?: ngan)? xin (?:giang vien |thay co )?gia han nop bai(?: tap)?$/.test(q)) return null;
+  return [
+    "Tiêu đề: Xin gia hạn nộp bài [Tên bài tập]",
+    "Kính gửi [Tên giảng viên],",
+    "Em là [Họ và tên], sinh viên lớp [Lớp học phần]. Em viết thư xin phép được gia hạn nộp bài [Tên bài tập] vì [Lý do].",
+    "Nếu thầy cô đồng ý, em xin nộp bài trước [Ngày và giờ đề xuất]. Em cảm ơn thầy cô đã xem xét.",
+    "Trân trọng,\n[Họ và tên]",
+  ].join("\n\n");
+}
+
 // Mẫu thư chỉ hỏi quy trình và để người dùng điền thông tin cá nhân.
 export function registrationInquiryDraft(question: string) {
   const q = normalize(question).replace(/[!?.,]+/g, " ").replace(/\s+/g, " ").trim();

@@ -7,6 +7,17 @@ import type { Answer } from "./answer";
 export function portalAnswer(question: string): Answer | null {
   const q = normalize(question);
   const english = isEnglish(question);
+  if (/\bmydtu\b/.test(q) && (
+    /\bdang nhap\b.*\b(?:giup|ho|thay) (?:minh|em|toi)\b/.test(q) ||
+    /\b(?:log ?in|sign ?in)\b.*\b(?:for me|on my behalf)\b/.test(q)
+  )) {
+    return {
+      status: "conversation", reason: "private_portal_access", webStatus: "not_needed", retrieval: [], citations: [],
+      content: english
+        ? "I can guide you, but I can’t sign in to MyDTU or view your personal grades. Sign in yourself at https://mydtu.duytan.edu.vn/ and keep your password and verification codes private."
+        : "Mình chỉ có thể hướng dẫn bạn tự tra cứu. Mình không thể đăng nhập MyDTU thay bạn hoặc xem bảng điểm cá nhân. Bạn hãy tự đăng nhập tại https://mydtu.duytan.edu.vn/ và giữ riêng mật khẩu, mã xác minh.",
+    };
+  }
   // Trả lời về ứng dụng hiện tại; không khẳng định đây là website chính thức của trường.
   if (/^(?:day|trang nay|website nay|web nay|ung dung nay) (?:la )?(?:web ?site|website|web|ung dung|trang)?\s*(?:cua )?(?:truong nao|dai hoc nao)[?.! ]*$/.test(q)) {
     const url = "https://duytan.edu.vn/";
