@@ -5,10 +5,10 @@ import { academicModel, modelDeadline } from "./model";
 import { isEnglish } from "./dialogue";
 export type AnswerLanguage = "auto" | "vi" | "en" | "hi" | "ko" | "zh";
 const labels = {vi:"Vietnamese",en:"English",hi:"Hindi",ko:"Korean",zh:"Simplified Chinese"} as const;
-// Địa danh là thông tin định vị: giữ nguyên chính tả để có thể tìm đường.
+// Giữ nguyên địa danh và các chuỗi cần chép chính xác, ví dụ nội dung chuyển khoản.
 export function protectLocations(text: string) {
   const saved: string[] = [];
-  const protectedText = text.replace(/Hòa Khánh Nam|Nguyễn Văn Linh|Quang Trung|Đà Nẵng/giu, match => {
+  const protectedText = text.replace(/`[^`\r\n]+`|Hòa Khánh Nam|Nguyễn Văn Linh|Quang Trung|Đà Nẵng/giu, match => {
     const token = `LOCATIONTOKEN${String.fromCharCode(65 + saved.length)}END`;
     saved.push(match);
     return token;
@@ -35,10 +35,10 @@ export function preservesReferences(original: string, translated: string): boole
   return !!translated.trim() && JSON.stringify(tokens(original)) === JSON.stringify(tokens(translated));
 }
 // Chỉ bỏ bước dịch khi có dấu hiệu rõ ràng câu trả lời đã dùng đúng ngôn ngữ.
-// Loại URL trước khi xét để tên miền không làm sai kết quả nhận diện.
+// Nhận diện theo phần văn bản, bỏ URL, trích dẫn và chuỗi phải chép nguyên văn.
 export function alreadyInLanguage(text: string, target: AnswerLanguage): boolean {
   if (target === "auto") return true;
-  const sample = text.replace(/https?:\/\/\S+|\[\d+\]/g, " ");
+  const sample = text.replace(/https?:\/\/\S+|\[\d+\]|`[^`\r\n]+`/g, " ");
   if (target === "ko") return (sample.match(/\p{Script=Hangul}/gu) || []).length >= 4;
   if (target === "zh") return (sample.match(/\p{Script=Han}/gu) || []).length >= 4 && !/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(sample);
   if (target === "hi") return (sample.match(/[\u0900-\u097F]/g) || []).length >= 8;

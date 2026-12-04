@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { alreadyInLanguage, preservesReferences, translateAnswer } from "../rag/translate-answer";
+import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
 test("bản dịch phải giữ nguyên số, nguồn và đường dẫn", () => {
   const a="Học phí 2.000 đồng [1] https://example.edu.vn/";
   assert.equal(preservesReferences(a,"Fee 2.000 VND [1] https://example.edu.vn/"),true);
@@ -24,4 +25,12 @@ test("an accented Vietnamese word at a token boundary skips unnecessary translat
   const answer = "Trung tâm Giáo dục thể chất – Quốc phòng DTU có văn phòng tại 120 Hoàng Minh Thảo, Hòa Khánh Nam, Đà Nẵng [1].";
   assert.equal(alreadyInLanguage(answer, "vi"), true);
   assert.deepEqual(await translateAnswer(answer, "vi"), { text: answer, translated: false });
+});
+
+test("English payment instructions keep the literal Vietnamese transfer reference without translation", async () => {
+  const answer = reviewedDtuAnswer("For the 2026-2027 academic year, I need to provide the payment reference details.", "2026-12-04");
+  assert.ok(answer);
+  assert.match(answer.content, /`nộp học phí HK I năm học 2026–2027`/);
+  assert.equal(alreadyInLanguage(answer.content, "vi"), false);
+  assert.deepEqual(await translateAnswer(answer.content, "en"), { text: answer.content, translated: false });
 });

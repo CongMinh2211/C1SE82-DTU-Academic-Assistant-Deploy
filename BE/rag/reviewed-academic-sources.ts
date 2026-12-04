@@ -55,7 +55,7 @@ export function reviewedAcademicSources(question: string, key: string, today: st
   if (today >= "2026-08-21" && (/\bpayment reference details\b/.test(key) && /\b2026 2027\b/.test(key) ||
       /^(?:noi dung (?:dien de |ghi khi )?(?:chuyen khoan |nop )?hoc phi|(?:ghi|dien) (?:gi|noi dung gi) (?:khi|de) nop hoc phi)$/.test(key))) {
     const content = /\bpayment reference\b/.test(key)
-      ? "For semester 1 of 2026–2027, enter the full student ID, the student's full name, and «nộp học phí HK I năm học 2026–2027» in the bank transfer reference [1]. Use the wording in the notice for the semester you are paying. Check the amount in MyDTU."
+      ? "For semester 1 of 2026–2027, enter the full student ID, the student's full name, and `nộp học phí HK I năm học 2026–2027` in the bank transfer reference [1]. Use the wording in the notice for the semester you are paying. Check the amount in MyDTU."
       : "Nếu đang nộp học phí **học kỳ I năm học 2026–2027**, ghi: **[MSSV đầy đủ] [Họ và tên] nộp học phí HK I năm học 2026–2027** [1]. Khi nộp học kỳ khác, dùng nội dung trong thông báo của học kỳ đó và kiểm tra khoản cần nộp trên MyDTU.";
     return cite(paymentNotice, "Thông báo nộp học phí học kỳ I năm học 2026–2027 – DTU",
       "Mục 3.1 · Chuyển khoản", "Mã số sinh viên (ghi đầy đủ) + Họ và tên sinh viên",
