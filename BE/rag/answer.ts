@@ -40,7 +40,7 @@ import {
   vagueWithoutContext,
 } from "./context";
 import { universityDate } from "./date";
-import { registrationFormHtml } from "./form-draft";
+import { courseRegistrationFormDetails, registrationFormHtml, starterHtmlPage } from "./form-draft";
 import { tuitionCatalogueAnswer, tuitionCatalogueLookup, tuitionLookupSpec, tuitionTableAnswer } from "./tuition";
 import { examDirectoryAnswer } from "./exam-directory";
 import { portalAnswer } from "./portal";
@@ -331,12 +331,13 @@ export async function answerQuestion(
   const creditScope = history.length ? null : creditScopeAnswer(question);
   if (creditScope) return creditScope;
   const form = registrationFormContext(question, history);
-  if (form === "html") return {
-    status: "conversation", content: registrationFormHtml(false), citations: [], retrieval: [],
+  if (form === "html" || form === "html-page") return {
+    status: "conversation", content: form === "html" ? registrationFormHtml(false) : starterHtmlPage, citations: [], retrieval: [],
     reason: "html_form_draft", webStatus: "not_needed",
   };
   if (form) {
     const source = reviewedDtuAnswer("mẫu đăng ký học phần");
+    if (source && form === "course-details") return { ...source, content: courseRegistrationFormDetails };
     if (source) return form === "course-pdf" ? source : {
       ...source, content: registrationFormHtml(true), reason: "html_form_draft",
     };

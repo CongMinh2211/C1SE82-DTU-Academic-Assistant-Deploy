@@ -1,3 +1,25 @@
+export const starterHtmlPage = [
+  "Lưu ví dụ này thành `index.html` rồi mở bằng trình duyệt. Thẻ `<h1>` tạo tiêu đề và `<p>` tạo đoạn văn.",
+  "",
+  "```html",
+  "<!doctype html>",
+  '<html lang="vi">',
+  '<meta charset="utf-8">',
+  "<title>Trang đầu tiên</title>",
+  "<h1>Xin chào!</h1>",
+  "<p>Đây là trang HTML đầu tiên của mình.</p>",
+  "</html>",
+  "```",
+].join("\n");
+
+export const courseRegistrationFormDetails = [
+  "Mở **trang 1** của PDF để điền Phiếu đăng ký học phần [1].",
+  "",
+  "1. Ghi học kỳ, năm học, thông tin sinh viên, ngành, chuyên ngành và số tín chỉ đã đăng ký.",
+  "2. Ghi lý do và điền mỗi học phần vào một dòng. Ví dụ, một dòng có dạng `[Mã học phần] | [Tên học phần] | [Số tín chỉ] | [Mã lớp]`.",
+  "3. Ký ở ô Sinh viên rồi nộp tại **Phòng Tổng hợp của trường đào tạo**, theo ghi chú trên mẫu [1].",
+].join("\n");
+
 export function registrationFormHtml(course: boolean) {
   const title = course ? "Phiếu đăng ký học phần" : "Biểu mẫu đăng ký";
   const fields = course ? [

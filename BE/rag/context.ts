@@ -186,11 +186,14 @@ export function registrationFormContext(question: string, history: Turn[]) {
   const html = /^(?:code html(?: sao)?|(?:viet|tao) (?:ma |code )?html)(?: (?:cho )?(?:bieu mau|mau dang ky)(?: hoc phan)?)?$/;
   const genericForm = /^(?:tao bieu mau|mau dang ky)$/;
   const courseForm = /^(?:mau|phieu|don|mau don) dang ky (?:hoc phan|mon hoc)(?: o dau)?$/;
-  const formLookup = /^(?:tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?)$/;
+  const formLookup = /^tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?$/;
+  const formDetails = /^(?:cu the(?: hon)?|giai thich(?: ro| ky)? hon)$/;
   const recent = history.filter(turn => turn.role === "user").slice(-5).map(turn => followUpKey(turn.content));
   const anchor = recent.findLastIndex(text => !followUpFacet.test(text) && !html.test(text) && !genericForm.test(text));
   const course = /\bhoc phan\b/.test(key) || (anchor >= 0 && courseForm.test(recent[anchor]));
-  if (html.test(key)) return course ? "course-html" : "html";
+  const wantsForm = /\b(?:bieu mau|mau dang ky)\b/.test(key) || recent.slice(anchor + 1).some(text => genericForm.test(text));
+  if (html.test(key)) return course ? "course-html" : wantsForm ? "html" : "html-page";
+  if (course && formDetails.test(key)) return "course-details";
   if (course && (formLookup.test(key) || genericForm.test(key))) return "course-pdf";
   if (genericForm.test(key) && recent.slice(anchor + 1).some(text => html.test(text))) return "html";
   return null;

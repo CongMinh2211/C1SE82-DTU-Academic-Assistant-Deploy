@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { asksForPreviousExample, faqExplanationQuestion, registrationFormContext, reviewedCohortFollowUp, tuitionCatalogueContext, tuitionFollowUp } from "../rag/context";
-import { registrationFormHtml } from "../rag/form-draft";
+import { courseRegistrationFormDetails, registrationFormHtml, starterHtmlPage } from "../rag/form-draft";
 import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
 
 test("nhận lượt bổ sung khóa và chương trình sau câu hỏi học phí", () => {
@@ -54,10 +54,14 @@ test("câu học phí lịch sử nhận đúng PDF và câu cụ thể dùng c�
 
 test("lượt tra tiếp giữ biểu mẫu học phần và lượt viết code chỉ dùng các ô minh họa", () => {
   const before = [user("code html sao"), user("tạo biểu mẫu"), user("mẫu đăng ký"), user("mẫu đăng ký học phần")];
-  assert.equal(registrationFormContext("code html sao", []), "html");
+  assert.equal(registrationFormContext("code html sao", [user("1+1=")]), "html-page");
+  assert.match(starterHtmlPage, /<h1>/);
+  assert.doesNotMatch(starterHtmlPage, /<form\b/);
   assert.equal(registrationFormContext("tạo biểu mẫu", before.slice(0, 1)), "html");
   assert.equal(registrationFormContext("tra cứu ra cho tôi đi", before), "course-pdf");
-  assert.equal(registrationFormContext("cụ thể", [...before, user("tra cứu ra cho tôi đi")]), "course-pdf");
+  assert.equal(registrationFormContext("cụ thể", [...before, user("tra cứu ra cho tôi đi")]), "course-details");
+  assert.match(courseRegistrationFormDetails, /Số tín chỉ.*Mã lớp/);
+  assert.match(courseRegistrationFormDetails, /Phòng Tổng hợp/);
   assert.equal(registrationFormContext("code html", [...before, user("tra cứu ra cho tôi đi"), user("cụ thể")]), "course-html");
   assert.match(registrationFormHtml(true), /Mã và tên học phần/);
   assert.match(registrationFormHtml(true), /\[1\]/);
