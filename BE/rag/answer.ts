@@ -239,6 +239,7 @@ export async function answerQuestion(
   signal?: AbortSignal,
   documentOnly = false,
   accountName?: string,
+  gradeDraftHistory = history,
 ): Promise<Answer> {
   // Ưu tiên các hướng dẫn và FAQ đã kiểm chứng trước khi gọi mô hình AI.
   signal?.throwIfAborted();
@@ -276,7 +277,7 @@ export async function answerQuestion(
   }
   if (!documentOnly && asksCapabilities(question))
     return capabilityAnswer(english, isRepair(question, history));
-  const gradeEmail = documentOnly ? null : reviewedGradeEmail(question, originalHistory);
+  const gradeEmail = documentOnly ? null : reviewedGradeEmail(question, gradeDraftHistory);
   if (gradeEmail) return gradeEmail;
   const studyReply = documentOnly ? null : structuredStudyPlan(question) ?? academicEmailDraft(question, history);
   if (studyReply) return {

@@ -102,3 +102,49 @@ test("a draft for the previous dispute accepts compact course and grade fields i
   assert.doesNotMatch(correction, /5\.0/);
   assert.equal(gradeReviewEmailDraft("soan mail gui bdt truong hop tren", [{ role: "user", content: "đăng ký môn học thế nào?" }]), null);
 });
+
+test("a reminder carries the previous course and each score while the date and reference are edited", async () => {
+  const history: Turn[] = [
+    { role: "user", content: "soan mail gui bdt vi co kq pk kthp ma mydtu van diem cu" },
+    { role: "user", content: "ma mon CMU-CS 246" },
+    { role: "user", content: "diem cu 6,5 diem sau pk 8,0" },
+    { role: "user", content: "soan mail nhac bdt, gui roi chua rep" },
+  ];
+  const draft = gradeReviewEmailDraft("ng gui 02/12/2026", history) ?? "";
+  assert.match(draft, /Tiêu đề: Nhắc phản hồi.*CMU-CS 246/);
+  assert.match(draft, /đã gửi.*02\/12\/2026.*chưa nhận được phản hồi/);
+  assert.match(draft, /Số đơn: \[Số đơn, nếu có\]/);
+  history.push({ role: "user", content: "ng gui 02/12/2026" }, { role: "user", content: "so don PK-0246/26" });
+  assert.match(gradeReviewEmailDraft("ng gui 31/02/2026", history) ?? "", /Ngày gửi vừa nhập chưa hợp lệ/);
+  history.push({ role: "user", content: "ng gui 31/02/2026" });
+  const revised = await answerQuestion("sua ng gui thanh 03/12/2026", history.slice(-5), true, undefined, false, undefined, history);
+  assert.equal(revised.status, "conversation");
+  assert.match(revised.content, /CMU-CS 246/);
+  assert.match(revised.content, /myDTU: 6,5/);
+  assert.match(revised.content, /xem lại: 8,0/);
+  assert.match(revised.content, /03\/12\/2026/);
+  assert.match(revised.content, /Số đơn: PK-0246\/26/);
+  assert.doesNotMatch(revised.content, /02\/12\/2026|31\/02\/2026|chưa hợp lệ/);
+  assert.match(revised.citations[0].url ?? "", /duytan\.edu\.vn\/ContactUs$/);
+  assert.equal(gradeReviewEmailDraft("soan mail nhac bdt ve hoc phi", history), null);
+});
+
+test("a standalone reminder keeps its send date when only the reference changes", () => {
+  const initial = "soan gmail nhac ban dao tao da gui don nhung chua phan hoi ve diem pk va mydtu van diem cu; ma hp IS-ENG 141; mydtu 5,5; kq pk 6,25";
+  const history: Turn[] = [
+    { role: "user", content: initial },
+    { role: "user", content: "bo sung ngay gui 01/12/2026; sd DP-141.26" },
+    { role: "assistant", content: "Đã gửi ngày 04/12/2026, số đơn 99." },
+  ];
+  const updated = gradeReviewEmailDraft("sua so don thanh DP-142.26", history) ?? "";
+  assert.match(updated, /Nhắc phản hồi.*IS-ENG 141/);
+  assert.match(updated, /01\/12\/2026/);
+  assert.match(updated, /myDTU: 5,5/);
+  assert.match(updated, /xem lại: 6,25/);
+  assert.match(updated, /Số đơn: DP-142\.26/);
+  assert.doesNotMatch(updated, /DP-141\.26|04\/12\/2026|Số đơn: 99/);
+  const newCourse = gradeReviewEmailDraft("soan mail nhac bdt, ma mon CS 247", history) ?? "";
+  assert.match(newCourse, /Mã học phần: CS 247/);
+  assert.doesNotMatch(newCourse, /5,5|6,25|01\/12\/2026|DP-141\.26/);
+  assert.equal(gradeReviewEmailDraft("so don DP-142.26", [...history, { role: "user", content: "lịch học hôm nay" }]), null);
+});

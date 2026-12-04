@@ -169,13 +169,23 @@ export function registrationInquiryDraft(question: string) {
 const draftPrefix = /^(?:soạn|soan|viết|viet)(?:\s+(?:giúp|giup)(?:\s+(?:mình|minh|em|tôi|toi))?)?(?:\s+(?:một|mot))?\s+(?:e-?mail|gmail|mail|thư|thu)(?:\s+(?:ngắn|ngan))?(?=\s|$)/iu;
 const requestPurpose = /^(?:(?:để|de)\s+)?(?:xin|hỏi|hoi|nhờ|nho|hẹn|hen|báo|bao|mời|moi|góp|gop|trao đổi|trao doi|cảm ơn|cam on|xác nhận|xac nhan)(?:\s|$)/iu;
 
-type GradeEmail = { course?: string; displayed?: string; confirmed?: string };
+type GradeEmail = {
+  course?: string;
+  displayed?: string;
+  confirmed?: string;
+  sentOn?: string;
+  reference?: string;
+  reminder?: boolean;
+  invalidSentOn?: boolean;
+};
 const gradeValue = String.raw`(?:10(?:[.,]0{1,2})?|[0-9](?:[.,]\d{1,2})?|[a-df][+-]?)`;
 const fieldConnector = String.raw`(?:\s+(?:sua(?: lai)?(?: thanh)?|doi thanh|thanh|sang|la|bang))?(?:\s*[:=]\s*|\s+)`;
 const gradeEmailFields = ([
   ["course", "ma (?:mon(?: hoc)?|hp|hoc phan)", String.raw`[a-z]{2,8}(?:[ -][a-z]{2,8}){0,2}[ -]?\d{2,4}[a-z]?`],
   ["displayed", "(?:(?:diem )?my ?dtu(?: van)?(?: hien(?: thi)?)?|(?:diem )?(?:cu|hien tai)|diem (?:dang hien(?: thi)?|tren my ?dtu))", gradeValue],
   ["confirmed", "(?:(?:diem )?(?:moi|sau (?:pk|phuc khao|xem lai))|diem (?:da )?xac nhan|(?:(?:diem|kq|ket qua) )?(?:pk|phuc khao)|(?:kq|ket qua) xem lai)", gradeValue],
+  ["sentOn", "(?:(?:ngay|ng) (?:da )?gui(?: (?:don|mail|email))?|(?:da )?gui (?:ngay|hom))", String.raw`\d{1,2}[/.-]\d{1,2}(?:[/.-]20\d{2})?`],
+  ["reference", "(?:(?:so|ma) (?:don|tiep nhan)|sd)", String.raw`(?=[a-z0-9./-]*\d)[a-z0-9]+(?:[./-][a-z0-9]+)*`],
 ] as const).map(([field, label, value]) => ({
   field,
   pattern: new RegExp(`(?<![a-z0-9])${label}${fieldConnector}(${value})(?=$|[\\s;!?]|[.,](?!\\d))`, "g"),
@@ -186,6 +196,12 @@ function gradeEmailDetails(question: string, fieldsOnly: boolean): GradeEmail | 
   const details: GradeEmail = {};
   for (const { field, pattern } of gradeEmailFields) {
     rest = rest.replace(pattern, (_match, value: string) => {
+      if (field === "sentOn") {
+        const [day, month, year = 2000] = value.split(/[/.-]/).map(Number);
+        const date = new Date(Date.UTC(year, month - 1, day));
+        details.invalidSentOn = date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day;
+        if (details.invalidSentOn) return " ";
+      }
       details[field] = value.toUpperCase();
       return " ";
     });
@@ -194,52 +210,76 @@ function gradeEmailDetails(question: string, fieldsOnly: boolean): GradeEmail | 
   return details;
 }
 
-function gradeReviewDraftRequest(question: string, prior: string[]): GradeEmail | null {
-  if (!draftPrefix.test(question.trim().normalize("NFC"))) return null;
-  const key = normalize(question);
-  if (!/\b(?:ban dao tao|bdt)\b/.test(key)) return null;
+function gradeReviewDraftRequest(question: string, prior: string[], previous: GradeEmail | null): GradeEmail | null {
+  const text = question.trim().normalize("NFC");
+  if (!draftPrefix.test(text)) return null;
+  const key = normalize(text);
+  const implicitReminder = previous && /^(?:nhac(?: lai)?|hoi lai)(?: (?:mail cu|truong hop tren|vu nay))?[?.! ]*$/.test(normalize(text.replace(draftPrefix, "").trim()));
+  if ((!/\b(?:ban dao tao|bdt)\b/.test(key) && !implicitReminder) || /\bvstep\b/.test(key)) return null;
   const reviewedGrade = (text: string) => /\b(?:kq|ket qua|diem|my ?dtu)\b/.test(text) &&
     (gradeMismatch.test(text) || (/\b(?:pk|phuc khao|xem lai)\b/.test(text) && /\b(?:cap nhat|sua|doi chieu) diem\b/.test(text)));
-  if (reviewedGrade(key) && !/\bvstep\b/.test(key)) return gradeEmailDetails(question, false);
-  if (!/\b(?:truong hop tren|noi dung tren|vu nay|vua roi|doan tren|viec tren)\b/.test(key) &&
+  const aboutGrade = reviewedGrade(key);
+  const reminder = /\b(?:nhac(?: lai)?|hoi lai|follow[ -]?up)\b/.test(key) ||
+    /\b(?:da gui|gui roi)\b.*\bchua (?:duoc )?(?:phan hoi|rep|tra loi)\b/.test(key);
+  const details = gradeEmailDetails(question, false) ?? {};
+  if (reminder && !aboutGrade && /\b(?:hoc phi|bao luu|dang ky|ghi danh|chuyen nganh|lich thi|capstone)\b/.test(key)) return null;
+  if (reminder && previous) {
+    const changedCourse = details.course && previous.course &&
+      details.course.replace(/[- ]/g, "") !== previous.course.replace(/[- ]/g, "");
+    return { ...(changedCourse ? {} : previous), ...details, reminder: true };
+  }
+  if (aboutGrade) return { ...details, reminder };
+  if (!reminder && !/\b(?:truong hop tren|noi dung tren|vu nay|vua roi|doan tren|viec tren)\b/.test(key) &&
       !/^(?:soan|viet) (?:e-?mail|gmail|mail|thu) (?:(?:gui|cho) )?(?:ban dao tao|bdt)[?.! ]*$/.test(key)) return null;
   for (let i = prior.length - 1; i >= 0; i--) {
     const text = normalize(prior[i]).replace(/[?.!]+$/u, "").trim();
     if (/\bvstep\b/.test(text) || draftPrefix.test(prior[i].trim())) break;
-    if (reviewedGrade(text)) return { ...gradeEmailDetails(prior[i], false), ...gradeEmailDetails(question, false) };
+    if (reviewedGrade(text)) return { ...gradeEmailDetails(prior[i], false), ...details, reminder };
     if (!disputeContact.test(text) && !disputeDocuments.test(text)) break;
   }
   return null;
 }
 
 export function gradeReviewEmailDraft(question: string, history: Turn[]): string | null {
-  const users = history.flatMap(turn => turn.role === "user" ? [turn.content] : []);
-  const direct = gradeReviewDraftRequest(question, users);
-  let details = direct;
-  if (!details) {
-    const update = gradeEmailDetails(question, true);
-    if (!update) return null;
-    const anchor = users.findLastIndex(text => draftPrefix.test(text.trim().normalize("NFC")));
-    if (anchor < 0) return null;
-    details = gradeReviewDraftRequest(users[anchor], users.slice(0, anchor));
-    if (!details) return null;
-    for (const text of users.slice(anchor + 1)) {
-      const prior = gradeEmailDetails(text, true);
-      if (!prior) return null;
-      Object.assign(details, prior);
+  if (!draftPrefix.test(question.trim().normalize("NFC")) && !gradeEmailDetails(question, true)) return null;
+  const users = [...history.flatMap(turn => turn.role === "user" ? [turn.content] : []), question];
+  let details: GradeEmail | null = null;
+  for (let i = 0; i < users.length; i++) {
+    const text = users[i];
+    const draft = gradeReviewDraftRequest(text, users.slice(0, i), details);
+    if (draft) details = draft;
+    else if (details) {
+      const edit = gradeEmailDetails(text, true);
+      if (edit) Object.assign(details, edit);
+      else details = null;
     }
-    Object.assign(details, update);
   }
-  const { course, displayed = "[Điểm hiện trên myDTU]", confirmed = "[Điểm đã xác nhận]" } = details;
+  if (!details) return null;
+  const { course = "[Mã học phần]", displayed = "[Điểm hiện trên myDTU]", confirmed = "[Điểm đã xác nhận]",
+    sentOn = "[Ngày gửi trước]", reference = "[Số đơn, nếu có]", reminder, invalidSentOn } = details;
+  const subject = reminder ? "Nhắc phản hồi về việc đối chiếu điểm" : "Đề nghị đối chiếu điểm";
+  const fields = [
+    `- Mã học phần: ${course}`,
+    `- Điểm đang hiển thị trên myDTU: ${displayed}`,
+    `- Điểm được xác nhận sau khi xem lại: ${confirmed}`,
+    ...(reminder ? [`- Số đơn: ${reference}`] : []),
+  ].join("\n");
   return [
     `Người nhận: ${trainingEmail}`,
-    `Tiêu đề: Đề nghị đối chiếu điểm học phần ${course || "[Mã học phần]"} trên myDTU`,
+    `Tiêu đề: ${subject} học phần ${course} trên myDTU`,
     "Kính gửi Ban Đào tạo,",
-    "Em là [Họ và tên], MSSV [Mã sinh viên], lớp [Lớp]. Em đã nhận được thông báo kết quả xem lại điểm của học phần. Điểm được xác nhận khác với điểm đang hiển thị trên myDTU.",
-    `- Mã học phần: ${course || "[Mã học phần]"}\n- Điểm đang hiển thị trên myDTU: ${displayed}\n- Điểm được xác nhận sau khi xem lại: ${confirmed}`,
-    "Em kính đề nghị Quý Ban kiểm tra giúp em. Nếu cần nộp đơn hoặc bổ sung minh chứng, mong Quý Ban hướng dẫn em cách nộp.",
+    reminder
+      ? `Em là [Họ và tên], MSSV [Mã sinh viên], lớp [Lớp]. Em đã gửi đề nghị đối chiếu điểm trên myDTU vào ngày ${sentOn} và hiện chưa nhận được phản hồi. Em xin phép nhắc lại thông tin để Quý Ban tiện tra cứu.`
+      : "Em là [Họ và tên], MSSV [Mã sinh viên], lớp [Lớp]. Em đã nhận được thông báo kết quả xem lại điểm của học phần. Điểm được xác nhận khác với điểm đang hiển thị trên myDTU.",
+    fields,
+    reminder
+      ? "Kính mong Quý Ban cho em biết đề nghị đã được tiếp nhận và đang ở bước xử lý nào. Nếu cần thêm giấy tờ, em xin bổ sung theo hướng dẫn."
+      : "Em kính đề nghị Quý Ban kiểm tra giúp em. Nếu cần nộp đơn hoặc bổ sung minh chứng, mong Quý Ban hướng dẫn em cách nộp.",
     "Em cảm ơn Quý Ban.\nTrân trọng,\n[Họ và tên]",
-    "Khi gửi, bạn có thể đính kèm thông báo kết quả và ảnh chụp dòng điểm trên myDTU. Địa chỉ người nhận theo danh bạ DTU. [1]",
+    reminder
+      ? "Nếu còn email đã gửi, bạn có thể dùng chức năng Trả lời để Ban Đào tạo dễ theo dõi nội dung cũ. Địa chỉ người nhận theo danh bạ DTU. [1]"
+      : "Khi gửi, bạn có thể đính kèm thông báo kết quả và ảnh chụp dòng điểm trên myDTU. Địa chỉ người nhận theo danh bạ DTU. [1]",
+    ...(reminder && invalidSentOn ? ["Ngày gửi vừa nhập chưa hợp lệ. Bạn có thể nhập lại theo dạng ngày/tháng/năm."] : []),
   ].join("\n\n");
 }
 

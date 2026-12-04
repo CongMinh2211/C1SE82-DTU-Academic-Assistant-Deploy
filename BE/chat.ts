@@ -84,10 +84,11 @@ export async function chat(request: Request) {
   const previous = input.conversationId
     ? (await conversationDetail(conversationId, user.id)).messages
     : [];
-  const history = previous
-        .filter((m) => m.status !== "processing" && m.status !== "error")
-        .slice(-12)
-        .map((m) => ({ role: m.role, content: m.content.slice(0, 3500), citations: m.citations }));
+  const savedHistory = previous.filter((m) => m.status !== "processing" && m.status !== "error");
+  const history = savedHistory.slice(-12)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 3500), citations: m.citations }));
+  const gradeDraftHistory = savedHistory.filter((m) => m.role === "user").slice(-16)
+    .map((m) => ({ role: "user" as const, content: m.content.slice(0, 3500) }));
   // Lưu câu hỏi và trạng thái đang xử lý trong cùng giao dịch để tránh ghi thiếu lượt chat.
   const traceId = id();
   const duplicateConversationId = await db().transaction(async () => {
@@ -160,6 +161,7 @@ export async function chat(request: Request) {
         runSignal,
         input.documentOnly,
         user.name,
+        gradeDraftHistory,
       );
       // Bổ sung tài khoản ngân hàng có nguồn và phạm vi học kỳ phù hợp khi cần.
       const answer = input.documentOnly ? rawAnswer : attachBankDetails(input.question, rawAnswer);
