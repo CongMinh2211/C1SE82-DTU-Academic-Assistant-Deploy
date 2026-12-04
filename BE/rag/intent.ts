@@ -7,17 +7,9 @@ import { normalize } from "./parser";
 import { knownEmailCase, fillKnownEmailContext } from "./email-context";
 import { isEnglish, introducesUncitedValues, type Turn } from "./dialogue";
 
-// Pure social messages never need a network round trip. The anchors prevent a
-// greeting followed by a factual question from bypassing grounded lookup.
-export function quickConversation(question: string) {
+// Chỉ nhận lời chào độc lập để câu hỏi học vụ đi kèm vẫn được tra cứu.
+export function greetingReply(question: string) {
   const text = normalize(question).trim();
-  const addition = /^(\d{1,9})\s*\+\s*(\d{1,9})\s*(?:=\s*)?\??$/.exec(text);
-  if (addition) {
-    const left = Number(addition[1]), right = Number(addition[2]);
-    return `${left} + ${right} = ${left + right}`;
-  }
-  if (/^neu (?:ban )?co tien (?:thi )?(?:ban )?(?:se )?lam (?:gi|go)[\s?!.,]*$/.test(text))
-    return "Nếu được chọn, mình sẽ dùng tiền để làm thêm học liệu miễn phí và hỗ trợ sinh viên có điều kiện học tốt hơn.";
   if (/^(?:xin chao|chao(?: ban| bot| ad)?|alo)[\s!,.?👋😊🙂]*$/.test(text))
     return "Chào bạn! Mình là trợ lý hỗ trợ sinh viên. Bạn đang cần giúp gì về việc học hoặc thông tin liên quan đến DTU?";
   if (
@@ -29,6 +21,20 @@ export function quickConversation(question: string) {
     )
   )
     return "Hi! I'm here to help with your studies and information about DTU. What would you like to know?";
+  return null;
+}
+
+export function quickConversation(question: string) {
+  const greeting = greetingReply(question);
+  if (greeting) return greeting;
+  const text = normalize(question).trim();
+  const addition = /^(\d{1,9})\s*\+\s*(\d{1,9})\s*(?:=\s*)?\??$/.exec(text);
+  if (addition) {
+    const left = Number(addition[1]), right = Number(addition[2]);
+    return `${left} + ${right} = ${left + right}`;
+  }
+  if (/^neu (?:ban )?co tien (?:thi )?(?:ban )?(?:se )?lam (?:gi|go)[\s?!.,]*$/.test(text))
+    return "Nếu được chọn, mình sẽ dùng tiền để làm thêm học liệu miễn phí và hỗ trợ sinh viên có điều kiện học tốt hơn.";
   if (
     /^(?:cam on|thanks?|thank you)(?:\s+(?:ban|nha|nhe|nhieu|rat|a|you|so|much))*[\s!,.?😊🙂]*$/.test(
       text,

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { academicModel, modelDeadline } from "./model";
 import {
   planRequest,
+  greetingReply,
   quickConversation,
   writeStudySupport,
   reviewDialogue,
@@ -238,6 +239,16 @@ export async function answerQuestion(
     reason: "conversational", webStatus: "not_needed",
   };
   const english = isEnglish(question);
+  const faqQuestion = faqExplanationQuestion(question, history);
+  if (!documentOnly && faqQuestion && greetingReply(faqQuestion)) {
+    return {
+      content: english
+        ? "I was saying hello and inviting you to ask about studying at DTU. You can start with tuition, course registration, or help making a study plan."
+        : "Lời chào vừa rồi có nghĩa là mình sẵn sàng hỗ trợ bạn học tập và tìm thông tin về DTU. Bạn có thể hỏi về học phí, đăng ký học phần hoặc nhờ mình lập kế hoạch ôn thi.",
+      status: "conversation", citations: [], retrieval: [],
+      reason: "greeting_explanation", webStatus: "not_needed",
+    };
+  }
   if (!documentOnly && asksCapabilities(question))
     return {
       content: capabilitiesReply(english, isRepair(question, history)),
@@ -352,7 +363,6 @@ export async function answerQuestion(
     const procedure = reviewedDtuAnswer(previousUser.content);
     if (procedure?.status === "answered") return procedure;
   }
-  const faqQuestion = faqExplanationQuestion(question, history);
   const reviewedQuestion = faqQuestion || reviewedCohortFollowUp(question, history) || question;
   const approvedFaq = reviewedDtuAnswer(reviewedQuestion, undefined, !!faqQuestion) ?? await lookupApprovedFaq(faqQuestion || question);
   if (approvedFaq) {

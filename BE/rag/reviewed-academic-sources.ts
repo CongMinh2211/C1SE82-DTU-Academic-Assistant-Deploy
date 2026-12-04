@@ -86,7 +86,15 @@ export function reviewedAcademicSources(question: string, key: string, today: st
     answer.citations.push({ ...deputy.citations[0], id: "2" }, { ...program.citations[0], id: "3" });
     return answer;
   }
-  if (/^(?:truong|dtu|dai hoc duy tan) co bao nhieu giang vien$/.test(key)) {
+  if (today >= "2026-06-29" && /^(?:truong|dtu|dai hoc duy tan) co bao nhieu giang vien(?: toan thoi gian| co huu)?(?: nam 2026)?$/.test(key)) {
+    return cite("https://duytan.edu.vn/LoadPdf/StreamPdfFromUrl?url=639304186762135275-bc-31-bao-cao-thuong-nien-2026.pdf",
+      "Báo cáo thường niên DTU năm 2026 · 31/BC-ĐHDT",
+      "Mục II.2 · Thống kê đội ngũ giảng viên toàn thời gian", "1.013 giảng viên toàn thời gian",
+      "Số liệu đội ngũ giảng viên cơ hữu toàn thời gian trong báo cáo ngày 29/06/2026.",
+      "Theo Báo cáo thường niên ngày 29/06/2026, Đại học Duy Tân có **1.013 giảng viên toàn thời gian** [1].",
+      9);
+  }
+  if (/^(?:truong|dtu|dai hoc duy tan) co bao nhieu giang vien(?: nam 2025)?$/.test(key)) {
     return cite("https://duytan.edu.vn/news/dai-hoc-cao-dang/dai-hoc-duy-tan-khai-giang-nam-hoc-2025-2026-chao-don-tan-sinh-vien-khoa-k31-83t",
       "Lễ khai giảng 2025–2026 của Đại học Duy Tân", "Đội ngũ giảng viên", "1.142 giảng viên",
       "Số liệu được DTU công bố tại thời điểm khai giảng tháng 9/2025.",

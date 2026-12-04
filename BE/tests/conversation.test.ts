@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { quickConversation } from "../../BE/rag/intent";
 import { answerQuestion } from "../../BE/rag/answer";
 import { reviewedDtuAnswer } from "../../BE/rag/reviewed-dtu-answer";
+import { asksCapabilities } from "../../BE/rag/dialogue";
 
 // Lời chào thông thường được trả lời mà không cần tài liệu, web hay mô hình.
 test("ordinary greetings work without retrieval, web or the model", async () => {
@@ -13,6 +14,39 @@ test("ordinary greetings work without retrieval, web or the model", async () => 
   assert.deepEqual(answer.citations, []);
   assert.equal(answer.retrieval.length, 0);
   assert.ok(!answer.content.includes("chưa"));
+});
+
+test("explaining a greeting follows the immediately preceding topic without citations", async () => {
+  const history = [
+    { role: "user" as const, content: "điều kiện tốt nghiệp" },
+    { role: "user" as const, content: "hello" },
+    { role: "assistant" as const, content: quickConversation("hello")! },
+  ];
+  const answer = await answerQuestion("Giải thích rõ hơn câu trả lời vừa rồi và giữ đúng nguồn nếu có.", history);
+  assert.equal(answer.reason, "greeting_explanation");
+  assert.equal(answer.status, "conversation");
+  assert.match(answer.content, /Lời chào vừa rồi.*hỗ trợ bạn/);
+  assert.deepEqual(answer.citations, []);
+});
+
+test("asking what the app can answer stays in capability support", async () => {
+  const answer = await answerQuestion("bạn có thể trả lời được những gì?", [
+    { role: "user", content: "giảng viên khoa công nghệ thông tin" },
+  ]);
+  assert.equal(answer.reason, "capabilities");
+  assert.equal(answer.status, "conversation");
+  assert.match(answer.content, /Tra cứu học vụ/);
+  assert.deepEqual(answer.citations, []);
+  assert.equal(asksCapabilities("Bạn có thể trả lời giúp mình học phí K29 không?"), false);
+});
+
+test("the general lecturer count uses the 2026 full-time figure, with 2025 as a historical lookup", () => {
+  const answer = reviewedDtuAnswer("trường có bao nhiêu giảng viên", "2026-12-04");
+  assert.match(answer?.content || "", /1\.013 giảng viên toàn thời gian/);
+  assert.match(answer?.content || "", /29\/06\/2026/);
+  assert.equal(answer?.citations[0].page, 9);
+  assert.match(answer?.citations[0].url || "", /bc-31-bao-cao-thuong-nien-2026\.pdf$/);
+  assert.match(reviewedDtuAnswer("trường có bao nhiêu giảng viên năm 2025", "2026-12-04")?.content || "", /1\.142/);
 });
 // Câu chào có kèm câu hỏi thực tế không bị xử lý nhầm như lời chào thuần túy.
 test("social fast path never swallows a factual or compound question", () => {
