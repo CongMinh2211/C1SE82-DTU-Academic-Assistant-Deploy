@@ -10,6 +10,19 @@ import { isEnglish } from "./dialogue";
 import { citationFromEvidence } from "./citations";
 import type { Answer } from "./answer";
 
+export function tuitionCatalogueLookup(question: string, today: string): string | null {
+  if (today < "2026-08-21" || today >= "2027-08-01") return null;
+  const q = normalize(question).trim().replace(/[?.!]+$/, "");
+  // Chỉ nhắm các tên đã đối chiếu với mã trong bảng, giữ năm và khóa rõ trong kết quả.
+  if (/^(?:muc )?hoc phi (?:cua )?k29 (?:nganh )?he thong thong tin quan ly$/.test(q))
+    return "Học phí khóa K29 mã 410(CMU) năm học 2026-2027";
+  if (/^hoc phi (?:chuan )?cmu (?:nganh )?(?:cong nghe )?phan mem$/.test(q))
+    return "Học phí khóa K27, K28, K29, K30 và K31 mã 102(CMU) năm học 2026-2027";
+  if (/^(?:1|mot) tin(?: chi)? digital marketing (?:la )?bao nhieu$/.test(q))
+    return "Học phí khóa K28, K29, K30 và K31 mã 402 năm học 2026-2027";
+  return null;
+}
+
 export function tuitionLookupSpec(question: string) {
   const q = normalize(question),
     cohorts = questionCohorts(question),

@@ -128,7 +128,7 @@ function followUpKey(text: string) {
 
 export function faqExplanationQuestion(question: string, history: Turn[]) {
   const isExplanation = (text: string) =>
-    /^(?:giai thich(?: ro| ky)? hon|(?:toi |minh |em )?chua hieu|explain (?:it|that|further))$/.test(followUpKey(text));
+    /^(?:giai thich(?: ro| ky)? hon|cu the hon(?: duoc khong)?|(?:toi |minh |em )?chua hieu|explain (?:it|that|further))$/.test(followUpKey(text));
   if (!isExplanation(question)) return undefined;
   return history.filter((turn) => turn.role === "user" && !followUpFacet.test(followUpKey(turn.content))).at(-1)?.content;
 }

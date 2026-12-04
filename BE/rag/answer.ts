@@ -1,4 +1,4 @@
-import { examQuery, examRowDetails, resolveExamQuestion } from "./exam-query";
+import { examQuery, examRowDetails, examRowGroups, resolveExamQuestion } from "./exam-query";
 import { normalize } from "./parser";
 // Mục đích file: Điều phối nhận diện câu hỏi, truy xuất và kiểm tra bằng chứng trước khi tạo câu trả lời.
 import { Agent } from "@mastra/core/agent";
@@ -18,7 +18,7 @@ import {
   isEnglish,
   isRepair,
   obviousStudyTask,
-  sqlStudyPlan,
+  structuredStudyPlan,
   asksForContact,
   conversationRecall,
   conversationSummary,
@@ -36,7 +36,7 @@ import {
   vagueWithoutContext,
 } from "./context";
 import { universityDate } from "./date";
-import { tuitionLookupSpec, tuitionTableAnswer } from "./tuition";
+import { tuitionCatalogueLookup, tuitionLookupSpec, tuitionTableAnswer } from "./tuition";
 import { examDirectoryAnswer } from "./exam-directory";
 import { portalAnswer } from "./portal";
 import { practicalDirections } from "./practical-directions";
@@ -233,7 +233,7 @@ export async function answerQuestion(
       status: "conversation", citations: [], retrieval: [],
       reason: "capabilities", webStatus: "not_needed",
     };
-  const studyReply = documentOnly ? null : sqlStudyPlan(question) ?? registrationInquiryDraft(question) ?? assignmentExtensionDraft(question) ?? capstoneRegistrationDraft(question);
+  const studyReply = documentOnly ? null : structuredStudyPlan(question) ?? registrationInquiryDraft(question) ?? assignmentExtensionDraft(question) ?? capstoneRegistrationDraft(question);
   if (studyReply) return {
     content: studyReply, status: "conversation", citations: [], retrieval: [],
     reason: "study_support", webStatus: "not_needed",
@@ -244,13 +244,37 @@ export async function answerQuestion(
     const query = examQuery(examQuestion)!;
     const examEvidence = (await retrieve(examQuestion)).filter(e => e.score === 1);
     if (examEvidence.length) {
-      const allGroupsRequested = /tat ca|all classes/i.test(normalize(question));
-      const schedules = new Set(examEvidence.map(e => e.text.match(/Ngày thi \([A-Z]+\d+\):\s*([^|]+)/)?.[1] + " " + e.text.match(/Giờ thi \([A-Z]+\d+\):\s*([^|]+)/)?.[1]));
-      if (!query.group && schedules.size > 1 && !allGroupsRequested) return {
-        status: "clarification", content: `${query.course} có ${schedules.size} lịch thi theo nhóm lớp. Bạn thuộc lớp/khối nào? Bạn có thể gửi mã lớp, ví dụ Q hoặc lớp AA.`,
-        citations: [], retrieval: [], reason: "exam_class_required", webStatus: "not_needed",
-      };
-      const source = [...examEvidence].sort((a, b) => (b.issuedOn || "").localeCompare(a.issuedOn || ""))[0];
+      const orderedEvidence = [...examEvidence].sort((a, b) =>
+        (b.issuedOn || "").localeCompare(a.issuedOn || "") || Number(!!b.url) - Number(!!a.url));
+      const source = orderedEvidence[0];
+      if (!query.group) {
+        const slots = new Map<string, { details: NonNullable<ReturnType<typeof examRowDetails>>; groups: string[]; evidence: Evidence }>();
+        for (const evidence of orderedEvidence) {
+          const details = examRowDetails(evidence.text);
+          const groups = examRowGroups(evidence.text);
+          const key = JSON.stringify([details, groups]);
+          if (details && groups.length && !slots.has(key)) slots.set(key, { details, groups, evidence });
+        }
+        const options = [...slots.values()];
+        const groups = options.flatMap(option => option.groups);
+        if (options.length > 1 && options.length <= 8 && new Set(groups).size === groups.length) {
+          return {
+            status: "answered", reason: "indexed_exam_schedule", webStatus: "not_needed",
+            content: [
+              `${query.course} · ${source.title}`,
+              ...options.map(({ details, groups }, i) => `• ${english ? "Groups" : "Khối"} ${groups.join(", ")} · ${details.time}, ${details.day} [${i + 1}]`),
+              english ? "Match the group in MyDTU to your own class." : "Đối chiếu khối của lớp bạn trên MyDTU để chọn đúng ca thi.",
+            ].join("\n\n"),
+            citations: options.map((option, i) => citationFromEvidence(option.evidence, String(i + 1))),
+            retrieval: options.map(({ evidence }) => ({ chunkId: evidence.chunkId, score: evidence.score })),
+          };
+        }
+        if (options.length > 1) return {
+          status: "clarification",
+          content: english ? `${query.course} has multiple listings. What is your group and semester?` : `${query.course} có nhiều lịch theo khối. Bạn thuộc khối nào và đang hỏi học kỳ nào?`,
+          citations: [citationFromEvidence(source, "1")], retrieval: [], reason: "exam_class_required", webStatus: "not_needed",
+        };
+      }
       const details = examRowDetails(source.text);
       const signature = JSON.stringify(details);
       if (details && examEvidence.every(item => JSON.stringify(examRowDetails(item.text)) === signature)) {
@@ -293,6 +317,12 @@ export async function answerQuestion(
   }
   const creditScope = history.length ? null : creditScopeAnswer(question);
   if (creditScope) return creditScope;
+  const previousUser = history.findLast(turn => turn.role === "user");
+  if (previousUser && /^nop (?:don |ho so )?o dau[\s?.!]*$/.test(normalize(question).trim())
+      && /\b(?:ho so (?:xet )?tot nghiep|bao luu|phuc khao|(?:mau|don) (?:xin )?hoan thi)\b/.test(normalize(previousUser.content))) {
+    const procedure = reviewedDtuAnswer(previousUser.content);
+    if (procedure?.status === "answered") return procedure;
+  }
   const faqQuestion = faqExplanationQuestion(question, history);
   const approvedFaq = reviewedDtuAnswer(faqQuestion || question, undefined, !!faqQuestion) ?? await lookupApprovedFaq(faqQuestion || question);
   if (approvedFaq) {
@@ -344,7 +374,7 @@ export async function answerQuestion(
       webStatus: "not_needed",
     };
   // Với câu hỏi tiếp về học phí, dùng tham số người dùng đã nêu trước đó để tìm bảng chính xác.
-  const structuredQuestion = tuitionFollowUp(question, history) || question;
+  const structuredQuestion = tuitionFollowUp(question, history) || tuitionCatalogueLookup(question, universityDate()) || question;
   if (tuitionLookupSpec(structuredQuestion)) {
     const table = tuitionTableAnswer(
       structuredQuestion,

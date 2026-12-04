@@ -10,7 +10,7 @@ export function examDirectoryAnswer(question: string): Answer | null {
   const exam = /\b(?:lich thi|danh sach thi|exam(?:ination)?s?\s+(?:schedule|timetable|list)|(?:schedule|timetable|list)\s+(?:of\s+|for\s+)?(?:exams?|examinations?))\b/.test(q);
   const lookup = /\b(?:o dau|xem|tra cuu|link|duong dan|where|view|find|check|access)\b/.test(q);
   // “Architecture” alone can be a faculty or a subject name.
-  const architecture = /^(?:lich thi|lich thi mon) (?:architecture|kien truc)[?.! ]*$/.test(q);
+  const architecture = /^(?:lich thi|lich thi mon) (?:architecture|architectural|architectual|kien truc)[?.! ]*$/.test(q);
   // Trả đường dẫn tra cứu, không suy ra ngày, giờ hoặc lịch cá nhân.
   const asksSpecificTime = /\b(?:khi nao|luc nao|ngay|thoi gian|may gio|when|what\s+(?:date|time)|which\s+day)\b/.test(q);
   if (!exam || (!lookup && !architecture) || asksSpecificTime)

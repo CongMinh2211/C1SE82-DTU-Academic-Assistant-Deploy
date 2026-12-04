@@ -29,9 +29,12 @@ export function resolveExamQuestion(question: string, history: { role: string; c
 export function matchesExamRow(text: string, query: NonNullable<ReturnType<typeof examQuery>>) {
   const course = text.match(/Mã môn \([A-Z]+\d+\):\s*([^|]+)/i)?.[1].trim().toUpperCase();
   if (course !== query.course) return false;
-  if (!query.group) return true;
+  return !query.group || examRowGroups(text).includes(query.group);
+}
+
+export function examRowGroups(text: string) {
   const groups = text.match(/Khối thi \([A-Z]+\d+\):[^|]*?\(([^)]+)\)/i)?.[1];
-  return !!groups?.split(/[-,\s]+/).includes(query.group);
+  return groups?.toUpperCase().split(/[-,\s]+/).filter(Boolean) ?? [];
 }
 
 export function examRowDetails(text: string) {

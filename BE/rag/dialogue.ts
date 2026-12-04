@@ -200,15 +200,16 @@ export function isRepair(question: string, history: Turn[]) {
 }
 
 // Các lịch ôn đơn giản có thể trả ngay bằng bài thực hành gợi ý, không cần tra quy định.
-export function sqlStudyPlan(question: string) {
+export function structuredStudyPlan(question: string) {
   const q = normalize(question).replace(/[,.!?]+/g, " ").replace(/\s+/g, " ").trim();
-  const match = q.match(/^(?:giup (?:minh|em|toi) )?(?:lap |len )(?:lich|ke hoach) on (?:tap|thi) sql (?:trong )?([2-7]) ngay moi ngay (\d{2,3}) phut$/);
+  const match = q.match(/^(?:giup (?:minh|em|toi) )?(?:lap |len )(?:lich|ke hoach) on (?:tap|thi) (sql|cau truc du lieu) (?:trong )?([2-7]) ngay (?:moi ngay (\d{2,3}) phut|(\d{2,3}) phut moi ngay)$/);
   if (!match) return null;
-  const days = Number(match[1]), minutes = Number(match[2]);
+  const sql = match[1] === "sql";
+  const days = Number(match[2]), minutes = Number(match[3] || match[4]);
   if (minutes < 15 || minutes > 180) return null;
   const review = Math.floor(minutes / 5);
   const practice = minutes - 2 * review;
-  const tasks = [
+  const tasks = sql ? [
     "SELECT và WHERE. Dùng bảng SinhVien để lọc theo lớp, tìm tên theo mẫu rồi sắp xếp kết quả.",
     "JOIN. Ghép bảng SinhVien và DangKy, sau đó dùng LEFT JOIN để tìm sinh viên chưa đăng ký môn nào.",
     "GROUP BY và HAVING. Đếm số sinh viên theo từng lớp rồi lọc các lớp có từ 10 sinh viên.",
@@ -216,11 +217,21 @@ export function sqlStudyPlan(question: string) {
     "CTE. Tách bước tính điểm trung bình và bước lọc kết quả thành hai phần dễ kiểm tra.",
     "Ôn lỗi thường gặp. Tạo dữ liệu có NULL và hàng trùng, rồi thử so sánh kết quả của JOIN và COUNT.",
     "Bài tổng hợp. Tự viết một báo cáo theo lớp, có tổng số sinh viên và số người đã đăng ký môn.",
+  ] : [
+    "Mảng và danh sách liên kết. Cài đặt thêm, xóa, tìm phần tử rồi so sánh độ phức tạp.",
+    "Stack và queue. Làm bài kiểm tra ngoặc hợp lệ và mô phỏng hàng đợi theo thứ tự đến.",
+    "Cây tìm kiếm nhị phân. Cài đặt chèn và tìm, sau đó kiểm tra kết quả duyệt theo thứ tự.",
+    "Bảng băm. Đếm tần suất phần tử rồi xử lý trùng khóa.",
+    "Heap. Dùng hàng đợi ưu tiên tìm các phần tử lớn nhất.",
+    "Đồ thị. Biểu diễn danh sách kề rồi thử BFS và DFS.",
+    "Bài tổng hợp. Chọn cấu trúc cho một bài toán và giải thích chi phí thời gian, bộ nhớ.",
   ];
   return [
-    "Lịch ôn SQL gợi ý trong " + days + " ngày, mỗi ngày " + minutes + " phút.",
+    "Lịch ôn " + (sql ? "SQL" : "cấu trúc dữ liệu") + " gợi ý trong " + days + " ngày, mỗi ngày " + minutes + " phút.",
     ...tasks.slice(0, days).map((task, index) => "Ngày " + (index + 1) + " · " + task),
-    "Mỗi buổi dành " + review + " phút xem lại cú pháp, " + practice + " phút tự viết truy vấn và " + review + " phút chạy thử, ghi lại lỗi.",
+    sql
+      ? `Mỗi buổi dành ${review} phút xem lại cú pháp, ${practice} phút tự viết truy vấn và ${review} phút chạy thử, ghi lại lỗi.`
+      : `Mỗi buổi dành ${review} phút ôn lại, ${practice} phút tự làm bài và ${review} phút chạy thử, ghi lại lỗi.`,
   ].join("\n\n");
 }
 

@@ -48,6 +48,13 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
     .replace(/(?: (?:voi|a|nhe|nhi|vay|ak))+$/, "");
   const sourceAnswer = reviewedAcademicSources(question, key, today, fromOfficialSource);
   if (sourceAnswer) return sourceAnswer;
+  if (today >= "2026-07-13" && /\b(?:hki|hk i|hoc ky i|hoc ky 1)\b/.test(key)
+      && /\b2026 2027\b/.test(key) && /\bdang ky toi da bao nhieu tin chi\b/.test(key)) {
+    return fromOfficialSource(registrationNotice, "Thông báo đăng ký học phần học kỳ I năm học 2026–2027 – DTU",
+      "Mục 5 · Quy định đăng ký", "Số tín chỉ đăng ký tối đa",
+      "Học kỳ I năm học 2026–2027.",
+      "Trong học kỳ I năm học 2026–2027, DTU quy định tối đa **19 tín chỉ** cho chương trình thường và **20 tín chỉ** cho chương trình Tiên tiến và Quốc tế. Cả hai mức đều chưa tính 1 tín chỉ Giáo dục thể chất [1].", 2);
+  }
   if (/^(?:(?:ai la|cho biet) )?(?:giam doc|truong) (?:chuong trinh )?psu(?: (?:la ai|dtu|tai dtu))*$/.test(key)) {
     return fromOfficialSource(
       "https://is.duytan.edu.vn/international-school/2-luu-thi-thu-huong",
@@ -68,7 +75,7 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
   }
   if (today >= "2026-07-13" && today <= "2026-12-27"
       && /\b(?:no mon|tra no mon|diem f)\b/.test(key)
-      && /\b(?:hoc lai|dang ky|lam gi|lam sao)\b/.test(key)
+      && /\b(?:hoc lai|dang ky|lam gi|lam sao|phai lam gi)\b/.test(key)
       && !/\b(?:hoc phi|le phi|bao nhieu|thang|hoc ky|20\d{2}|tot nghiep|bao luu)\b/.test(key)) {
     return fromOfficialSource(
       registrationNotice, "Thông báo đăng ký học phần học kỳ I năm học 2026–2027 – DTU",
@@ -187,6 +194,12 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
       "Theo kế hoạch đại học chính quy đợt tháng 12/2026, điều kiện xét tham gia thông thường là hoàn thành tất cả học phần, GPA tích lũy từ **2,00/4,00**, không nợ học phí, không đang bị đình chỉ học tập và không bị truy cứu trách nhiệm hình sự [1].\n\nNếu chuyên ngành cho chọn giữa thi tốt nghiệp và làm khóa luận/đồ án, sinh viên chọn khóa luận hoặc đồ án cần GPA từ **3,20/4,00** và không nợ học phần. Khoa có thể đề xuất ngưỡng cao hơn để trường phê duyệt.\n\nDiện xét vớt có điều kiện riêng: không nợ học phí, không đang bị đình chỉ hoặc bị truy cứu trách nhiệm hình sự, còn tối đa 5% tín chỉ chưa hoàn thành và không có điểm F ở các học phần tiên quyết. Bạn nên đối chiếu hình thức tốt nghiệp và danh sách học phần tiên quyết của chuyên ngành trong kế hoạch Khoa [1].",
       3,
     );
+  }
+  if (today >= "2026-08-26" && today <= "2027-01-08" && /^(?:what are the )?(?:graduation requirements|requirements for graduation)(?: at dtu)?$/.test(key)) {
+    return fromOfficialSource(graduationUrl, "DTU Graduation Plan · December 2026",
+      "Section 4 · Graduation recognition", "Điểm trung bình chung tích lũy toàn khóa học đạt từ 2.00 trở lên.",
+      "Undergraduate graduation round of December 2026.",
+      "For DTU's **December 2026 undergraduate graduation round**, students must complete their programme modules, reach a cumulative GPA of at least **2.00/4.00**, and have a conduct rating of Average or higher. They must meet the physical education, national defence education, English and IT requirements and the rules on academic suspension and criminal proceedings. The applicable final graduation assessment and the thesis or project committee score must each reach at least **5.5**, where applicable. Complete the required student records, outstanding tuition and applicable defence fees [1]. Check the plan for your own graduation round.", 6);
   }
   if (today >= "2026-08-26" && today <= "2027-01-08"
       && /\bno hoc phi\b/.test(key) && /\b(?:xet tot nghiep|cong nhan tot nghiep|lam khoa luan|lam do an|bao ve)\b/.test(key)

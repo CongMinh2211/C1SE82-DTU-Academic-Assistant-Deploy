@@ -9,12 +9,56 @@ const discountRegulation = files + "set-duytan/639232625484706840-2024.-qd-1229-
 const supportGuide = files + "banctsv-duytan/639234434308201253-huong-dan-thuc-hien-238-nam-hoc-2026-2027.pdf";
 const gradeRegulation = files + "kdientu-duytan/639133598114130843-5b942d2f-7c25-4eee-8a99-881612956e7aquidinhso3197vedaotaotinchitaidtu.pdf";
 const decemberInsurance = files + "ktiengtrung-duytan/upload/files/639318203899840790-aea4e99df0975d4afbde52f388428069.pdf";
+const novemberInsurance = files + "kqtkd-duytan/639293857363305949-ve-viec-tham-gia-bhyt-sinh-vien-nam-hoc-2026-2027.pdf";
 const dtuContacts = "https://duytan.edu.vn/ContactUs";
 const conductNotice = "https://khaothi.duytan.edu.vn/uploads/fc8e3cac-04a8-4a52-8e8e-99f60b2590ef_20260601.veviecthuchientrattukycuonghocduongtaicaccosodaotaocuadaihocduytan.pdf";
 
 type CiteReviewedSource = (url: string, title: string, section: string, quote: string, scope: string, content: string, page?: number) => Answer;
 
 export function reviewedAcademicSources(question: string, key: string, today: string, cite: CiteReviewedSource): Answer | null {
+  if (/^(?:mau|phieu|don|mau don) dang ky (?:hoc phan|mon hoc)(?: o dau)?$/.test(key)) {
+    return cite(files + "lhss-duytan/639270716630990346-9.don-dang-ky-vuot-rut-chuyen-lop-mon-hoc.pdf",
+      "Bộ biểu mẫu học phần của DTU", "Trang 1 · Phiếu đăng ký học phần", "PHIẾU ĐĂNG KÝ HỌC PHẦN",
+      "Mẫu do Trường Ngôn ngữ – Xã hội Nhân văn công bố. Đối chiếu hướng dẫn của trường đào tạo và đợt đăng ký.",
+      "Phiếu đăng ký học phần nằm ở trang 1 [1]. Điền học kỳ, năm học, mã và tên học phần, số tín chỉ, mã lớp và lý do. Mẫu hướng dẫn nộp tại **Phòng Tổng hợp của trường đào tạo**.");
+  }
+  if (/^(?:(?:mau|lam) )?don (?:xin )?chuyen truong(?: o dau)?$/.test(key)) {
+    const answer = cite(files + "lhss-duytan/639270716629576207-7.1.don-chuyen-truong1.pdf",
+      "Đơn xin chuyển trường · Sinh viên DTU chuyển đi", "Mẫu 7.1", "Mẫu dành cho SV Đại học Duy Tân chuyển đi",
+      "Chỉ dành cho sinh viên đang học DTU chuyển sang trường khác.",
+      "DTU công bố hai mẫu: **7.1 cho sinh viên DTU chuyển đi** [1] và **7.2 cho sinh viên chuyển đến DTU** [2]. Cả hai có phần ý kiến của trường đi và trường tiếp nhận. Chọn đúng chiều chuyển rồi hỏi Phòng Tổng hợp hoặc Ban Đào tạo của đơn vị đang học về đầu mối và hạn nhận hồ sơ.");
+    const incoming = cite(files + "lhss-duytan/639270716630054179-7.2.don-chuyen-truong2.pdf",
+      "Đơn xin chuyển trường · Sinh viên chuyển đến DTU", "Mẫu 7.2", "Dành cho SV chuyển đến Đại học Duy Tân",
+      "Chỉ dành cho sinh viên trường khác chuyển đến DTU.", "");
+    answer.citations.push({ ...incoming.citations[0], id: "2" });
+    return answer;
+  }
+  if (/^(?:biet )?(?:thay )?trinh dinh thanh(?: (?:khong|ko|la ai))?$/.test(key)) {
+    return cite("https://xhnv.duytan.edu.vn/nhan-su/33-trinh-dinh-thanh",
+      "Hồ sơ Trịnh Đình Thanh – Khoa Khoa học Xã hội và Nhân văn DTU", "Thông tin giảng viên", "Giảng viên (Khoa Khoa học Xã hội và Nhân văn)",
+      "Hồ sơ công khai của Khoa.", "Có. Theo hồ sơ DTU, **ThS. Trịnh Đình Thanh** là giảng viên Khoa Khoa học Xã hội và Nhân văn, có chuyên môn về triết học. Email công khai của thầy là **trinhdinhthanh@duytan.edu.vn** [1].");
+  }
+  if (/\btruong khoa\b/.test(key) && /\b(?:cmu|dao tao quoc te)\b/.test(key)) {
+    const answer = cite("https://is.duytan.edu.vn/international-school/1-nguyen-duc-man",
+      "Hồ sơ Nguyễn Đức Mận – Khoa Đào tạo Quốc tế DTU", "Vị trí và chức vụ", "Trưởng chương trình Công nghệ Phần mềm",
+      "Hồ sơ nhân sự công khai. Hai trường chức vụ của khoa ghi khác nhau.",
+      "Hồ sơ DTU ghi **TS. Nguyễn Đức Mận** là **Trưởng chương trình Công nghệ Phần mềm**. Riêng chức vụ lãnh đạo Khoa Đào tạo Quốc tế, mục Vị trí ghi Phó Trưởng khoa còn mục Chức vụ ghi Trưởng khoa [1]. Nếu bạn cần xác nhận người đang giữ chức Trưởng khoa, có thể hỏi văn phòng Khoa qua **intlschool@duytan.edu.vn**.");
+    return { ...answer, status: "partial", reason: "faculty_role_conflict" };
+  }
+  if (/^(?:truong|dtu|dai hoc duy tan) co bao nhieu giang vien$/.test(key)) {
+    return cite("https://duytan.edu.vn/news/dai-hoc-cao-dang/dai-hoc-duy-tan-khai-giang-nam-hoc-2025-2026-chao-don-tan-sinh-vien-khoa-k31-83t",
+      "Lễ khai giảng 2025–2026 của Đại học Duy Tân", "Đội ngũ giảng viên", "1.142 giảng viên",
+      "Số liệu được DTU công bố tại thời điểm khai giảng tháng 9/2025.",
+      "DTU công bố có **1.142 giảng viên** tại thời điểm khai giảng năm học **2025–2026** [1]. Nếu bạn cần số tại một thời điểm khác, hãy dùng báo cáo công khai của năm đó.");
+  }
+  if (/^(?:dao tao quoc te|khoa dao tao quoc te|day la web ?site cua truong nao)$/.test(key)) {
+    const asksSchool = key.startsWith("day la");
+    return cite(asksSchool ? "https://duytan.edu.vn/gioi-thieu" : "https://is.duytan.edu.vn/",
+      asksSchool ? "Giới thiệu Đại học Duy Tân" : "Khoa Đào tạo Quốc tế – Đại học Duy Tân",
+      "Giới thiệu", asksSchool ? "Đại học Duy Tân" : "Khoa Đào tạo Quốc tế", "Trang chính thức của DTU.",
+      asksSchool ? "Bạn đang dùng Trợ lý học vụ **Đại học Duy Tân (DTU)**. Trang giới thiệu chính thức của trường có thông tin tổng quan về DTU [1]."
+        : "Khoa Đào tạo Quốc tế thuộc **Đại học Duy Tân**. Trang khoa có thông tin về các chương trình **CMU, PSU, CSU và PNU**, cùng danh bạ, thông báo và biểu mẫu sinh viên [1].");
+  }
   if (/^quy dinh (?:ve )?(?:cong tac )?co van hoc tap (?:nam )?2018$/.test(key)) {
     return cite(files + "bantochuc-duytan/CVHT.pdf", "Quy định công tác cố vấn học tập năm 2018 – DTU",
       "Nhiệm vụ cố vấn học tập", "Tư vấn cho SV về chương trình học tập",
@@ -39,6 +83,13 @@ export function reviewedAcademicSources(question: string, key: string, today: st
     return answer;
   }
   if (/\b(?:bhyt|bao hiem y te)\b/.test(key) && /\b2026 2027\b/.test(key) &&
+      /\b740 ?025\b/.test(key) && /\b(?:ap dung|doi tuong|ai)\b/.test(key) && today >= "2026-11-01") {
+    return cite(novemberInsurance, "Thông báo 29/TB-B.KHTC · BHYT sinh viên đợt tháng 11/2026",
+      "Mục 2.2 · Mức phí", "Sinh viên các khóa chưa tham gia BHYT trong năm 2026–2027",
+      "Mức tiền và đối tượng của đợt thu tháng 11/2026.",
+      "**740.025 đồng cho 13 tháng** áp dụng trong đợt thu **tháng 11/2026** cho sinh viên các khóa chưa tham gia BHYT năm học 2026–2027, gồm trường hợp thẻ hết hạn **30/11/2026** cần nối thời hạn [1]. Sinh viên cuối khóa tốt nghiệp tháng 12/2026 thuộc dòng riêng trong bảng. Người có thẻ hết hạn 31/12/2026 xem thông báo đợt tháng 12.", 2);
+  }
+  if (/\b(?:bhyt|bao hiem y te)\b/.test(key) && /\b2026 2027\b/.test(key) &&
       /\b(?:han nop|thoi gian nop|nop.*khi nao)\b/.test(key) && !/\b(?:thang 10|gia han)\b/.test(key)) {
     if (today >= "2026-11-30" && !/\b(?:thang 11|30 11 2026)\b/.test(key)) {
       return cite(decemberInsurance, "Thông báo đợt thu tháng 12 về BHYT sinh viên 2026–2027 – DTU",
@@ -47,7 +98,7 @@ export function reviewedAcademicSources(question: string, key: string, today: st
         `Thông báo đợt tháng 12 của DTU ghi thời gian nộp BHYT sinh viên từ **01/12/2026 đến 17h00 ngày 20/12/2026** [1]. ${today > "2026-12-20" ? "Hạn của đợt này đã qua. " : ""}Đối chiếu hạn thẻ và đối tượng ở mục 1 trước khi nộp.`, 2);
     }
     if (/\b(?:thang 12|31 12 2026)\b/.test(key)) return null;
-    return cite(files + "kqtkd-duytan/639293857363305949-ve-viec-tham-gia-bhyt-sinh-vien-nam-hoc-2026-2027.pdf",
+    return cite(novemberInsurance,
       "Thông báo 29/TB-B.KHTC của DTU về BHYT sinh viên 2026–2027",
       "Mục 2.4 · Thời gian nộp BHYT", "Từ ngày 01/11/2026 đến 17h00 ngày 20/11/2026.",
       "Đợt thu tháng 11/2026. Thông báo này có ghi nhóm thẻ hết hạn 31/12/2026 sẽ có hướng dẫn riêng.",
@@ -61,6 +112,15 @@ export function reviewedAcademicSources(question: string, key: string, today: st
     return cite(paymentNotice, "Thông báo nộp học phí học kỳ I năm học 2026–2027 – DTU",
       "Mục 3.1 · Chuyển khoản", "Mã số sinh viên (ghi đầy đủ) + Họ và tên sinh viên",
       "Chuyển khoản học phí chính khóa học kỳ I năm học 2026–2027.", content);
+  }
+  if (today >= "2026-08-21" && today <= "2026-12-27" &&
+      /^(?:(?:toi )?can nop hoc phi cho nam hoc 2026 2027|nop hoc phi (?:sao|lam sao|the nao)|i don t know how to pay tuition fees|how (?:can|do) i pay tuition fees)$/.test(key)) {
+    return cite(paymentNotice, "Thông báo nộp học phí học kỳ I năm học 2026–2027 – DTU",
+      "Mục 3–4 · Hình thức nộp và kiểm tra cập nhật", "Mã số sinh viên (ghi đầy đủ) + Họ và tên sinh viên",
+      "Hướng dẫn dành cho học kỳ I năm học 2026–2027.",
+      key.includes("tuition fees")
+        ? "Check your balance in MyDTU. For semester 1 of 2026–2027, DTU lists VietinBank and Vietcombank. If paying by bank transfer, follow the account details in the notice and enter your full student ID, full name and `nộp học phí HK I năm học 2026–2027` as the reference [1]. Keep the receipt and check MyDTU after two working days. Use the notice for the semester you are paying."
+        : "Mở mục **Học phí** trên MyDTU để kiểm tra khoản phải nộp. Thông báo **HK I năm học 2026–2027** hướng dẫn chuyển qua VietinBank hoặc Vietcombank theo tài khoản trong PDF. Ghi **MSSV đầy đủ + họ tên + nộp học phí HK I năm học 2026–2027** [1]. Giữ chứng từ và kiểm tra MyDTU sau hai ngày làm việc. Nếu nộp kỳ khác, đối chiếu thông báo của kỳ đó.");
   }
   if (/\b(?:dong|nop) hoc phi (?:tre|cham)\b/.test(key) && /\b(?:phat|phu thu)\b/.test(key) &&
       /\b2026 2027\b/.test(key) && /\b45 ngay\b/.test(key)) {
@@ -98,6 +158,22 @@ export function reviewedAcademicSources(question: string, key: string, today: st
       "Áp dụng cho khóa và chương trình thuộc phạm vi Quyết định 3197 năm 2021.",
       "Lấy từng điểm thành phần nhân với trọng số trong đề cương rồi cộng lại và làm tròn đến một chữ số thập phân [1]. Ví dụ, nếu quá trình chiếm 40% và cuối kỳ 60%, điểm 8 và 7 cho tổng **7,4/10**. Theo bảng Điều 5 của Quyết định 3197, 7,0–7,4 là **B (3,00/4)**, 7,5–7,9 là **B+ (3,33/4)** và 8,5–9,4 là **A (4,00/4)** [2]. Với khóa áp dụng văn bản khác, xem bảng quy đổi của khóa và trọng số trong đề cương học phần.", 17);
     answer.citations.push({ ...answer.citations[0], id: "2", page: 5, pageEnd: 5, section: "Điều 5 · Bảng quy đổi", quote: "Điều 5 · Bảng quy đổi sang điểm chữ" });
+    return answer;
+  }
+  if (/\b(?:bo thi|vang mat)\b/.test(key) && /\bkhong co ly do chinh dang\b/.test(key) &&
+      !/\b(?:tot nghiep|cao dang|thac si|tien si|20\d{2})\b/.test(key)) {
+    const answer = cite(gradeRegulation, "Quy định 3197 về đào tạo theo tín chỉ – DTU",
+      "Quy định thi kết thúc học phần", "Vắng mặt trong buổi thi mà không có lý do chính đáng phải nhận điểm 0",
+      "Đối với khóa và chương trình áp dụng Quyết định 3197 năm 2021.",
+      "Nếu khóa của bạn áp dụng Quyết định 3197 của DTU, vắng mặt trong buổi thi kết thúc học phần mà không có lý do chính đáng thì nhận **điểm 0 ở buổi thi**. Trường hợp có lý do chính đáng và được xác nhận hoãn thi có thể thi ở đợt kế tiếp, tính điểm lần đầu [1]. Kiểm tra quy chế áp dụng cho khóa của bạn.", 21);
+    if (today >= "2026-09-01") {
+      const newer = cite(files + "banctsv-duytan/639222140288648647-562026ttbgddt-thong-tu-ban-hanh-quy-che-dao-tao-trinh-do-dai-hoc.pdf",
+        "Thông tư 56/2026/TT-BGDĐT · Quy chế đào tạo trình độ đại học (bản PDF DTU)", "Đánh giá học phần",
+        "Sinh viên vắng mặt trong buổi thi, đánh giá không có lý do chính đáng phải nhận điểm 0",
+        "Áp dụng theo đối tượng và điều khoản chuyển tiếp của Thông tư.", "", 10);
+      answer.citations.push({ ...newer.citations[0], id: "2" });
+      answer.content += " Với khóa thuộc phạm vi Thông tư 56/2026, quy chế cũng ghi nhận điểm 0 cho buổi thi hoặc đánh giá vắng mặt không có lý do chính đáng [2].";
+    }
     return answer;
   }
   if (/^(?:(?:toi|minh|em) (?:can|muon) |cho (?:minh|em) )?(?:email|mail)(?: cua)? (?:co )?pham thi minh hang(?: la gi)?$/.test(key)) {
