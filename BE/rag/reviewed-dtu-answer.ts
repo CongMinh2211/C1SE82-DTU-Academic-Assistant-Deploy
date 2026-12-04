@@ -5,6 +5,7 @@ import { faqQuestionKey } from "./faq-answer";
 import { findAcademicForm } from "../../FE/lib/academic-forms";
 import { reviewedAcademicSources } from "./reviewed-academic-sources";
 import { decemberGraduationLocales } from "./reviewed-locales";
+import type { Turn } from "./dialogue";
 
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
@@ -27,6 +28,39 @@ function fromOfficialSource(url: string, title: string, section: string, quote: 
       title, version: 1, page, pageEnd: page, section, quote, scope, url, sourceTier: "official",
     }],
   };
+}
+
+function examReviewDetail(question: string) {
+  const text = question.trim().replace(/[?.!]+$/u, "");
+  const course = /^(?:môn|mon|học phần|hoc phan)\s+([\p{L}\p{M}\p{N} _-]{1,60}),\s*(.+)$/iu.exec(text);
+  const key = faqQuestionKey(course?.[2] ?? text);
+  if (/^nop (?:don )?o dau(?: va can ghi gi)?$/.test(key)) return { kind: "submit", course: course?.[1].trim() } as const;
+  if (/^(?:co )?can ghi ma (?:hp|hoc phan)(?: (?:k|khong|ko))?$/.test(key)) return { kind: "code", course: course?.[1].trim() } as const;
+  return null;
+}
+
+export function reviewedExamFollowUp(question: string, history: Turn[]): Answer | null {
+  const detail = examReviewDetail(question);
+  if (!detail) return null;
+  let priorCourse: string | undefined;
+  for (const turn of history.slice().reverse()) {
+    if (turn.role !== "user") continue;
+    const prior = examReviewDetail(turn.content);
+    if (prior) {
+      priorCourse ??= prior.course;
+      continue;
+    }
+    if (findAcademicForm(faqQuestionKey(turn.content))?.id !== "exam-review") return null;
+    const answer = reviewedDtuAnswer(turn.content);
+    if (answer?.status !== "answered") return null;
+    const course = detail.course || priorCourse;
+    const topic = course ? `Với môn ${course}, bạn` : "Bạn";
+    const content = detail.kind === "code"
+      ? `${topic} cần ghi **mã học phần** trên mẫu đề nghị xem xét lại bài thi kết thúc học phần. Hãy đối chiếu mã trên myDTU hoặc lịch thi trước khi điền. [1]`
+      : `${topic} nộp **Đơn đề nghị xem xét lại bài thi kết thúc học phần** tại **Trung tâm Khảo thí DTU**. Điền thông tin sinh viên, tên và mã học phần, thông tin buổi thi, điểm thi và lý do muốn xem xét lại. [1]`;
+    return { ...answer, content };
+  }
+  return null;
 }
 
 export function creditScopeAnswer(question: string, today = universityDate()): Answer | null {

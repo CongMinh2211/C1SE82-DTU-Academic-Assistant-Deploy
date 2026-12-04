@@ -100,3 +100,35 @@ test("drafts honor a different lecturer and an explicit purpose", async () => {
   assert.equal(appointment.status, "conversation");
   assert.match(appointment.content, /Em viết email để hẹn gặp trao đổi về bài tập/);
 });
+
+test("a short absence request is a draft and fills the course, session and reason from the next turn", async () => {
+  const question = "soan mail xin nghi hoc 1 buoi";
+  const first = await answerQuestion(question, []);
+  assert.match(first.content, /Xin phép nghỉ học một buổi/);
+  assert.match(first.content, /\[Lý do\]/);
+  const details = "gui co An, mon CSDL, tiet 1 ngay 07/12/2026, vi viec gd";
+  const turns = [{ role: "user" as const, content: question }, { role: "assistant" as const, ...first }];
+  const result = await answerQuestion(details, turns);
+  assert.equal(result.status, "conversation");
+  assert.deepEqual(result.citations, []);
+  assert.match(result.content, /Kính gửi cô An/);
+  assert.match(result.content, /tiết 1 ngày 07\/12\/2026 môn CSDL vì việc gia đình/);
+  assert.equal(academicEmailDraft(details, [...turns, { role: "user", content: "lịch thi môn CSDL ở đâu" }]), null);
+});
+
+test("a short extension request keeps assignment and reason when a later turn changes only the deadline", async () => {
+  const question = "viet gmail xin gh nop bai";
+  const first = await answerQuestion(question, []);
+  assert.match(first.content, /Xin gia hạn nộp bài/);
+  const details = "gui thầy Mận, bai bao cao cap1, han moi 17h ngay 09/12/2026, vi may tinh bi hong";
+  const turns = [{ role: "user" as const, content: question }, { role: "assistant" as const, ...first }];
+  const result = await answerQuestion(details, turns);
+  assert.match(result.content, /báo cáo Capstone 1 vì máy tính bị hỏng/);
+  assert.match(result.content, /17h ngày 09\/12\/2026/);
+  const revised = await answerQuestion("han moi 18h ngay 10/12/2026", [...turns, { role: "user", content: details }, { role: "assistant", ...result }]);
+  assert.equal(revised.status, "conversation");
+  assert.match(revised.content, /Kính gửi thầy Mận/);
+  assert.match(revised.content, /báo cáo Capstone 1 vì máy tính bị hỏng/);
+  assert.match(revised.content, /18h ngày 10\/12\/2026/);
+  assert.doesNotMatch(revised.content, /09\/12\/2026/);
+});

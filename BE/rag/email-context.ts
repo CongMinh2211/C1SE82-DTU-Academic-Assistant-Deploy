@@ -189,7 +189,93 @@ function lecturerDraftRequest(question: string) {
   };
 }
 
+type StudyDraft = {
+  salutation?: string;
+  course?: string;
+  session?: string;
+  assignment?: string;
+  deadline?: string;
+  reason?: string;
+};
+type StudyDraftKind = "absence" | "extension";
+
+function studyDraftDetails(parts: string[]): StudyDraft | null {
+  const details: StudyDraft = {};
+  for (const part of parts) {
+    const text = part.trim().replace(/[.!?]+$/u, "");
+    const recipient = lecturerDraftRequest(`soạn email ${text}`);
+    if (recipient && !recipient.purpose && /^(?:gửi|gui|cho)\s/iu.test(text)) {
+      details.salutation = recipient.salutation;
+      continue;
+    }
+    const match = /^(môn(?: học)?|mon(?: hoc)?|học phần|hoc phan|tiết|tiet|buổi|buoi|bài|bai|hạn mới|han moi|xin đến|xin den|vì|vi|lý do|ly do)[\s:]+(.+)$/iu.exec(text);
+    if (!match) return null;
+    const field = normalize(match[1]), value = match[2].trim();
+    if (/^(?:mon|hoc phan)/.test(field)) details.course = value;
+    if (/^(?:tiet|buoi)$/.test(field)) details.session = `${field === "tiet" ? "tiết" : "buổi"} ${value.replace(/\bngay\b/gi, "ngày")}`;
+    if (field === "bai") details.assignment = value
+      .replace(/^bao cao\b/i, "báo cáo")
+      .replace(/\bcap\s*([12])\b/gi, "Capstone $1");
+    if (/^(?:han moi|xin den)$/.test(field)) details.deadline = value.replace(/\bngay\b/gi, "ngày");
+    if (/^(?:vi|ly do)$/.test(field)) details.reason = value
+      .replace(/^viec (?:gd|gia dinh)$/i, "việc gia đình")
+      .replace(/^may tinh bi hong$/i, "máy tính bị hỏng");
+  }
+  return details;
+}
+
+function studyDraftRequest(question: string) {
+  const [heading, ...parts] = question.trim().normalize("NFC").split(/[,;\n]+/u);
+  if (!draftPrefix.test(heading)) return null;
+  const recipient = lecturerDraftRequest(heading);
+  const purpose = normalize(recipient?.purpose || heading.replace(draftPrefix, ""))
+    .replace(/[.!?]+$/u, "").trim();
+  const kind: StudyDraftKind | null =
+    /^(?:xin (?:phep )?)?nghi hoc(?: (?:1|mot) buoi)?$/.test(purpose) ? "absence" :
+    /^(?:xin )?(?:giang vien |thay co )?(?:gh|gia han) nop bai(?: tap)?$/.test(purpose) ? "extension" : null;
+  const details = studyDraftDetails(parts);
+  return kind && details ? { kind, details: { salutation: recipient?.salutation, ...details } } : null;
+}
+
+function renderStudyDraft(kind: StudyDraftKind, details: StudyDraft) {
+  const { salutation = "[Tên giảng viên]", course = "[Lớp hoặc học phần]" } = details;
+  const title = salutation.startsWith("[") ? "thầy/cô" : salutation.split(" ", 1)[0];
+  const reason = details.reason || "[Lý do]";
+  const assignment = details.assignment || "[Tên bài tập]";
+  const subject = kind === "absence" ? "Xin phép nghỉ học một buổi" : `Xin gia hạn nộp bài ${assignment}`;
+  const body = kind === "absence"
+    ? `Em xin phép nghỉ học ${details.session || "[Buổi học và ngày]"} môn ${course} vì ${reason}. Em sẽ chủ động xem lại nội dung buổi học và hoàn thành phần bài tập được giao.`
+    : `Em viết thư xin gia hạn nộp ${details.assignment || `bài ${assignment}`} vì ${reason}. Nếu ${title} đồng ý, em xin nộp trước ${details.deadline || "[Ngày và giờ đề xuất]"}.`;
+  return [
+    `Tiêu đề: ${subject}`,
+    `Kính gửi ${salutation},`,
+    `Em là [Họ và tên], sinh viên lớp [Lớp]${kind === "extension" && details.course ? `, học môn ${course}` : ""}.`,
+    body,
+    `Em cảm ơn ${title}.\nTrân trọng,\n[Họ và tên]`,
+  ].join("\n\n");
+}
+
+function studyDraftWithContext(question: string, history: Turn[]) {
+  const direct = studyDraftRequest(question);
+  if (direct) return renderStudyDraft(direct.kind, direct.details);
+
+  const users = history.filter(turn => turn.role === "user");
+  const anchor = users.findLastIndex(turn => draftPrefix.test(turn.content.trim().normalize("NFC")));
+  if (anchor < 0) return null;
+  const seed = studyDraftRequest(users[anchor].content);
+  if (!seed) return null;
+  const details = { ...seed.details };
+  for (const text of [...users.slice(anchor + 1).map(turn => turn.content), question]) {
+    const update = studyDraftDetails(text.trim().normalize("NFC").split(/[,;\n]+/u));
+    if (!update) return null;
+    Object.assign(details, update);
+  }
+  return renderStudyDraft(seed.kind, details);
+}
+
 export function academicEmailDraft(question: string, history: Turn[]) {
+  const study = studyDraftWithContext(question, history);
+  if (study) return study;
   const request = question.trim().normalize("NFC");
   const normalizedDraft = request.replace(draftPrefix, "soạn email");
   const existing = registrationInquiryDraft(normalizedDraft) ??

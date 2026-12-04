@@ -39,6 +39,8 @@ test("capability fast path cannot swallow a factual or compound question", () =>
 test("unaccented Vietnamese is not mistaken for English because of the word can", () => {
   assert.equal(isEnglish("em can ban giup tinh diem"), false);
   assert.equal(isEnglish("ban co the giup duoc gi"), false);
+  assert.equal(isEnglish("mon CSDL, nop o dau va can ghi gi?"), false);
+  assert.equal(isEnglish("co can ghi ma hp k?"), false);
   assert.equal(isEnglish("Give me a three-day revision plan"), true);
 });
 // Không để giải thích thiếu nguồn chứa thêm hạn nộp hoặc mức phí chưa kiểm chứng.

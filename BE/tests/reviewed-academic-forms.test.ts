@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
+import { reviewedDtuAnswer, reviewedExamFollowUp } from "../rag/reviewed-dtu-answer";
+import { answerQuestion } from "../rag/answer";
 import { academicForms } from "../../FE/lib/academic-forms";
 
 test("student form lookups cite the matching official PDF and page", () => {
@@ -25,4 +26,23 @@ test("form lookup defers questions about deadlines or another exam scope", () =>
   for (const question of ["Hạn chót phúc khảo bài thi?", "Phúc khảo tuyển sinh", "Xin bảng điểm và phúc khảo bài thi"]) {
     assert.equal(reviewedDtuAnswer(question), null, question);
   }
+});
+
+test("abbreviated exam review and two follow-ups keep the course and the official form", async () => {
+  const initial = "pk diem thi ntn";
+  const first = await answerQuestion(initial, []);
+  const examForm = academicForms.find(form => form.id === "exam-review");
+  assert.equal(first.citations[0]?.url, examForm?.url);
+  const request = "mon CSDL, nop o dau va can ghi gi?";
+  const turns = [{ role: "user" as const, content: initial }, { role: "assistant" as const, ...first }];
+  const submitted = await answerQuestion(request, turns);
+  assert.match(submitted.content, /CSDL.*Trung tâm Khảo thí/);
+  assert.match(submitted.content, /mã học phần.*lý do/);
+  const code = await answerQuestion("co can ghi ma hp k?", [
+    ...turns, { role: "user", content: request }, { role: "assistant", ...submitted },
+  ]);
+  assert.match(code.content, /CSDL.*mã học phần/);
+  assert.deepEqual(code.citations, first.citations);
+  assert.equal(reviewedExamFollowUp("co can ghi ma hp k?", [...turns, { role: "user", content: "mẫu đơn bảo lưu" }]), null);
+  assert.equal(reviewedDtuAnswer("pk diem qua trinh"), null);
 });

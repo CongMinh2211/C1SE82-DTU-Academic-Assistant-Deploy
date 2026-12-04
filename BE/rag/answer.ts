@@ -54,7 +54,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 import { capabilityExplanationLocales, capabilityLocales } from "./reviewed-locales";
 import type { AnswerLanguage } from "./translate-answer";
-import { creditScopeAnswer, reviewedDtuAnswer } from "./reviewed-dtu-answer";
+import { creditScopeAnswer, reviewedDtuAnswer, reviewedExamFollowUp } from "./reviewed-dtu-answer";
 import { lookupApprovedFaq } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -278,7 +278,7 @@ export async function answerQuestion(
     return capabilityAnswer(english, isRepair(question, history));
   const studyReply = documentOnly ? null : structuredStudyPlan(question) ?? academicEmailDraft(question, history);
   if (studyReply) return {
-    content: studyReply, status: "conversation", citations: [], retrieval: [],
+    content: studyReply, localizedContent: { vi: studyReply }, status: "conversation", citations: [], retrieval: [],
     reason: "study_support", webStatus: "not_needed",
   };
   // Giữ mã môn khi sinh viên bổ sung lớp ở lượt tiếp theo.
@@ -379,6 +379,8 @@ export async function answerQuestion(
       ...source, content: registrationFormHtml(true), reason: "html_form_draft",
     };
   }
+  const examReview = reviewedExamFollowUp(question, history);
+  if (examReview) return examReview;
   if (previousUser && /^nop (?:don |ho so )?o dau[\s?.!]*$/.test(normalize(question).trim())
       && /\b(?:ho so (?:xet )?tot nghiep|bao luu|phuc khao|(?:mau|don) (?:xin )?hoan thi)\b/.test(normalize(previousUser.content))) {
     const procedure = reviewedDtuAnswer(previousUser.content);
