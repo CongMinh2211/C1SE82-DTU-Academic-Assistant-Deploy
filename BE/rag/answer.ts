@@ -28,16 +28,19 @@ import type { Turn } from "./dialogue";
 import { assignmentExtensionDraft, capstoneRegistrationDraft, registrationInquiryDraft } from "./email-context";
 import {
   explicitTopicShift,
+  asksForPreviousExample,
   asksForWebEvidence,
   standaloneAcademicLookup,
   faqExplanationQuestion,
   reviewedCohortFollowUp,
+  registrationFormContext,
   tuitionCatalogueContext,
   tuitionFollowUp,
   rewriteAcademicFollowUp,
   vagueWithoutContext,
 } from "./context";
 import { universityDate } from "./date";
+import { registrationFormHtml } from "./form-draft";
 import { tuitionCatalogueAnswer, tuitionCatalogueLookup, tuitionLookupSpec, tuitionTableAnswer } from "./tuition";
 import { examDirectoryAnswer } from "./exam-directory";
 import { portalAnswer } from "./portal";
@@ -299,6 +302,13 @@ export async function answerQuestion(
   if (recalled) return {status:"conversation",content:recalled,citations:[],retrieval:[],reason:"conversation_recall",webStatus:"not_needed"};
   const nameReply = accountNameReply(question, accountName);
   if (nameReply) return {status:"conversation",content:nameReply,citations:[],retrieval:[],reason:"account_display_name",webStatus:"not_needed"};
+  const previousUser = history.findLast(turn => turn.role === "user");
+  if (previousUser && asksForPreviousExample(question) && accountNameReply(previousUser.content, undefined)) {
+    return {
+      status: "conversation", citations: [], retrieval: [], reason: "account_display_name_example", webStatus: "not_needed",
+      content: "Ví dụ minh họa: nếu mục tên hiển thị trong hồ sơ ghi **Nguyễn Văn A**, bạn hỏi “Tôi tên gì?” thì mình sẽ đọc tên **Nguyễn Văn A** từ hồ sơ.",
+    };
+  }
   if (documentOnly) {
     // Không đi qua danh bạ dựng sẵn hoặc tìm web trong chế độ chỉ dùng tài liệu.
     return answerFromDocuments(question, {
@@ -320,7 +330,17 @@ export async function answerQuestion(
   }
   const creditScope = history.length ? null : creditScopeAnswer(question);
   if (creditScope) return creditScope;
-  const previousUser = history.findLast(turn => turn.role === "user");
+  const form = registrationFormContext(question, history);
+  if (form === "html") return {
+    status: "conversation", content: registrationFormHtml(false), citations: [], retrieval: [],
+    reason: "html_form_draft", webStatus: "not_needed",
+  };
+  if (form) {
+    const source = reviewedDtuAnswer("mẫu đăng ký học phần");
+    if (source) return form === "course-pdf" ? source : {
+      ...source, content: registrationFormHtml(true), reason: "html_form_draft",
+    };
+  }
   if (previousUser && /^nop (?:don |ho so )?o dau[\s?.!]*$/.test(normalize(question).trim())
       && /\b(?:ho so (?:xet )?tot nghiep|bao luu|phuc khao|(?:mau|don) (?:xin )?hoan thi)\b/.test(normalize(previousUser.content))) {
     const procedure = reviewedDtuAnswer(previousUser.content);

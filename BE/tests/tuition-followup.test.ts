@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { faqExplanationQuestion, reviewedCohortFollowUp, tuitionCatalogueContext, tuitionFollowUp } from "../rag/context";
+import { asksForPreviousExample, faqExplanationQuestion, registrationFormContext, reviewedCohortFollowUp, tuitionCatalogueContext, tuitionFollowUp } from "../rag/context";
+import { registrationFormHtml } from "../rag/form-draft";
 import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
 
 test("nhận lượt bổ sung khóa và chương trình sau câu hỏi học phí", () => {
@@ -49,4 +50,18 @@ test("câu học phí lịch sử nhận đúng PDF và câu cụ thể dùng c�
   assert.match(answer?.content || "", /25\/09\/2025/);
   assert.equal(answer?.citations.length, 2);
   assert.equal(faqExplanationQuestion("cụ thể", [user("mẫu đăng ký học phần"), user("tra cứu ra cho tôi đi")]), "mẫu đăng ký học phần");
+});
+
+test("lượt tra tiếp giữ biểu mẫu học phần và lượt viết code chỉ dùng các ô minh họa", () => {
+  const before = [user("code html sao"), user("tạo biểu mẫu"), user("mẫu đăng ký"), user("mẫu đăng ký học phần")];
+  assert.equal(registrationFormContext("code html sao", []), "html");
+  assert.equal(registrationFormContext("tạo biểu mẫu", before.slice(0, 1)), "html");
+  assert.equal(registrationFormContext("tra cứu ra cho tôi đi", before), "course-pdf");
+  assert.equal(registrationFormContext("cụ thể", [...before, user("tra cứu ra cho tôi đi")]), "course-pdf");
+  assert.equal(registrationFormContext("code html", [...before, user("tra cứu ra cho tôi đi"), user("cụ thể")]), "course-html");
+  assert.match(registrationFormHtml(true), /Mã và tên học phần/);
+  assert.match(registrationFormHtml(true), /\[1\]/);
+  assert.doesNotMatch(registrationFormHtml(true), /\baction=/);
+  assert.equal(registrationFormContext("cụ thể", [...before, user("điều kiện tốt nghiệp")]), null);
+  assert.equal(asksForPreviousExample("Cho ví dụ minh họa dễ hiểu cho câu trả lời vừa rồi; ghi rõ đó là ví dụ và không bịa quy định."), true);
 });

@@ -181,6 +181,25 @@ function followUpKey(text: string) {
   return followUpButtons.get(key) || key;
 }
 
+export function registrationFormContext(question: string, history: Turn[]) {
+  const key = followUpKey(question);
+  const html = /^(?:code html(?: sao)?|(?:viet|tao) (?:ma |code )?html)(?: (?:cho )?(?:bieu mau|mau dang ky)(?: hoc phan)?)?$/;
+  const genericForm = /^(?:tao bieu mau|mau dang ky)$/;
+  const courseForm = /^(?:mau|phieu|don|mau don) dang ky (?:hoc phan|mon hoc)(?: o dau)?$/;
+  const formLookup = /^(?:tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?)$/;
+  const recent = history.filter(turn => turn.role === "user").slice(-5).map(turn => followUpKey(turn.content));
+  const anchor = recent.findLastIndex(text => !followUpFacet.test(text) && !html.test(text) && !genericForm.test(text));
+  const course = /\bhoc phan\b/.test(key) || (anchor >= 0 && courseForm.test(recent[anchor]));
+  if (html.test(key)) return course ? "course-html" : "html";
+  if (course && (formLookup.test(key) || genericForm.test(key))) return "course-pdf";
+  if (genericForm.test(key) && recent.slice(anchor + 1).some(text => html.test(text))) return "html";
+  return null;
+}
+
+export function asksForPreviousExample(question: string) {
+  return /^cho(?: minh| toi| em)? vi du(?: cu the)?$/.test(followUpKey(question));
+}
+
 export function faqExplanationQuestion(question: string, history: Turn[]) {
   const isExplanation = (text: string) =>
     /^(?:giai thich(?: ro| ky)? hon|cu the(?: hon)?(?: duoc khong)?|(?:toi |minh |em )?chua hieu|explain (?:it|that|further))$/.test(followUpKey(text));
