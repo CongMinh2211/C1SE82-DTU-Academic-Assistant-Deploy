@@ -54,7 +54,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 import { capabilityExplanationLocales, capabilityLocales } from "./reviewed-locales";
 import type { AnswerLanguage } from "./translate-answer";
-import { creditScopeAnswer, reviewedDtuAnswer, reviewedExamFollowUp } from "./reviewed-dtu-answer";
+import { creditScopeAnswer, reviewedDtuAnswer, reviewedExamFollowUp, reviewedGradeEmail } from "./reviewed-dtu-answer";
 import { lookupApprovedFaq } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -276,6 +276,8 @@ export async function answerQuestion(
   }
   if (!documentOnly && asksCapabilities(question))
     return capabilityAnswer(english, isRepair(question, history));
+  const gradeEmail = documentOnly ? null : reviewedGradeEmail(question, originalHistory);
+  if (gradeEmail) return gradeEmail;
   const studyReply = documentOnly ? null : structuredStudyPlan(question) ?? academicEmailDraft(question, history);
   if (studyReply) return {
     content: studyReply, localizedContent: { vi: studyReply }, status: "conversation", citations: [], retrieval: [],

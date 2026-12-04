@@ -6,7 +6,8 @@ import { findAcademicForm } from "../../FE/lib/academic-forms";
 import { reviewedAcademicSources } from "./reviewed-academic-sources";
 import { decemberGraduationLocales } from "./reviewed-locales";
 import type { Turn } from "./dialogue";
-import { examReviewTerms } from "./exam-review-terms";
+import { examReviewTerms, trainingDirectoryAnswer } from "./exam-review-terms";
+import { gradeReviewEmailDraft } from "./email-context";
 
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
@@ -28,6 +29,15 @@ function fromOfficialSource(url: string, title: string, section: string, quote: 
       id: "1", chunkId: "web:" + url, documentId: "web", revisionId: "web",
       title, version: 1, page, pageEnd: page, section, quote, scope, url, sourceTier: "official",
     }],
+  };
+}
+
+export function reviewedGradeEmail(question: string, history: Turn[]): Answer | null {
+  const draft = gradeReviewEmailDraft(question, history);
+  if (!draft) return null;
+  return {
+    ...trainingDirectoryAnswer(draft, fromOfficialSource),
+    status: "conversation", reason: "grade_review_email_draft", localizedContent: { vi: draft },
   };
 }
 

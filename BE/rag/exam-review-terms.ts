@@ -24,7 +24,7 @@ const degreeFeeSchedule = root + "banctsv-duytan/639031974186059635-qui-dinh-ve-
 const graduationNotices = "https://pdaotao.duytan.edu.vn/EXAM_PASS/?lang=VN";
 const graduationSeptemberResults = "https://xhnv.duytan.edu.vn/thong-bao-on4/ket-qua-phuc-khao-tot-nghiep-khao-sat-ngoai-ngu-tin-hoc-thang-092026em2rw";
 const trainingDirectory = "https://duytan.edu.vn/ContactUs";
-const trainingEmail = "bandaotao@duytan.edu.vn";
+export const trainingEmail = "bandaotao@duytan.edu.vn";
 const ltcEmail = "trungtamkhaothi@dtu.edu.vn";
 
 const duration = /\b(?:bao lau|may ngay|bn ngay|bao nhieu ngay|khi nao|bao gio|luc nao)\b/;
@@ -33,18 +33,22 @@ const submitQuestion = /\b(?:(?:nop|gui) don|nop (?:don )?(?:o dau|ntn|nhu the n
 const lookupQuestion = /\b(?:(?:tra(?: cuu)?|xem|kiem tra|check|coi) (?:kq|ket qua|diem)|(?:kq|ket qua|diem)(?: (?:pk|phuc khao))? (?:o dau|xem o dau|tra o dau|tra ntn))\b/;
 const lookupFollowUp = /^(?:cach )?(?:(?:xem|tra(?: cuu)?|kiem tra|check|coi) (?:kq|ket qua|diem)(?: o dau| ntn| nhu the nao)?|(?:kq|ket qua|diem) (?:o dau|xem o dau|tra o dau|tra ntn))$/;
 const mydtuFollowUp = /^(?:(?:diem|kq|ket qua|diem moi) )?(?:co )?(?:(?:duoc )?(?:tu )?(?:cap nhat |dong bo |len |hien (?:thi )?))?(?:tren |vao |len )?my ?dtu(?: (?:ko|k|khong|chua|khi nao))?$/;
-const gradeMismatch = /\b(?:diem cu|diem (?:bi )?lech|lech diem|(?:van|con) (?:hien(?: thi)?|giu|thay) (?:diem )?cu|(?:chua|khong) (?:duoc )?(?:cap nhat|doi|len|hien) (?:diem|kq|ket qua)|(?:diem|kq|ket qua) (?:van )?(?:chua|khong) (?:duoc )?(?:cap nhat|doi|len|hien))\b/;
-const disputeContact = /^(?:(?:lien he|lh|hoi|gui (?:don|mail|email) cho) (?:ai|o dau|ben nao)|(?:mail|email|sdt|so dien thoai) (?:nao|gi|la gi|(?:cua )?ben nao)|(?:co the )?gui (?:don )?(?:qua|bang) (?:mail|email)(?: duoc)?(?: k| ko| khong)?|gui (?:mail|email) hay nop don)$/;
-const disputeDocuments = /^(?:(?:can |phai |nen )?(?:gui|nop|kem|dinh kem|chuan bi) (?:giay to |ho so |minh chung )?(?:gi|j|nao|nhung gi)(?: (?:cho|ve) (?:khoa|ltc|ban dao tao))?|(?:can )?(?:giay to|minh chung|ho so)(?: can gui)? (?:gi|j|nao)|(?:co )?can (?:anh chup|cccd|bang diem|don) (?:k|ko|khong))$/;
+export const gradeMismatch = /\b(?:diem cu|diem (?:bi )?lech|lech diem|(?:van|con) (?:hien(?: thi)?|giu|thay) (?:diem )?cu|(?:chua|khong) (?:duoc )?(?:cap nhat|doi|len|hien) (?:diem|kq|ket qua)|(?:diem|kq|ket qua) (?:van )?(?:chua|khong) (?:duoc )?(?:cap nhat|doi|len|hien))\b/;
+export const disputeContact = /^(?:(?:lien he|lh|hoi|gui (?:don|mail|email) cho) (?:ai|o dau|ben nao)|(?:mail|email|sdt|so dien thoai) (?:nao|gi|la gi|(?:cua )?ben nao)|(?:co the )?gui (?:don )?(?:qua|bang) (?:mail|email)(?: duoc)?(?: k| ko| khong)?|gui (?:mail|email) hay nop don)$/;
+export const disputeDocuments = /^(?:(?:can |phai |nen )?(?:gui|nop|kem|dinh kem|chuan bi) (?:giay to |ho so |minh chung )?(?:gi|j|nao|nhung gi)(?: (?:cho|ve) (?:khoa|ltc|ban dao tao))?|(?:can )?(?:giay to|minh chung|ho so)(?: can gui)? (?:gi|j|nao)|(?:co )?can (?:anh chup|cccd|bang diem|don) (?:k|ko|khong))$/;
 const resultsPage = (id: number) => "https://pdaotao.duytan.edu.vn/EXAM_PASS_Detail/?ID=" + id + "&lang=VN";
 
 function addReference(answer: Answer, source: Answer) {
   answer.citations.push({ ...source.citations[0], id: String(answer.citations.length + 1) });
 }
 
+export function trainingDirectoryAnswer(content: string, cite: Cite) {
+  return cite(trainingDirectory, "Danh bạ chính thức Đại học Duy Tân · Ban Đào tạo",
+    "Liên hệ Ban Đào tạo", trainingEmail, "Địa chỉ liên hệ công khai của Ban Đào tạo DTU.", content);
+}
+
 function addTrainingDirectory(answer: Answer, cite: Cite) {
-  addReference(answer, cite(trainingDirectory, "Danh bạ chính thức Đại học Duy Tân · Ban Đào tạo",
-    "Liên hệ Ban Đào tạo", trainingEmail, "Địa chỉ liên hệ công khai của Ban Đào tạo DTU.", ""));
+  addReference(answer, trainingDirectoryAnswer("", cite));
   return answer;
 }
 
@@ -289,8 +293,7 @@ export function examReviewTerms(question: string, history: Turn[], today: string
       answer.citations[0].pageEnd = 2;
       return { ...addTrainingDirectory(answer, cite), status: "partial" };
     }
-    return cite(trainingDirectory, "Danh bạ Đại học Duy Tân · Ban Đào tạo",
-      "Liên hệ Ban Đào tạo", trainingEmail, "Kênh liên hệ chính thức của Ban Đào tạo.", content);
+    return trainingDirectoryAnswer(content, cite);
   }
   if (!round) return null;
   if (round.month === "2026-12" && (!round.day || examDays.includes(round.day)) && today >= "2026-08-26" && today < decemberLookupFrom) {

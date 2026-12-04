@@ -1,4 +1,7 @@
-import { registrationInquiryDraft } from "../../BE/rag/email-context";
+import { gradeReviewEmailDraft, registrationInquiryDraft } from "../../BE/rag/email-context";
+import { answerQuestion } from "../rag/answer";
+import type { Turn } from "../rag/dialogue";
+import { answerLanguageForQuestion } from "../rag/translate-answer";
 // Mục đích file: Kiểm thử: Phân biệt yêu cầu hỗ trợ học tập với yêu cầu cần truy xuất nguồn.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -49,4 +52,53 @@ test("a routine registration inquiry is a draft with no fabricated university de
   assert.match(reply || "", /\[Mã sinh viên\].*\[Lớp\]/);
   assert.doesNotMatch(reply || "", /@|https?:|\b20\d{2}\b/);
   assert.equal(registrationInquiryDraft("Đăng ký học phần học lại ở đâu?"), null);
+});
+
+test("a myDTU grade email keeps separately labeled scores and the course across corrections", async () => {
+  const draft = "soan mail gui bdt vi co kq pk kthp ma mydtu van diem cu";
+  const history: Turn[] = [];
+  const submit = (content: string) => history.push({ role: "user", content });
+  const first = await answerQuestion(draft, history, true);
+  assert.equal(first.status, "conversation");
+  assert.match(first.content, /Kính gửi Ban Đào tạo/);
+  assert.equal(first.citations[0].url, "https://duytan.edu.vn/ContactUs");
+  assert.match(first.content, /\[Điểm hiện trên myDTU\]/);
+  submit(draft);
+  history.push({ role: "assistant", content: "Mã môn ABC 123, điểm cũ 1,0 và điểm mới 2,0." });
+  assert.match(gradeReviewEmailDraft("ma mon CMU-CS 246", history) ?? "", /Mã học phần: CMU-CS 246/);
+  submit("ma mon CMU-CS 246");
+  const gradeUpdate = "diem cu 6,5 diem sau pk 7.5";
+  const graded = gradeReviewEmailDraft(gradeUpdate, history) ?? "";
+  assert.match(graded, /myDTU: 6,5/);
+  assert.match(graded, /sau khi xem lại: 7\.5/);
+  assert.match(graded, /Mã học phần: CMU-CS 246/);
+  assert.doesNotMatch(graded, /ABC 123|1,0|2,0/);
+  submit(gradeUpdate);
+  const correction = gradeReviewEmailDraft("sua diem moi thanh 8,0", history) ?? "";
+  assert.match(correction, /myDTU: 6,5/);
+  assert.match(correction, /sau khi xem lại: 8,0/);
+  assert.doesNotMatch(correction, /7\.5/);
+  assert.equal(gradeReviewEmailDraft("5,5", history), null);
+  submit("Cho mình xem lịch học");
+  assert.equal(gradeReviewEmailDraft("ma mon CS 246", history), null);
+});
+
+test("a draft for the previous dispute accepts compact course and grade fields in Vietnamese", () => {
+  const history: Turn[] = [
+    { role: "user", content: "co kq pk kthp ma mydtu van diem cu lh ai?" },
+    { role: "user", content: "gui giay to gi?" },
+    { role: "user", content: "soan gmail gui ban dao tao truong hop tren" },
+  ];
+  const details = "bs ma hp IS-ENG 141; mydtu 5.0; kq pk 6,25";
+  const answer = gradeReviewEmailDraft(details, history) ?? "";
+  assert.equal(answerLanguageForQuestion("auto", details), "vi");
+  assert.match(answer, /Mã học phần: IS-ENG 141/);
+  assert.match(answer, /myDTU: 5\.0/);
+  assert.match(answer, /sau khi xem lại: 6,25/);
+  const correction = gradeReviewEmailDraft("diem mydtu sua lai 5,5", [...history, { role: "user", content: details }]) ?? "";
+  assert.match(correction, /Mã học phần: IS-ENG 141/);
+  assert.match(correction, /myDTU: 5,5/);
+  assert.match(correction, /sau khi xem lại: 6,25/);
+  assert.doesNotMatch(correction, /5\.0/);
+  assert.equal(gradeReviewEmailDraft("soan mail gui bdt truong hop tren", [{ role: "user", content: "đăng ký môn học thế nào?" }]), null);
 });
