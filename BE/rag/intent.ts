@@ -11,6 +11,13 @@ import { isEnglish, introducesUncitedValues, type Turn } from "./dialogue";
 // greeting followed by a factual question from bypassing grounded lookup.
 export function quickConversation(question: string) {
   const text = normalize(question).trim();
+  const addition = /^(\d{1,9})\s*\+\s*(\d{1,9})\s*(?:=\s*)?\??$/.exec(text);
+  if (addition) {
+    const left = Number(addition[1]), right = Number(addition[2]);
+    return `${left} + ${right} = ${left + right}`;
+  }
+  if (/^neu (?:ban )?co tien (?:thi )?(?:ban )?(?:se )?lam (?:gi|go)[\s?!.,]*$/.test(text))
+    return "Nếu được chọn, mình sẽ dùng tiền để làm thêm học liệu miễn phí và hỗ trợ sinh viên có điều kiện học tốt hơn.";
   if (/^(?:xin chao|chao(?: ban| bot| ad)?|alo)[\s!,.?👋😊🙂]*$/.test(text))
     return "Chào bạn! Mình là trợ lý hỗ trợ sinh viên. Bạn đang cần giúp gì về việc học hoặc thông tin liên quan đến DTU?";
   if (

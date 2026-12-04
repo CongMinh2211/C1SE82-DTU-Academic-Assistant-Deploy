@@ -232,6 +232,11 @@ export async function answerQuestion(
   history = history.map(({ role, content }) => ({ role, content: role === "user" ? expandAcademicShorthand(content) : content }));
   const summary = conversationSummary(question, originalHistory);
   if (summary) return {status:"conversation",...summary,retrieval:[],reason:"conversation_summary",webStatus:"not_needed"};
+  const quickReply = documentOnly ? null : quickConversation(question);
+  if (quickReply) return {
+    content: quickReply, status: "conversation", citations: [], retrieval: [],
+    reason: "conversational", webStatus: "not_needed",
+  };
   const english = isEnglish(question);
   if (!documentOnly && asksCapabilities(question))
     return {
@@ -388,16 +393,6 @@ export async function answerQuestion(
   if (guide) return guide;
   const campus = campusAnswer(question, history);
   if (campus) return campus;
-  const quickReply = quickConversation(question);
-  if (quickReply)
-    return {
-      content: quickReply,
-      status: "conversation",
-      citations: [],
-      retrieval: [],
-      reason: "conversational",
-      webStatus: "not_needed",
-    };
   // Với câu hỏi tiếp về học phí, dùng tham số người dùng đã nêu trước đó để tìm bảng chính xác.
   const catalogue = english ? null : tuitionCatalogueContext(question, history, universityDate());
   if (catalogue?.catalogue) {

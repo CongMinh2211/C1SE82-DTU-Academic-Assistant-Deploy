@@ -8,6 +8,8 @@ const discountNotice = files + "banctsv-duytan/639231725166627152-72fa7de7805fd7
 const discountRegulation = files + "set-duytan/639232625484706840-2024.-qd-1229-ban-hanh-quy-dinh-mien-giam-hoc-phi.pdf";
 const supportGuide = files + "banctsv-duytan/639234434308201253-huong-dan-thuc-hien-238-nam-hoc-2026-2027.pdf";
 const gradeRegulation = files + "kdientu-duytan/639133598114130843-5b942d2f-7c25-4eee-8a99-881612956e7aquidinhso3197vedaotaotinchitaidtu.pdf";
+const dtuCreditRegulation = files + "set-duytan/639191203600677601-2024.11.qd300daotaotinchi.pdf";
+const universityTrainingRegulation = files + "banctsv-duytan/639222140288648647-562026ttbgddt-thong-tu-ban-hanh-quy-che-dao-tao-trinh-do-dai-hoc.pdf";
 const decemberInsurance = files + "ktiengtrung-duytan/upload/files/639318203899840790-aea4e99df0975d4afbde52f388428069.pdf";
 const novemberInsurance = files + "kqtkd-duytan/639293857363305949-ve-viec-tham-gia-bhyt-sinh-vien-nam-hoc-2026-2027.pdf";
 const dtuContacts = "https://duytan.edu.vn/ContactUs";
@@ -16,6 +18,22 @@ const conductNotice = "https://khaothi.duytan.edu.vn/uploads/fc8e3cac-04a8-4a52-
 type CiteReviewedSource = (url: string, title: string, section: string, quote: string, scope: string, content: string, page?: number) => Answer;
 
 export function reviewedAcademicSources(question: string, key: string, today: string, cite: CiteReviewedSource): Answer | null {
+  const academicStanding = /^(?:(?:sinh vien (?:duoc )?)?xep (?:loai|hang) hoc luc(?: xuat sac gioi kha)?(?: (?:dua tren (?:thang diem nao|gi)|(?:tinh )?(?:nhu )?the nao|la gi))?|thang diem xep (?:loai|hang) hoc luc)(?: (?:tai |o )?dtu)?$/;
+  if (today >= "2024-11-06" && academicStanding.test(key)) {
+    const answer = cite(dtuCreditRegulation, "Quyết định 300/QĐ-ĐHDT · Quy định đào tạo tín chỉ chính quy DTU",
+      "Điều 25 khoản 3 · Xếp hạng học lực", "Căn cứ vào điểm trung bình chung tích lũy của mỗi sinh viên",
+      "Áp dụng cho chương trình và khóa thuộc phạm vi Quyết định 300 ngày 06/11/2024.",
+      "**Xếp loại học lực dùng điểm trung bình hệ 4.** Với các khóa áp dụng Quyết định 300/QĐ-ĐHDT, DTU căn cứ vào điểm trung bình chung tích lũy [1].\n\n• Xuất sắc **3,68–4,00**\n• Giỏi **3,34–3,67**\n• Khá **2,68–3,33**\n• Trung bình **2,00–2,67**\n• Yếu **dưới 2,00**",
+      30);
+    if (today >= "2026-07-07") {
+      const transition = cite(universityTrainingRegulation, "Thông tư 56/2026/TT-BGDĐT · PDF Phòng Công tác Sinh viên DTU",
+        "Điều 13 khoản 5 · Xếp loại học lực theo thang 4", "Từ 3,60 đến 4,0: Xuất sắc",
+        "Điều 27 quy định phạm vi từ khóa tuyển sinh 2026 bắt đầu đào tạo năm học 2026–2027.", "", 12);
+      answer.citations.push({ ...transition.citations[0], id: "2", pageEnd: 13 });
+      answer.content += "\n\n**Khóa tuyển sinh 2026 bắt đầu đào tạo từ năm học 2026–2027** đối chiếu Thông tư 56/2026. Ngưỡng hệ 4 là Xuất sắc 3,60–4,00, Giỏi 3,20–3,59, Khá 2,50–3,19, Trung bình 2,00–2,49, Yếu 1,00–1,99 và Kém dưới 1,00 [2].";
+    }
+    return answer;
+  }
   if (/^(?:muc )?hoc phi (?:nam hoc |nam )?2025 2026(?: (?:la )?bao nhieu)?$/.test(key)) {
     const answer = cite(files + "kkientruc-duytan/638925770616479169-thong-bao-nop-hp-hoc-ky-1-nam-25-26.pdf",
       "Thông báo 985/TB-ĐHĐT · Học phí học kỳ I năm học 2025–2026",
