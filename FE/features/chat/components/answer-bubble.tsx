@@ -1,6 +1,7 @@
 // Mục đích file: Hiển thị câu trả lời, trích dẫn, liên kết và thao tác sao chép hoặc góp ý.
 "use client";
 import Link from "next/link";
+import { studentCopy } from "@/lib/student-copy";
 import { studentPageText } from "@/lib/student-page-text";
 import { routes } from "@/lib/routes";
 import type { Message } from "@/lib/contracts";
@@ -61,8 +62,8 @@ export function AnswerBubble({
       <div className="answer-progress">
         <Status value={message.status} language={language} />
         {typeof message.response_ms === "number" && message.response_ms > 0 && (
-          <span className="answer-time">
-            {new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(message.response_ms / 1000)}s
+          <span className="answer-time" title={studentCopy[language].processingTime}>
+            {new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(message.response_ms / 1000)}s
           </span>
         )}
       </div>
