@@ -90,10 +90,50 @@ export function creditScopeAnswer(question: string, today = universityDate()): A
   return { ...answer, status: "clarification", reason: "credit_scope_required" };
 }
 
-export function reviewedDtuAnswer(question: string, today = universityDate(), explain = false): Answer | null {
+type ReviewedStyle = boolean | "example" | "summary" | "simple";
+
+function thesisEligibility(key: string, today: string, style: ReviewedStyle): Answer | null {
+  const unscoped = key.replace(/\b(?:dot )?(?:thang )?12 2026\b/g, "");
+  if (today < "2026-08-26" || today > "2027-01-08" ||
+      !/\b(?:kltn|datn|khoa luan tot nghiep|do an tot nghiep)\b/.test(unscoped) ||
+      !/\b(?:dieu kien|can gi)\b/.test(unscoped) ||
+      /\b(?:bao ve|cong nhan|capstone|thang|20\d{2}|cao dang|thac si|tien si)\b/.test(unscoped)) return null;
+
+  const content = style === "example"
+    ? "**Ví dụ minh họa cho đợt tháng 12/2026.** Giả sử chuyên ngành cho chọn thi tốt nghiệp hoặc làm khóa luận/đồ án và sinh viên đã đáp ứng các điều kiện chung khác. [1]\n\n"
+      + "- **GPA 3,10**, đã hoàn thành các môn: vượt mốc chung **2,00** nhưng chưa đạt **3,20** để chọn khóa luận/đồ án.\n"
+      + "- **GPA 3,25**, đã hoàn thành các môn: đạt mốc **3,20**. Vẫn cần đối chiếu tiêu chí của Khoa nếu có mức cao hơn được duyệt.\n"
+      + "- **Ví dụ xét vớt:** còn 6 tín chỉ trong tổng 120 tín chỉ thì vừa đúng **5%**. Nếu có điểm F ở môn tiên quyết, sinh viên vẫn không đạt điều kiện xét vớt. [1]"
+    : style === "summary"
+      ? "Tóm tắt điều kiện KLTN/ĐATN đợt **12/2026** [1]\n\n"
+        + "- **Diện thường:** GPA từ **2,00**, hoàn thành học phần và đủ điều kiện chung.\n"
+        + "- **Ngành cho chọn KLTN/ĐATN:** GPA từ **3,20**, không nợ học phần.\n"
+        + "- **Xét vớt:** còn tối đa **5%** tín chỉ và không F môn tiên quyết. Học phí, kỷ luật và trách nhiệm hình sự vẫn được xét."
+      : style === "simple"
+        ? "Dễ hiểu nhất là kiểm tra chuyên ngành của mình trước. Với đợt **12/2026**, **2,00** là ngưỡng GPA chung để được xét tham gia diện thường. Nếu **chuyên ngành cho chọn** thi hoặc làm khóa luận/đồ án, bạn cần **3,20** và không nợ học phần mới đạt tiêu chí để chọn khóa luận/đồ án. [1]\n\n"
+          + "**Ví dụ minh họa:** GPA **3,10** đã qua mốc **2,00**, nhưng vẫn dưới **3,20**. Còn nếu chưa hoàn thành một số môn, hỏi Khoa về diện xét vớt. Diện này yêu cầu phần tín chỉ chưa hoàn thành tối đa **5%**, không F môn tiên quyết và còn xét điều kiện chung. [1]"
+      : style
+        ? "Đợt **12/2026**, bạn kiểm tra theo thứ tự sau. [1]\n\n"
+          + "1. **Bạn có đủ điều kiện chung để được xét tham gia không?** Diện thường cần GPA từ **2,00**, hoàn thành các học phần, không nợ học phí, không đang bị đình chỉ học tập và không bị truy cứu trách nhiệm hình sự.\n"
+          + "2. **Chuyên ngành của bạn có cho chọn giữa thi và làm khóa luận/đồ án không?** Nếu có và bạn muốn chọn khóa luận/đồ án, kiểm tra thêm GPA từ **3,20** và không nợ học phần. Mức của Khoa có thể cao hơn nếu được duyệt. Hãy xem chương trình chuyên ngành để biết mình thuộc diện nào.\n"
+          + "3. **Bạn còn môn chưa hoàn thành?** Khi xét vớt, cộng tín chỉ của các môn bị F hoặc chưa học rồi chia cho tổng tín chỉ chương trình. Tỷ lệ phải không quá **5%** và không được F môn tiên quyết. Điều kiện về học phí, kỷ luật và truy cứu trách nhiệm hình sự vẫn áp dụng. [1]"
+        : "Theo kế hoạch đại học chính quy đợt tháng 12/2026, diện xét tham gia thông thường cần hoàn thành tất cả học phần, GPA tích lũy từ **2,00/4,00**, không nợ học phí, không đang bị đình chỉ học tập và không bị truy cứu trách nhiệm hình sự. [1]\n\n"
+          + "Nếu chuyên ngành cho chọn giữa thi tốt nghiệp và làm khóa luận/đồ án, người chọn khóa luận hoặc đồ án cần GPA từ **3,20/4,00** và không nợ học phần. Khoa có thể đề xuất ngưỡng cao hơn để trường phê duyệt. [1]\n\n"
+          + "Diện xét vớt cần đáp ứng điều kiện về học phí, kỷ luật, trách nhiệm hình sự, còn tối đa **5%** tín chỉ chưa hoàn thành và không có điểm F ở học phần tiên quyết. Đối chiếu hình thức tốt nghiệp và danh sách môn tiên quyết của chuyên ngành. [1]";
+  const answer = fromOfficialSource(graduationUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026",
+    "Mục 1.2.2 và 2 · Điều kiện thực hiện ĐATN/KLTN", "điểm trung bình chung tích lũy quá trình học tập đạt từ 3.2 trở lên",
+    "Đợt tháng 12/2026, trình độ đại học chính quy. Điều kiện cụ thể tùy hình thức tốt nghiệp của chuyên ngành.", content, 2);
+  answer.citations[0].pageEnd = 3;
+  return { ...answer, reason: style === "example" ? "reviewed_dtu_example" : style === "summary" ? "conversation_summary" :
+    style ? "reviewed_dtu_explanation" : answer.reason };
+}
+
+export function reviewedDtuAnswer(question: string, today = universityDate(), style: ReviewedStyle = false): Answer | null {
   const key = faqQuestionKey(expandAcademicShorthand(question))
     .replace(/^(?:cho minh hoi|cho em hoi|minh muon hoi|em muon hoi|xin hoi) /, "")
     .replace(/(?: (?:voi|a|nhe|nhi|vay|ak))+$/, "");
+  if (typeof style === "string") return thesisEligibility(key, today, style);
+  const explain = style === true;
   const sourceAnswer = reviewedAcademicSources(question, key, today, fromOfficialSource);
   if (sourceAnswer) return sourceAnswer;
   if (today >= "2026-07-13" && /\b(?:hki|hk i|hoc ky i|hoc ky 1)\b/.test(key)
@@ -230,19 +270,8 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
     });
     return answer;
   }
-  if (today >= "2026-08-26" && today <= "2027-01-08"
-      && /\b(?:kltn|datn|khoa luan tot nghiep|do an tot nghiep)\b/.test(key)
-      && /\b(?:dieu kien|can gi)\b/.test(key)
-      && !/\b(?:bao ve|cong nhan|capstone|thang|20\d{2}|cao dang|thac si|tien si)\b/.test(key)) {
-    return fromOfficialSource(
-      graduationOfficeUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026",
-      "Mục 1.2.2 và 2 · Điều kiện thực hiện ĐATN/KLTN",
-      "Sinh viên chỉ được thực hiện ĐATN/KLTN nếu điểm trung bình chung tích lũy quá trình học tập đạt từ 3.2 trở lên",
-      "Đợt tháng 12/2026, trình độ đại học chính quy. Điều kiện cụ thể tùy hình thức tốt nghiệp của chuyên ngành.",
-      "Theo kế hoạch đại học chính quy đợt tháng 12/2026, điều kiện xét tham gia thông thường là hoàn thành tất cả học phần, GPA tích lũy từ **2,00/4,00**, không nợ học phí, không đang bị đình chỉ học tập và không bị truy cứu trách nhiệm hình sự [1].\n\nNếu chuyên ngành cho chọn giữa thi tốt nghiệp và làm khóa luận/đồ án, sinh viên chọn khóa luận hoặc đồ án cần GPA từ **3,20/4,00** và không nợ học phần. Khoa có thể đề xuất ngưỡng cao hơn để trường phê duyệt.\n\nDiện xét vớt có điều kiện riêng: không nợ học phí, không đang bị đình chỉ hoặc bị truy cứu trách nhiệm hình sự, còn tối đa 5% tín chỉ chưa hoàn thành và không có điểm F ở các học phần tiên quyết. Bạn nên đối chiếu hình thức tốt nghiệp và danh sách học phần tiên quyết của chuyên ngành trong kế hoạch Khoa [1].",
-      3,
-    );
-  }
+  const thesis = thesisEligibility(key, today, explain);
+  if (thesis) return thesis;
   if (today >= "2026-08-26" && today <= "2027-01-08" && /^(?:what are the )?(?:graduation requirements|requirements for graduation)(?: at dtu)?$/.test(key)) {
     return fromOfficialSource(graduationUrl, "DTU Graduation Plan · December 2026",
       "Section 4 · Graduation recognition", "Điểm trung bình chung tích lũy toàn khóa học đạt từ 2.00 trở lên.",

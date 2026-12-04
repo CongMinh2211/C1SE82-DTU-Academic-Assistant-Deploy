@@ -86,7 +86,7 @@ export async function chat(request: Request) {
     : [];
   const savedHistory = previous.filter((m) => m.status !== "processing" && m.status !== "error");
   const history = savedHistory.slice(-12)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, 3500), citations: m.citations }));
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 3500), citations: m.citations, status: m.status }));
   const gradeDraftHistory = savedHistory.filter((m) => m.role === "user").slice(-16)
     .map((m) => ({ role: "user" as const, content: m.content.slice(0, 3500) }));
   // Lưu câu hỏi và trạng thái đang xử lý trong cùng giao dịch để tránh ghi thiếu lượt chat.

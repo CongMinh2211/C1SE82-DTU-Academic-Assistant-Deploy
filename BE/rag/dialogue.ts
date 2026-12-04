@@ -3,7 +3,7 @@ import { normalize } from "./parser";
 import type { Citation } from "@/lib/contracts";
 import { reviewedIntent } from "./reviewed-locales";
 
-export type Turn = { role: "user" | "assistant"; content: string; citations?: Citation[] };
+export type Turn = { role: "user" | "assistant"; content: string; citations?: Citation[]; status?: string };
 
 // Chỉ nhắc đúng lượt người dùng đã gửi trong hội thoại hiện tại, không đoán lịch sử khác.
 export function conversationRecall(question: string, history: Turn[]): string | null {
@@ -13,31 +13,55 @@ export function conversationRecall(question: string, history: Turn[]): string | 
   return previous ? `Trong cuộc hội thoại này, câu bạn vừa hỏi là: “${previous}”.` : "Trong cuộc hội thoại này bạn chưa hỏi câu nào trước đó.";
 }
 
-// Tóm lược trích xuất từ hội thoại, không gọi tìm web hay suy diễn quy định mới.
-export function conversationSummary(question: string, history: Turn[]): { content: string; citations: Citation[] } | null {
+export function previousAnswerIntent(question: string) {
+  const key = normalize(question).replace(/[?!.;,]+/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/^(?:vay |the )/, "").replace(/ (?:a|nhe|voi)$/, "");
+  if (/^(?:cho(?: minh| toi| em)? )?(?:vi du|vd)(?: minh hoa| cu the| de hieu| di)*(?: (?:cho|ve|theo) (?:cau tra loi|phan|noi dung) (?:vua roi|tren)(?: ghi ro do la vi du va khong bia quy dinh)?)?$/.test(key)) return "example";
+  if (reviewedIntent(question) === "explanation" ||
+      /^(?:giai thich(?: (?:ro|ky|ki|chi tiet|de hieu))? hon(?: cau tra loi vua roi)?(?: va giu dung nguon neu co)?|giai thich (?:lai|them)|cu the(?: hon)?(?: duoc khong)?|(?:toi |minh |em )?chua hieu(?: cau tra loi vua roi(?: hay giai thich de hieu hon)?)?|(?:please )?explain (?:it|that|further|again))$/.test(key)) return "explanation";
+  return null;
+}
+
+export function chatOverview(question: string) {
   const q = normalize(question).replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
   const refersToChat = /\b(?:doan chat|cuoc chat|cuoc hoi thoai|hoi thoai|noi dung (?:da|vua) (?:trao doi|noi)|doan tren|phan tren|(?:this|our|the) (?:chat|conversation)|(?:the|your) (?:above|previous) (?:answer|message|reply))\b/.test(q);
   const summary = /^(?:(?:hay|giup|ban|vui long|please) )*(?:tom tat|summari[sz]e|summary)\b/.test(q);
   const explain = /^(?:(?:hay|giup|ban|vui long|please) )*(?:giai thich|explain)\b/.test(q);
-  if (!(summary && (refersToChat || /^(?:hay |giup |please )?(?:tom tat|summari[sz]e|summary)$/.test(q))) && !(explain && refersToChat)) return null;
+  if (summary && (refersToChat || /^(?:hay |giup |please )?(?:tom tat|summari[sz]e|summary)$/.test(q))) return "summary";
+  return explain && refersToChat ? "explanation" : null;
+}
 
+// Giữ các ý đã trả lời, bỏ lượt hỏi lại cùng chủ đề và phần thông báo lỗi.
+export function conversationSummary(question: string, history: Turn[]): { content: string; citations: Citation[] } | null {
+  const overview = chatOverview(question);
+  if (!overview) return null;
+  const explain = overview === "explanation";
   const clean = (text: string) => text.replace(/\[\d+\]/g, "").trim();
-  const exchanges: { question: string; answer?: Turn }[] = [];
+  const exchanges = new Map<string, { question: string; answer: Turn }>();
+  let current: string | undefined;
   for (const turn of history) {
     if (turn.role === "user") {
-      if (/^(?:(?:hay|giup|please) )*(?:tom tat|summari[sz]e|summary)\b/.test(normalize(turn.content)) || /^(?:giai thich|explain).*\b(?:doan chat|hoi thoai|chat|conversation)\b/.test(normalize(turn.content))) continue;
-      exchanges.push({ question: turn.content });
-    } else if (exchanges.length && !/^(?:Tóm tắt nội dung|Giải thích đoạn chat|Mình đang gặp lỗi|Mình chưa kịp|Dịch vụ AI tạm thời)/.test(turn.content)) {
-      exchanges.at(-1)!.answer = turn;
+      current = chatOverview(turn.content) || previousAnswerIntent(turn.content) ? undefined : turn.content;
+    } else if (current && !["insufficient", "error", "clarification", "processing"].includes(turn.status ?? "") &&
+        !/^(?:Tóm tắt nội dung|Giải thích đoạn chat|Mình đang gặp lỗi|Mình chưa kịp|Mình chưa xác minh|Mình tìm được các đoạn nguồn|Dịch vụ AI tạm thời)/i.test(turn.content)) {
+      const key = normalize(current).replace(/[?!.,]+/g, " ").trim();
+      exchanges.delete(key);
+      exchanges.set(key, { question: current, answer: turn });
+      current = undefined;
     }
   }
   const citations: Citation[] = [];
-  if (!exchanges.length) return { content: "Chưa có nội dung trước đó trong cuộc hội thoại này.", citations };
-  const points = exchanges.slice(explain ? -1 : -3).map(({ question, answer }) => {
-    const lines = (answer?.content || "").split(/\n+/).map(line => line.trim()).filter(Boolean);
-    const details = lines.slice(0, explain ? 5 : 3).join("\n").slice(0, explain ? 900 : 540)
-      .replace(/\[\d*$/, "").replace(/\[(\d+)\]/g, (_, localId: string) => {
-        const source = answer?.citations?.find(citation => citation.id === localId);
+  if (!exchanges.size) return { content: "Chưa có nội dung đã trả lời để tóm lược trong cuộc hội thoại này.", citations };
+  const points = [...exchanges.values()].slice(explain ? -1 : -3).map(({ question, answer }) => {
+    const text = answer.content.split(/\n+/).map(line => line.trim()).filter(Boolean).slice(0, explain ? 5 : 2).join("\n");
+    const limit = explain ? 700 : 240;
+    const prefix = text.slice(0, limit);
+    const lastSentence = [...prefix.matchAll(/[.!?](?: +\[\d+\])?(?=\s|$)|\n/g)].at(-1);
+    const excerpt = text.length <= limit ? text : lastSentence?.index
+      ? prefix.slice(0, lastSentence.index + lastSentence[0].length).trim()
+      : prefix.replace(/\s+\S*$/, "").replace(/\[\d*$/, "").trimEnd() + "…";
+    const details = excerpt.replace(/\[(\d+)\]/g, (_, localId: string) => {
+        const source = answer.citations?.find(citation => citation.id === localId);
         if (!source) return "";
         const existing = citations.find(citation => citation.chunkId === source.chunkId && citation.page === source.page && citation.quote === source.quote);
         if (existing) return `[${existing.id}]`;
@@ -45,7 +69,7 @@ export function conversationSummary(question: string, history: Turn[]): { conten
         citations.push({ ...source, id });
         return `[${id}]`;
       });
-    return `• Bạn hỏi: ${clean(question).slice(0, 250)}${details ? "\n  Nội dung đã trao đổi: " + details : ""}`;
+    return `• ${clean(question).slice(0, 100)}${details ? "\n  " + details : ""}`;
   });
   return { content: `${explain ? "Giải thích đoạn chat vừa rồi" : "Tóm tắt nội dung đã trao đổi gần đây"}\n\n${points.join("\n\n")}`, citations };
 }

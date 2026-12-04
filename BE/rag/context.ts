@@ -5,8 +5,7 @@ import {
   questionMajorCodes,
   tuitionQuestion,
 } from "./retrieve";
-import type { Turn } from "./dialogue";
-import { reviewedIntent } from "./reviewed-locales";
+import { chatOverview, previousAnswerIntent, type Turn } from "./dialogue";
 
 // Tìm các cách nói thường dùng khi sinh viên muốn hỏi tiếp thay vì bắt đầu chủ đề mới.
 const followsUp = (q: string) =>
@@ -201,23 +200,26 @@ export function registrationFormContext(question: string, history: Turn[]) {
 }
 
 export function asksForPreviousExample(question: string) {
-  return /^cho(?: minh| toi| em)? vi du(?: cu the)?$/.test(followUpKey(question));
+  return previousAnswerIntent(question) === "example";
+}
+
+export function substantiveAcademicQuestions(history: Turn[]) {
+  return history.filter(turn => turn.role === "user" && !chatOverview(turn.content) &&
+    !previousAnswerIntent(turn.content) && !followUpFacet.test(followUpKey(turn.content))).map(turn => turn.content);
 }
 
 export function faqExplanationQuestion(question: string, history: Turn[]) {
-  const isExplanation = (text: string) =>
-    reviewedIntent(text) === "explanation" ||
-    /^(?:giai thich(?: ro| ky)? hon(?: cau tra loi vua roi)?|giai thich (?:lai|them)|cu the(?: hon)?(?: duoc khong)?|(?:toi |minh |em )?chua hieu|(?:please )?explain (?:it|that|further|again))$/.test(followUpKey(text));
-  if (!isExplanation(question)) return undefined;
-  return history.findLast(turn => turn.role === "user" && !isExplanation(turn.content) && !followUpFacet.test(followUpKey(turn.content)))?.content;
+  return previousAnswerIntent(question) === "explanation" ? substantiveAcademicQuestions(history).at(-1) : undefined;
 }
 
 // Chỉ lấy chủ đề từ câu sinh viên đã hỏi trong hội thoại hiện tại. Không dùng nội dung AI làm bằng chứng.
 export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
-  if (!followUpFacet.test(followUpKey(question))) return null;
+  if (!followUpFacet.test(followUpKey(question)) && !previousAnswerIntent(question)) return null;
   const users = history.filter(turn => turn.role === "user").map(turn => turn.content);
-  const anchor = users.findLastIndex(text => !followUpFacet.test(followUpKey(text)));
+  const anchor = users.findLastIndex(text => !followUpFacet.test(followUpKey(text)) &&
+    !chatOverview(text) && !previousAnswerIntent(text));
   if (anchor < 0 || (!topics(users[anchor]).length && !standaloneAcademicLookup(users[anchor], [])
       && !/\b(?:hoan thi|thi ghep|bao luu|rut hoc phan|ren luyen|khoa luan|do an|capstone)\b/.test(normalize(users[anchor])))) return null;
-  return [users[anchor], users.slice(anchor + 1).at(-1), question].filter(Boolean).join(" — ");
+  const priorFacet = users.slice(anchor + 1).findLast(text => !chatOverview(text) && !previousAnswerIntent(text));
+  return [users[anchor], priorFacet, question].filter(Boolean).join(" — ");
 }

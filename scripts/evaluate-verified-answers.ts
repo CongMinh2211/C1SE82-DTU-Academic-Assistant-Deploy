@@ -18,7 +18,7 @@ const cases = [
   { question: "Giảng viên Khoa Đào tạo Quốc tế DTU gồm những ai?", status: "answered", patterns: [/Nguyễn Đức Mận/, /danh bạ/i], source: "https://is.duytan.edu.vn/international-school" },
   { question: "Lịch thi môn architecture", status: "answered", patterns: [/Khoa Kiến trúc/, /mã môn và lớp/], source: "https://pdaotao.duytan.edu.vn/EXAM_LIST/Default.aspx?lang=VN" },
   { question: "đồ án capstone 1", status: "answered", patterns: [/3 tín chỉ/, /CMU/], source: "https://is.duytan.edu.vn/chuong-trinh-cmu/software-engineering/mo-ta-mon-hoc4dtup/mo-ta-mon-hoc-b09" },
-  { question: "Sinh viên muốn làm Khóa luận tốt nghiệp (KLTN) hoặc Đồ án tốt nghiệp (ĐATN) thì cần điều kiện gì?", status: "answered", patterns: [/2,00/, /3,20/, /5%/, /12\/2026/], source: "https://pdaotao.duytan.edu.vn/uploads/Mark/KE%20HOACH%20TOT%20NGHIEP%20THANG%2012-2026_1.pdf", asOf: "2026-12-04" },
+  { question: "Sinh viên muốn làm Khóa luận tốt nghiệp (KLTN) hoặc Đồ án tốt nghiệp (ĐATN) thì cần điều kiện gì?", status: "answered", patterns: [/2,00/, /3,20/, /5%/, /12\/2026/], source: "https://files01.duytan.edu.vn/svruploads/set-duytan/639235058923923299-khtn122026.pdf", asOf: "2026-12-04" },
 ] as const;
 
 for (const item of cases) {

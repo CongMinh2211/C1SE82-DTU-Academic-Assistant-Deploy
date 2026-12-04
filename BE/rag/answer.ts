@@ -23,6 +23,8 @@ import {
   asksForContact,
   conversationRecall,
   conversationSummary,
+  chatOverview,
+  previousAnswerIntent,
   accountNameReply,
 } from "./dialogue";
 import type { Turn } from "./dialogue";
@@ -33,6 +35,7 @@ import {
   asksForWebEvidence,
   standaloneAcademicLookup,
   faqExplanationQuestion,
+  substantiveAcademicQuestions,
   reviewedCohortFollowUp,
   registrationFormContext,
   tuitionCatalogueContext,
@@ -250,7 +253,18 @@ export async function answerQuestion(
     content: role === "user" ? expandAcademicShorthand(canonicalAcademicQuestion(content)) : content,
   }));
   const summary = conversationSummary(question, originalHistory);
-  if (summary) return {status:"conversation",...summary,retrieval:[],reason:"conversation_summary",webStatus:"not_needed"};
+  if (summary) {
+    const topics = substantiveAcademicQuestions(originalHistory);
+    if (!documentOnly && chatOverview(question) === "summary" && new Set(topics.map(normalize)).size === 1) {
+      const compact = reviewedDtuAnswer(topics[0], undefined, "summary");
+      if (compact && originalHistory.some(turn => turn.role === "assistant" &&
+          !["insufficient", "clarification", "error"].includes(turn.status ?? "") &&
+          turn.citations?.some(cite => cite.title === compact.citations[0].title || cite.url === compact.citations[0].url))) {
+        return { ...compact, status: "conversation" };
+      }
+    }
+    return { status:"conversation", ...summary, retrieval:[], reason:"conversation_summary", webStatus:"not_needed" };
+  }
   const quickReply = documentOnly ? null : quickConversation(question);
   if (quickReply) return {
     content: quickReply, status: "conversation", citations: [], retrieval: [],
@@ -258,6 +272,11 @@ export async function answerQuestion(
   };
   const english = isEnglish(question);
   const faqQuestion = faqExplanationQuestion(question, history);
+  if (!documentOnly && asksForPreviousExample(question)) {
+    const anchor = substantiveAcademicQuestions(history).at(-1);
+    const example = anchor && reviewedDtuAnswer(anchor, undefined, "example");
+    if (example) return example;
+  }
   if (!documentOnly && faqQuestion && greetingReply(faqQuestion)) {
     return {
       content: english
@@ -390,7 +409,10 @@ export async function answerQuestion(
     if (procedure?.status === "answered") return procedure;
   }
   const reviewedQuestion = faqQuestion || reviewedCohortFollowUp(question, history) || question;
-  const approvedFaq = reviewedDtuAnswer(reviewedQuestion, undefined, !!faqQuestion) ?? await lookupApprovedFaq(faqQuestion || question);
+  const simpleExplanation = faqQuestion && /\b(?:chua hieu|de hieu hon)\b/.test(normalize(question))
+    ? reviewedDtuAnswer(reviewedQuestion, undefined, "simple") : null;
+  const approvedFaq = simpleExplanation ?? reviewedDtuAnswer(reviewedQuestion, undefined, !!faqQuestion) ??
+    await lookupApprovedFaq(faqQuestion || question);
   if (approvedFaq) {
     if (!faqQuestion || approvedFaq.reason === "reviewed_dtu_explanation") return approvedFaq;
     const parts = approvedFaq.content.split(/\n+/).map((part) => part.trim()).filter(Boolean);
@@ -672,11 +694,17 @@ export async function groundAnswer(
     id, title, page, pageEnd, section, scope, text, url, publishedAt,
     sourceTier, issuedOn, effectiveFrom, effectiveUntil,
   }));
+  const followUp = previousAnswerIntent(question);
   const payload = JSON.stringify({
     currentDate: universityDate(),
     currentTimezone: "Asia/Ho_Chi_Minh",
     question,
     resolvedQuestion: contextQuestion,
+    presentation: followUp === "example"
+      ? "Give a short labeled hypothetical example that applies only conditions stated in the evidence. Do not present invented details as DTU policy or a student's real outcome."
+      : followUp === "explanation"
+        ? "Explain what the criteria mean in practical terms, how to distinguish them, and how the student can check them. Do not repeat the previous wording."
+        : undefined,
     history: history.slice(-12),
     clarificationPolicy: "Reuse context from prior user turns. Answer the supported part first, with conditions when useful. Ask one question only if a missing detail prevents even a useful conditional answer. Treat previous assistant replies as context, not evidence.",
     EVIDENCE: modelEvidence,
