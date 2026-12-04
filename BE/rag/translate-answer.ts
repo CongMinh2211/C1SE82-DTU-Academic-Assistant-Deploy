@@ -38,6 +38,8 @@ export function preservesReferences(original: string, translated: string): boole
 // Nhận diện theo phần văn bản, bỏ URL, trích dẫn và chuỗi phải chép nguyên văn.
 export function alreadyInLanguage(text: string, target: AnswerLanguage): boolean {
   if (target === "auto") return true;
+  // Biểu thức số không phụ thuộc ngôn ngữ hiển thị.
+  if (/^\s*\d+(?:[.,]\d+)?(?:\s*[=+−×÷*/-]\s*\d+(?:[.,]\d+)?)+\s*$/.test(text)) return true;
   const sample = text.replace(/https?:\/\/\S+|\[\d+\]|`[^`\r\n]+`/g, " ");
   if (target === "ko") return (sample.match(/\p{Script=Hangul}/gu) || []).length >= 4;
   if (target === "zh") return (sample.match(/\p{Script=Han}/gu) || []).length >= 4 && !/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(sample);

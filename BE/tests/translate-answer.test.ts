@@ -12,6 +12,13 @@ test("chế độ tự động không gọi AI và giữ nguyên câu trả lờ
   assert.deepEqual(await translateAnswer("Nội dung [1]", "auto"),{text:"Nội dung [1]",translated:false});
 });
 
+test("phép tính thuần số được giữ nguyên khi chọn bất kỳ ngôn ngữ", async () => {
+  const text = "1 + 1 = 2";
+  for (const language of ["vi", "en", "hi", "ko", "zh"] as const)
+    assert.deepEqual(await translateAnswer(text, language), { text, translated: false });
+  assert.equal(alreadyInLanguage("1 + 1 = 2 because one plus one is two.", "vi"), false);
+});
+
 // Không gọi dịch lại khi câu đã đúng ngôn ngữ; nội dung mơ hồ vẫn phải qua kiểm tra dịch.
 test("nhận diện câu trả lời đã đúng ngôn ngữ một cách thận trọng", async () => {
   assert.equal(alreadyInLanguage("Bạn có thể xem học phí của bạn tại trường [1].", "vi"), true);
