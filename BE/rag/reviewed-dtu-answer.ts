@@ -7,6 +7,7 @@ import { findAcademicForm } from "../../FE/lib/academic-forms";
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
 const graduationUrl = "https://files01.duytan.edu.vn/svruploads/set-duytan/639235058923923299-khtn122026.pdf";
+const graduationOfficeUrl = "https://pdaotao.duytan.edu.vn/uploads/Mark/KE%20HOACH%20TOT%20NGHIEP%20THANG%2012-2026_1.pdf";
 const physicalEducationForm = "https://files01.duytan.edu.vn/svruploads/gdtcqp-duytan/639033748103443609-gdtc-hoan-thi-va-thi-ghep.pdf";
 const capstoneUrl = "https://is.duytan.edu.vn/chuong-trinh-cmu/software-engineering/mo-ta-mon-hoc4dtup/mo-ta-mon-hoc-b09";
 
@@ -107,6 +108,25 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
       "Chương trình Hệ thống Thông tin Quản lý chuẩn CMU.",
       "Trong chương trình Hệ thống Thông tin Quản lý chuẩn CMU, Capstone 2 là học phần CMU-IS 451, gồm 3 tín chỉ. Học phần tiên quyết là Capstone 1 (CMU-IS 450). Nhóm thực hiện một dự án thực tế qua các bước phân tích yêu cầu, thiết kế, triển khai và đánh giá giải pháp.",
     );
+  }
+  const missingGraduationRequirement = /\b(?:thieu|chua co|chua dat|chua hoan thanh|no)\b/.test(key)
+    && /\b(?:gdqp|gdtc|quoc phong|giao duc the chat|tin hoc|ngoai ngu)\b/.test(key);
+  if (today >= "2026-08-26" && today <= "2026-12-23"
+      && /\bbao ve (?:kltn|datn|khoa luan|do an)\b/.test(key)
+      && missingGraduationRequirement
+      && !/\b(?:dieu kien tot nghiep|cao dang|sau dai hoc|thac si|tien si|thang (?:[1-9]|10|11)|20(?!26)\d{2})\b/.test(key)) {
+    const answer = fromOfficialSource(
+      graduationOfficeUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026",
+      "Mục 5 · Một số lưu ý quan trọng", "vẫn được bảo vệ ĐATN/KLTN, học và thi các học phần Thi tốt nghiệp.",
+      "Áp dụng cho sinh viên trình độ đại học trong đợt tháng 12/2026.",
+      "Có. Trong đợt tốt nghiệp đại học tháng 12/2026, bạn vẫn có thể bảo vệ khóa luận hoặc đồ án nếu thiếu chứng chỉ GDQP–AN, chưa hoàn thành Giáo dục thể chất hoặc chưa đạt khảo sát đầu ra Tin học hoặc Ngoại ngữ [1].\n\nĐể dự bảo vệ, bạn vẫn cần nộp học phí còn nợ nếu có, nộp lệ phí bảo vệ và bổ sung hồ sơ theo yêu cầu. Các chuẩn còn thiếu vẫn phải hoàn thành để được xét công nhận tốt nghiệp [1][2].",
+      6,
+    );
+    answer.citations.push({
+      ...answer.citations[0], id: "2", page: 7, pageEnd: 7,
+      quote: "Sinh viên phải nộp đầy đủ học phí còn nợ (nếu có), lệ phí bảo vệ ĐATN/KLTN",
+    });
+    return answer;
   }
   const generalGraduation = /^(?:sinh vien )?(?:can (?:thoa man )?nhung dieu kien gi de duoc xet (?:cong nhan )?tot nghiep|dieu kien (?:de duoc )?(?:xet (?:va )?)?(?:cong nhan )?tot nghiep(?: (?:la gi|gom (?:nhung )?gi|can gi|can nhung gi|the nao|ntn))?|(?:xet )?tot nghiep can (?:nhung )?(?:gi|dieu kien gi))(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?$/.test(key);
   if (!generalGraduation || today < "2026-08-26" || today > "2027-01-08") return null;

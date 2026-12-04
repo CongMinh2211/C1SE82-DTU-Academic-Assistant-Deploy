@@ -6,6 +6,17 @@ import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/ret
 import { expandAcademicShorthand } from "../rag/academic-shorthand";
 import { conversationSummary } from "../rag/dialogue";
 import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
+
+test("December 2026 separates permission to defend from graduation recognition", () => {
+  const faq = "Sinh viên chưa có chứng chỉ GDQP-AN hoặc chưa đạt chuẩn Tin học/Ngoại ngữ có được bảo vệ KLTN không?";
+  const answer = reviewedDtuAnswer(faq, "2026-12-04");
+  assert.equal(answer?.status, "answered");
+  assert.match(answer.content, /^Có\./);
+  assert.match(answer.content, /vẫn phải hoàn thành để được xét công nhận tốt nghiệp/);
+  assert.deepEqual(answer.citations.map(citation => citation.page), [6, 7]);
+  assert.equal(reviewedDtuAnswer(faq, "2027-01-04"), null);
+  assert.equal(reviewedDtuAnswer(faq + " Đợt tháng 6/2026.", "2026-12-04"), null);
+});
 import { answerLanguageForQuestion } from "../rag/translate-answer";
 
 type Turn = { role: "user" | "assistant"; content: string };
