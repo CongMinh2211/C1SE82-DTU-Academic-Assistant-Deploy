@@ -3,6 +3,7 @@ import { universityDate } from "./date";
 import { expandAcademicShorthand } from "./academic-shorthand";
 import { faqQuestionKey } from "./faq-answer";
 import { findAcademicForm } from "../../FE/lib/academic-forms";
+import { reviewedAcademicSources } from "./reviewed-academic-sources";
 
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
@@ -31,6 +32,8 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
   const key = faqQuestionKey(expandAcademicShorthand(question))
     .replace(/^(?:cho minh hoi|cho em hoi|minh muon hoi|em muon hoi|xin hoi) /, "")
     .replace(/(?: (?:voi|a|nhe|nhi|vay|ak))+$/, "");
+  const sourceAnswer = reviewedAcademicSources(question, key, today, fromOfficialSource);
+  if (sourceAnswer) return sourceAnswer;
   if (/^(?:(?:ai la|cho biet) )?(?:giam doc|truong) (?:chuong trinh )?psu(?: (?:la ai|dtu|tai dtu))*$/.test(key)) {
     return fromOfficialSource(
       "https://is.duytan.edu.vn/international-school/2-luu-thi-thu-huong",
@@ -194,8 +197,9 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
       7,
     );
   }
-  const generalGraduation = /^(?:sinh vien )?(?:can (?:thoa man )?nhung dieu kien gi de duoc xet (?:cong nhan )?tot nghiep|dieu kien (?:de duoc )?(?:xet (?:va )?)?(?:cong nhan )?tot nghiep(?: (?:la gi|gom (?:nhung )?gi|can gi|can nhung gi|the nao|ntn))?|(?:xet )?tot nghiep can (?:nhung )?(?:gi|dieu kien gi))(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?$/.test(key);
-  if (!generalGraduation || today < "2026-08-26" || today > "2027-01-08") return null;
+  const generalGraduation = /^(?:sinh vien )?(?:can (?:thoa man )?nhung dieu kien gi de duoc xet (?:cong nhan )?tot nghiep|dieu kien (?:de (?:duoc )?)?(?:xet (?:va )?)?(?:cong nhan )?tot nghiep(?: (?:la gi|gom (?:nhung )?gi|can gi|can nhung gi|the nao|ntn))?|(?:xet )?tot nghiep can (?:nhung )?(?:gi|dieu kien gi))(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?$/.test(key);
+  const scopedGraduation = /^(?:dieu kien (?:de duoc )?tot nghiep) (?:cua k29|nam hoc 2026 2027)$/.test(key);
+  if ((!generalGraduation && !scopedGraduation) || today < "2026-08-26" || today > "2027-01-08") return null;
   const answer = fromOfficialSource(
     graduationUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026 (PDF)",
     "Mục 4 · Xét công nhận tốt nghiệp và cấp bằng",
@@ -204,6 +208,11 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
     "Theo Thông báo 1411/TB-DHDT cho đợt xét tốt nghiệp tháng 12/2026, sinh viên cần đáp ứng các điều kiện sau [1].\n\n1. Hoàn thành các học phần trong chương trình đào tạo.\n2. Điểm trung bình tích lũy toàn khóa từ 2,00/4,00 và điểm rèn luyện toàn khóa từ mức Trung bình trở lên.\n3. Có chứng chỉ Giáo dục quốc phòng – an ninh và hoàn thành các học phần Giáo dục thể chất.\n4. Đạt chuẩn đầu ra Ngoại ngữ và Tin học.\n5. Đáp ứng điều kiện về truy cứu trách nhiệm hình sự và kỷ luật đình chỉ học tập tại thời điểm xét.\n6. Nộp đủ học phí còn nợ, lệ phí bảo vệ đồ án hoặc khóa luận nếu thuộc diện áp dụng, và bổ sung hồ sơ theo yêu cầu.\n7. Đạt từ 5,5 điểm ở các nội dung tốt nghiệp cuối khóa áp dụng cho mình và đạt điểm trung bình của hội đồng chấm đồ án hoặc khóa luận từ 5,5 nếu làm đồ án hoặc khóa luận.\n\nNếu bạn xét ở đợt khác, đối chiếu thông báo của đợt đó.",
     6,
   );
+  if (scopedGraduation) {
+    answer.content += key.endsWith("k29")
+      ? "\n\nĐây là tiêu chí cho sinh viên K29 thuộc diện xét đợt này. Số tín chỉ và các chuẩn chi tiết cần đối chiếu chương trình ngành của bạn."
+      : "\n\nNăm học 2026–2027 có thể có nhiều đợt xét. Các mốc trên áp dụng riêng cho đợt tháng 12/2026.";
+  }
   if (!explain) return answer;
   return {
     ...answer, reason: "reviewed_dtu_explanation",

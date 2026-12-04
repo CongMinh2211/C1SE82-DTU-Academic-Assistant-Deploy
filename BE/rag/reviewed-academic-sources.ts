@@ -1,0 +1,155 @@
+import type { Answer } from "./answer";
+
+const files = "https://files01.duytan.edu.vn/svruploads/";
+const examForm = files + "lhss-duytan/639270716622922235-1.don-hoan-thithi-ghep.pdf";
+const septemberPlan = files + "set-duytan/639213515542522297-10392026tb-%C3%B0hdtkh-totnghiept92016.pdf";
+const paymentNotice = files + "is-duytan/639202195162387320-tbnophocphihki20262027.pdf";
+const discountNotice = files + "banctsv-duytan/639231725166627152-72fa7de7805fd7ae172250664fe91c3a.pdf";
+const supportGuide = files + "banctsv-duytan/639234434308201253-huong-dan-thuc-hien-238-nam-hoc-2026-2027.pdf";
+const gradeRegulation = files + "kdientu-duytan/639133598114130843-5b942d2f-7c25-4eee-8a99-881612956e7aquidinhso3197vedaotaotinchitaidtu.pdf";
+const decemberInsurance = files + "ktiengtrung-duytan/upload/files/639318203899840790-aea4e99df0975d4afbde52f388428069.pdf";
+const dtuContacts = "https://duytan.edu.vn/ContactUs";
+const conductNotice = "https://khaothi.duytan.edu.vn/uploads/fc8e3cac-04a8-4a52-8e8e-99f60b2590ef_20260601.veviecthuchientrattukycuonghocduongtaicaccosodaotaocuadaihocduytan.pdf";
+
+type CiteReviewedSource = (url: string, title: string, section: string, quote: string, scope: string, content: string, page?: number) => Answer;
+
+export function reviewedAcademicSources(question: string, key: string, today: string, cite: CiteReviewedSource): Answer | null {
+  if (/^quy dinh (?:ve )?(?:cong tac )?co van hoc tap (?:nam )?2018$/.test(key)) {
+    return cite(files + "bantochuc-duytan/CVHT.pdf", "Quy định công tác cố vấn học tập năm 2018 – DTU",
+      "Nhiệm vụ cố vấn học tập", "Tư vấn cho SV về chương trình học tập",
+      "Văn bản năm 2018, dùng để tra cứu lịch sử.",
+      "Bản năm 2018 quy định cố vấn học tập hướng dẫn sinh viên hiểu chương trình và chuẩn đầu ra, chọn và đăng ký học phần theo chuyên ngành, hoàn thành khối lượng học tập, và tư vấn phương pháp học cũng như nghiên cứu khoa học [1]. Nếu bạn cần xác định quy định áp dụng cho học kỳ hiện tại, kiểm tra với khoa quản lý.", 5);
+  }
+  const exam = /^(?:(?:toi|minh|em) muon )?(?:xin |dang ky )?(hoan thi|thi ghep)(?: (?:sao|thi sao|lam sao|the nao))?$/.exec(key);
+  if (exam) {
+    const content = exam[1] === "hoan thi"
+      ? "Dùng Đơn đề nghị hoãn thi và thi ghép. Điền mã học phần, lớp, lịch thi cũ, thông tin học phí và lý do hoãn rồi ký tên. Mẫu hướng dẫn nộp tại Phòng Tổng hợp của trường đào tạo để xin xác nhận. Thời gian hoãn tối đa là 12 tháng tính từ ngày Ban Đào tạo phê duyệt [1]."
+      : "Khi có lớp khác thi cùng học phần, điền phần **Xác nhận thi ghép lần sau** trên mẫu đơn. Ghi tên và mã học phần, lớp thi ghép, giờ và ngày thi, ký tên rồi trình Ban Đào tạo xác nhận. Mẫu hướng dẫn sinh viên nộp tại Phòng Tổng hợp của trường đào tạo [1].";
+    return cite(examForm, "Đơn đề nghị hoãn thi và thi ghép – Đại học Duy Tân",
+      "Hoãn thi và xác nhận thi ghép lần sau", "SV nộp đơn tại Phòng Tổng hợp của Trường đào tạo",
+      "Mẫu học phần thông thường do Trường Ngôn ngữ – Xã hội Nhân văn công bố. GDTC có mẫu riêng.", content);
+  }
+  if (/^(?:dieu kien|dk) (?:xet |de duoc xet )?(?:cong nhan )?tot nghiep (?:dot )?thang 0?9 2026(?: la gi)?$/.test(key) && today >= "2026-06-25") {
+    const answer = cite(septemberPlan, "Thông báo 1039/TB-ĐHDT – Kế hoạch tốt nghiệp tháng 9/2026",
+      "Mục 4 · Xét và công nhận tốt nghiệp", "Điểm trung bình chung tích lũy toàn khóa học đạt từ 2.00 trở lên",
+      "Đợt tháng 9/2026, trình độ đại học hệ chính quy.",
+      "Để được công nhận tốt nghiệp đợt **tháng 9/2026**, sinh viên phải hoàn thành các học phần, có GPA tích lũy từ **2,00/4,00** và rèn luyện toàn khóa từ Trung bình. Cần có chứng chỉ GDQP–AN, hoàn thành GDTC, đạt chuẩn đầu ra tiếng Anh và Tin học, đáp ứng điều kiện về truy cứu trách nhiệm hình sự và đình chỉ học tập. Nội dung tốt nghiệp áp dụng phải đạt từ **5,5**; nếu làm đồ án hoặc khóa luận, điểm trung bình Hội đồng cũng phải từ **5,5** [1]. Cần hoàn tất học phí còn nợ, lệ phí bảo vệ nếu áp dụng và bổ sung hồ sơ theo yêu cầu [2].", 6);
+    answer.citations.push({ ...answer.citations[0], id: "2", page: 7, pageEnd: 7, section: "Mục 5 · Lưu ý", quote: "Sinh viên phải nộp đầy đủ học phí còn nợ (nếu có)" });
+    return answer;
+  }
+  if (/\b(?:bhyt|bao hiem y te)\b/.test(key) && /\b2026 2027\b/.test(key) &&
+      /\b(?:han nop|thoi gian nop|nop.*khi nao)\b/.test(key) && !/\b(?:thang 10|gia han)\b/.test(key)) {
+    if (today >= "2026-11-30" && !/\b(?:thang 11|30 11 2026)\b/.test(key)) {
+      return cite(decemberInsurance, "Thông báo đợt thu tháng 12 về BHYT sinh viên 2026–2027 – DTU",
+        "Mục 2.4 · Thời gian nộp BHYT", "Từ ngày 01/12/2026 đến 17h00 ngày 20/12/2026.",
+        "Đợt thu tháng 12/2026. Kiểm tra đối tượng và hạn thẻ theo thông báo.",
+        `Thông báo đợt tháng 12 của DTU ghi thời gian nộp BHYT sinh viên từ **01/12/2026 đến 17h00 ngày 20/12/2026** [1]. ${today > "2026-12-20" ? "Hạn của đợt này đã qua. " : ""}Đối chiếu hạn thẻ và đối tượng ở mục 1 trước khi nộp.`, 2);
+    }
+    if (/\b(?:thang 12|31 12 2026)\b/.test(key)) return null;
+    return cite(files + "kqtkd-duytan/639293857363305949-ve-viec-tham-gia-bhyt-sinh-vien-nam-hoc-2026-2027.pdf",
+      "Thông báo 29/TB-B.KHTC của DTU về BHYT sinh viên 2026–2027",
+      "Mục 2.4 · Thời gian nộp BHYT", "Từ ngày 01/11/2026 đến 17h00 ngày 20/11/2026.",
+      "Đợt thu tháng 11/2026. Thông báo này có ghi nhóm thẻ hết hạn 31/12/2026 sẽ có hướng dẫn riêng.",
+      `Thông báo số 29 của Ban Kế hoạch – Tài chính ghi hạn nộp BHYT của **đợt thu tháng 11** là **17h00 ngày 20/11/2026** [1]. ${today > "2026-11-20" ? "Mốc này đã qua. " : ""}Thẻ hết hạn 31/12/2026 có thông báo riêng của DTU, vì vậy cần chọn đúng đợt theo hạn thẻ.`, 2);
+  }
+  if (today >= "2026-08-21" && (/\bpayment reference details\b/.test(key) && /\b2026 2027\b/.test(key) ||
+      /^(?:noi dung (?:dien de |ghi khi )?(?:chuyen khoan |nop )?hoc phi|(?:ghi|dien) (?:gi|noi dung gi) (?:khi|de) nop hoc phi)$/.test(key))) {
+    const content = /\bpayment reference\b/.test(key)
+      ? "For semester 1 of 2026–2027, enter the full student ID, the student's full name, and «nộp học phí HK I năm học 2026–2027» in the bank transfer reference [1]. Use the wording in the notice for the semester you are paying. Check the amount in MyDTU."
+      : "Nếu đang nộp học phí **học kỳ I năm học 2026–2027**, ghi: **[MSSV đầy đủ] [Họ và tên] nộp học phí HK I năm học 2026–2027** [1]. Khi nộp học kỳ khác, dùng nội dung trong thông báo của học kỳ đó và kiểm tra khoản cần nộp trên MyDTU.";
+    return cite(paymentNotice, "Thông báo nộp học phí học kỳ I năm học 2026–2027 – DTU",
+      "Mục 3.1 · Chuyển khoản", "Mã số sinh viên (ghi đầy đủ) + Họ và tên sinh viên",
+      "Chuyển khoản học phí chính khóa học kỳ I năm học 2026–2027.", content);
+  }
+  if (/\b(?:dong|nop) hoc phi (?:tre|cham)\b/.test(key) && /\b(?:phat|phu thu)\b/.test(key) &&
+      /\b2026 2027\b/.test(key) && /\b45 ngay\b/.test(key)) {
+    const answer = cite(paymentNotice, "Thông báo nộp học phí học kỳ I năm học 2026–2027 – DTU",
+      "Mục 2 · Nộp học phí không đúng quy định", "Điều 11, Quy định thu nộp học phí",
+      "Học kỳ I năm học 2026–2027. Thông báo dẫn chiếu quy định thu nộp.",
+      "Điều 11 mà thông báo học phí HK I năm học 2026–2027 dẫn chiếu **không quy định khoản phạt tiền cố định cho 45 ngày trễ** [1][2]. Quy định nêu các chế tài học vụ, gồm tạm khóa MyDTU và xử lý điểm F nếu không đóng sau 15 ngày. Trường hợp đặc biệt có đơn nộp muộn được phê duyệt có thể được miễn các chế tài nêu tại khoản 1–3. Bạn có thể kiểm tra công nợ trên MyDTU và hỏi Ban Kế hoạch – Tài chính về hồ sơ của mình [2].");
+    const rule = cite(files + "sbe-duytan/upload/file/2-12-2022-8-3-36-7.pdf",
+      "Quyết định 4792/QĐ-ĐHDT về thu nộp học phí", "Điều 11 · Nộp học phí không đúng hạn",
+      "Người học không đóng học phí sau 15 ngày", "Văn bản được thông báo HK I 2026–2027 dẫn chiếu.", "", 5);
+    answer.citations.push({ ...rule.citations[0], id: "2" });
+    return answer;
+  }
+  if (/^(?:(?:toi muon )?(?:huong dan|lam ho so) (?:ho tro )?(?:mien )?giam hoc phi|co nganh nao duoc (?:mien )?giam hoc phi khong)$/.test(key) &&
+      today >= "2026-09-23") {
+    const answer = cite(discountNotice, "Thông báo xét giảm học phí năm học 2026–2027 – DTU",
+      "Mục 1–3 · Đối tượng, hồ sơ và thời gian", "sinh viên hệ chính quy thuộc 8 nhóm đối tượng",
+      "Đợt nhận hồ sơ xét giảm học phí năm học 2026–2027 theo thông báo này.",
+      `DTU xét giảm theo **nhóm đối tượng và giấy tờ chứng minh**, gồm 8 nhóm theo Điều 3 của Quyết định 1229/QĐ-ĐHDT. Hồ sơ gồm **đơn M01 và giấy tờ minh chứng**, nộp tại Phòng Tổng hợp của trường đào tạo [1]. Hạn của đợt này là **10/10/2026**${today > "2026-10-10" ? " và đã qua" : ""}. Nếu bạn đang tra diện miễn giảm hoặc hỗ trợ khác, xem thêm hướng dẫn thực hiện Nghị định 238 của DTU cho năm học 2026–2027 [2].`);
+    const policy = cite(supportGuide, "Hướng dẫn miễn, giảm và hỗ trợ học phí năm học 2026–2027 – DTU",
+      "Hướng dẫn thực hiện Nghị định 238/2025/NĐ-CP", "Chính sách học phí, miễn, giảm, hỗ trợ học phí",
+      "Hướng dẫn năm học 2026–2027.", "");
+    answer.citations.push({ ...policy.citations[0], id: "2" });
+    if (!key.startsWith("co nganh nao")) return answer;
+    return {
+      ...answer, status: "partial", reason: "tuition_discount_program_unverified",
+      content: "Thông báo xét giảm năm học 2026–2027 yêu cầu đối chiếu **8 nhóm đối tượng và hồ sơ theo Quyết định 1229**. Chưa đủ căn cứ để nói mọi sinh viên một ngành cụ thể đều được giảm [1]. Với các diện miễn giảm và hỗ trợ theo Nghị định 238, xem hướng dẫn của DTU và đối chiếu diện áp dụng trước khi nộp [2].",
+    };
+  }
+  if (/^(?:quy dinh danh gia diem hoc phan (?:tai dtu )?la gi|cach tinh diem hoc phan va quy doi diem chu nhu the nao)$/.test(key)) {
+    const answer = cite(gradeRegulation, "Quy định 3197 về đào tạo theo tín chỉ – DTU",
+      "Điều 23 · Điểm học phần", "Điểm học phần được tính từ tổng các điểm thành phần nhân với trọng số tương ứng",
+      "Áp dụng cho khóa và chương trình thuộc phạm vi Quyết định 3197 năm 2021.",
+      "Lấy từng điểm thành phần nhân với trọng số trong đề cương rồi cộng lại và làm tròn đến một chữ số thập phân [1]. Ví dụ, nếu quá trình chiếm 40% và cuối kỳ 60%, điểm 8 và 7 cho tổng **7,4/10**. Theo bảng Điều 5 của Quyết định 3197, 7,0–7,4 là **B (3,00/4)**, 7,5–7,9 là **B+ (3,33/4)** và 8,5–9,4 là **A (4,00/4)** [2]. Với khóa áp dụng văn bản khác, xem bảng quy đổi của khóa và trọng số trong đề cương học phần.", 17);
+    answer.citations.push({ ...answer.citations[0], id: "2", page: 5, pageEnd: 5, section: "Điều 5 · Bảng quy đổi", quote: "Điều 5 · Bảng quy đổi sang điểm chữ" });
+    return answer;
+  }
+  if (/^(?:toi can )?(?:email|mail) (?:co )?pham thi minh hang$/.test(key)) {
+    const answer = cite("https://ktiengtrung.duytan.edu.vn/danh-sach-to-bo-mon-n3p/danh-sach-to-bo-mon-khoa-tieng-trung-po2",
+      "Danh sách tổ bộ môn Khoa Tiếng Trung – DTU", "Danh sách giảng viên", "Phạm Thị Minh Hằng",
+      "Danh sách công khai của Khoa Tiếng Trung.", "Khoa Tiếng Trung DTU có liệt kê cô Phạm Thị Minh Hằng [1]. Trang danh sách chưa công bố email riêng của cô. Bạn có thể liên hệ văn phòng Khoa Tiếng Trung qua trang của khoa để nhờ chuyển lời.");
+    return { ...answer, status: "partial", reason: "individual_contact_unverified" };
+  }
+  if (/^(?:thay )?huynh ba hieu co (?:o |tai )?truong nay khong$/.test(key)) {
+    const answer = cite(dtuContacts, "Danh bạ các đơn vị Đại học Duy Tân", "Liên hệ", "Danh bạ liên hệ",
+      "Đầu mối xác minh theo khoa.", "Chưa đủ thông tin công khai để xác nhận thầy Huỳnh Bá Hiệu đang công tác ở DTU. Nếu bạn biết khoa hoặc môn thầy dạy, hãy cho mình biết để tra đúng người. Bạn cũng có thể dùng danh bạ DTU để hỏi văn phòng khoa [1].");
+    return { ...answer, status: "clarification", reason: "lecturer_unit_required" };
+  }
+  if (/^\s*टीचर सान्ह का फ़ोन नंबर[?？]?\s*$/u.test(question)) {
+    return cite("https://is.duytan.edu.vn/international-school/27-tran-kim-sanh", "Trần Kim Sanh – Khoa Đào tạo Quốc tế DTU",
+      "Số điện thoại", "0987 409 464", "Thông tin do Khoa Đào tạo Quốc tế công khai.",
+      "अगर आप DTU के Trần Kim Sanh की बात कर रहे हैं, तो अंतरराष्ट्रीय प्रशिक्षण संकाय की आधिकारिक प्रोफ़ाइल में उनका फ़ोन नंबर **0987 409 464** है [1]।");
+  }
+  if (/^(?:so dien thoai|sdt) (?:thay )?dang ngoc trung$/.test(key)) {
+    const answer = cite(files + "is-duytan/638910246091068300-DS_CAPSTONE_VER22.0_STUDENT_LEC.pdf",
+      "Danh sách giảng viên hướng dẫn Capstone CMU năm 2025 – Khoa Đào tạo Quốc tế DTU",
+      "Danh sách giảng viên hướng dẫn", "ThS. Đặng Ngọc Trung · Enrollment and Media Center",
+      "Danh sách Capstone năm 2025, chỉ xác nhận thông tin được in trong tài liệu.",
+      "Danh sách hướng dẫn Capstone CMU năm 2025 của Khoa Đào tạo Quốc tế ghi số của ThS. Đặng Ngọc Trung ở cột SĐT là **985001291** [1]. Tài liệu in 9 chữ số và chưa xác nhận số còn dùng. Để lấy số hiện tại, liên hệ Trung tâm Tuyển sinh và Truyền thông DTU qua danh bạ trường.", 3);
+    return { ...answer, status: "partial", reason: "dated_contact_unverified" };
+  }
+  if (/^(?:danh sach )?giang vien khoa cong nghe thong tin(?: dtu)?$/.test(key)) {
+    return cite("https://kcntt.duytan.edu.vn/", "Khoa Công nghệ Thông tin – Đại học Duy Tân",
+      "Đội ngũ của chúng tôi", "Đội ngũ của chúng tôi", "Danh bạ Khoa CNTT.",
+      "Trang Khoa Công nghệ Thông tin DTU công bố đội ngũ gồm Lê Thanh Long, Nguyễn Minh Nhật, Đặng Việt Hùng, Phan Long và các giảng viên khác. Mở mục **Đội ngũ của chúng tôi** để xem danh sách do Khoa công bố [1].");
+  }
+  if (/^(?:danh sach )?(?:tat ca )?(?:cac )?nganh(?: cua| khoa)? k29$/.test(key)) {
+    return cite("https://luyenthi.duytan.edu.vn/Site/TinTuc/ChiTietTinTuc.aspx?id=213", "Thông tin tuyển sinh Đại học Duy Tân năm 2023",
+      "Bảng mã ngành và mã chuyên ngành", "Mã ngành · Ngành học · Mã chuyên ngành",
+      "Danh mục tuyển sinh đại học năm 2023, dùng để tra ngành của khóa K29. Các mục có dấu * là ngành dự kiến tuyển sinh.",
+      "Để xem **toàn bộ ngành và chuyên ngành tuyển sinh khóa K29 (2023)**, mở bảng trong thông báo chính thức của DTU [1]. Bảng chia theo trường/viện và có cột **mã ngành** riêng với **mã chuyên ngành**. Cuối bảng có các chương trình tiên tiến, du học tại chỗ và hợp tác Việt–Nhật. Các mục đánh dấu * là ngành dự kiến tuyển sinh.");
+  }
+  if (/^noi quy (?:khi )?(?:tham gia |vao )?lop hoc(?: tai dtu)?$/.test(key) && today >= "2026-06-22") {
+    return cite(conductNotice, "Thông báo về trật tự, kỷ cương học đường tại các cơ sở đào tạo – DTU",
+      "Nội dung thông báo", "Thực hiện trật tự, kỷ cương học đường tại các cơ sở đào tạo",
+      "Thông báo do Trung tâm Khảo thí công bố tháng 6/2026.",
+      "Khi đến lớp, DTU yêu cầu **trình thẻ sinh viên** và mặc trang phục theo quy định văn hóa học đường. Sinh viên phải giữ vệ sinh lớp, tiết kiệm điện nước, bảo vệ tài sản nhà trường, không hút thuốc trong khuôn viên và không gian lận trong học tập hoặc thi cử [1]. Nếu mất hoặc hỏng thẻ, liên hệ Ban Công tác Sinh viên để làm lại. Yêu cầu chuyên cần của từng môn xem trong đề cương.");
+  }
+  if (/\btimes higher education\b.*\bduy tan university\b.*\bnam thanh lap\b/.test(key) ||
+      /^tu tim tren web thong tin gioi thieu ve dai hoc duy tan tu to chuc giao duc hoac bao chi uy tin\b/.test(key)) {
+    const answer = cite("https://www.timeshighereducation.com/world-university-rankings/duy-tan-university",
+      "Duy Tan University – Times Higher Education", "About Duy Tan University", "founded in 1994",
+      "Nguồn giới thiệu độc lập từ Times Higher Education.",
+      "Theo hồ sơ của Times Higher Education, Đại học Duy Tân là trường đại học tư thục tại Đà Nẵng, thành lập năm **1994** [1].");
+    answer.citations[0].sourceTier = "reference";
+    return answer;
+  }
+  if (/^(?:thoi tiet|du bao thoi tiet) da nang hom nay$/.test(key)) {
+    return { status: "conversation", reason: "weather_outside_academic_scope", webStatus: "not_needed", citations: [], retrieval: [],
+      content: "Mình chưa có dữ liệu thời tiết trực tiếp. Bạn có thể xem dự báo Đà Nẵng hôm nay tại Trung tâm Dự báo Khí tượng Thủy văn Quốc gia: https://nchmf.gov.vn/." };
+  }
+  return null;
+}

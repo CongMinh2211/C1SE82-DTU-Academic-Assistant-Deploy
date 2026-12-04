@@ -116,7 +116,7 @@ test("câu tiếng Việt viết tắt và cách nói ngắn vẫn dùng đúng 
   for (const question of ["điều kiện tốt nghiệp", "dk t.n. voi", "đk tn ntn", "Cho em hỏi đk tn ở DTU ạ", "Tốt nghiệp cần điều kiện gì?"]) {
     assert.match(reviewedDtuAnswer(question, "2026-12-04")?.citations[0].title || "", /1411/);
   }
-  assert.equal(reviewedDtuAnswer("đk tn tháng 9/2026", "2026-12-04"), null);
+  assert.match(reviewedDtuAnswer("đk tn tháng 9/2026", "2026-12-04")?.citations[0].title ?? "", /1039/);
   assert.equal(reviewedDtuAnswer("đk tn, thiếu GDQP có được bảo vệ KLTN?", "2026-12-04"), null);
   const explained = reviewedDtuAnswer("đk tn", "2026-12-04", true);
   assert.match(explained?.content || "", /ba nhóm/);
