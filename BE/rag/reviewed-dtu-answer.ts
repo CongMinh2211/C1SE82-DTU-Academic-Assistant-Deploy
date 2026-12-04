@@ -9,6 +9,7 @@ import type { Turn } from "./dialogue";
 import { examReviewTerms, trainingDirectoryAnswer } from "./exam-review-terms";
 import { gradeReviewEmailDraft } from "./email-context";
 import { normalize } from "./parser";
+import { timeChatStage } from "./chat-timing";
 
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
@@ -97,6 +98,48 @@ const decemberNoticeTitle = "Thông báo 1411/TB-DHDT – Kế hoạch tốt ngh
 const decemberNoticeScope = "Đợt tháng 12/2026, trình độ đại học chính quy.";
 const thesisTopic = /\b(?:kltn|datn|khoa luan|do an tot nghiep)\b/;
 const decemberNotice = /^(?:(?:van |con )?(?:theo|trong) )?thong bao (?:so )?1411\b|^(?:van |con )?theo 1411\b/;
+const decemberExamTopic = /\bthi (?:(?:cac )?hoc phan (?:thi )?)?(?:tot nghiep|tn)\b/;
+const examScheduleQuestion = /\b(?:lich thi|ngay nao|ngay may|may (?:gio|h)|gio nao|luc nao|khi nao|bao gio|o dau|ca (?:nao|thi)|dia diem)\b/;
+
+// Các mốc đã đối chiếu với bản kế hoạch và phụ lục có chữ ký của DTU.
+const decemberExamPlan = { day: "12/12/2026", start: "13h00" };
+const decemberExamSchedule = {
+  url: "https://files01.duytan.edu.vn/svruploads/banctsv-duytan/639310474964172153-thong-bao-to-chuc-thi-cac-hoc-phan-thi-tot-nghiep-va-khao-sat-ngoai-ngu-tin-hoc-dot-thang-12.2026.pdf",
+  day: "12/12/2026",
+  times: ["13h00", "15h00"],
+  campus: "120 Hoàng Minh Thảo",
+};
+
+export async function reviewedGraduationExamSchedule(question: string, previousQuestion?: string, today = universityDate()): Promise<Answer | null> {
+  const key = faqQuestionKey(question);
+  if (!examScheduleQuestion.test(key)) return null;
+  const prior = faqQuestionKey(previousQuestion ?? "");
+  const followUp = /^(?:con |vay )?(?:thi o dau|ca thi (?:luc )?may (?:gio|h)|gio thi la may (?:gio|h))(?: (?:a|vay|nhe))?$/.test(key);
+  const lookup = decemberExamTopic.test(key) ? key : followUp && decemberExamTopic.test(prior) ? prior : "";
+  if (!lookup || /\b(?:soan|viet|tom tat|dich|bao ve|capstone|hoan thi|thi lai|thi bu|kthp|khao sat|ma mon|phong thi|nganh|khoa|thac si|tien si|thpt|lich hoc|giang day|bat dau hoc|thoi diem hoc|cham thi|phuc khao)\b/.test(key))
+    return null;
+
+  const sources = await timeChatStage("search", "reviewed_graduation_exam_notices", async () => {
+    if (today < "2026-11-23" || /\b20(?!26)\d{2}\b|\bthang (?!12\b)\d{1,2}\b|\b(?:thong bao|quyet dinh|quy dinh) (?:so )?(?!(?:1411|1933)\b)\d{2,5}\b/.test(lookup))
+      return null;
+    const explicit = decemberNotice.test(lookup) || /\b(?:12 2026|thong bao (?:so )?1933)\b/.test(lookup);
+    return explicit || today <= "2026-12-12" ? { plan: decemberExamPlan, schedule: decemberExamSchedule } : null;
+  });
+  if (!sources) return null;
+
+  const { plan, schedule } = sources;
+  const aligned = await timeChatStage("verify", "graduation_exam_notice_crosscheck", async () =>
+    plan.day === schedule.day && schedule.times.includes(plan.start));
+  if (!aligned) return null;
+
+  const answer = fromOfficialSource(graduationUrl, decemberNoticeTitle, "Mục 1.1.c · Thi tốt nghiệp",
+    `Thời gian tổ chức thi các học phần Thi tốt nghiệp: ${plan.start} ngày ${plan.day}.`, decemberNoticeScope,
+    `Theo Thông báo 1411, mốc ghi trong kế hoạch là **${plan.start} ngày ${plan.day}** [1]. Lịch chi tiết ban hành sau đó, kèm Thông báo 1933, ghi **hai ca ${schedule.times.join(" và ")} ngày ${schedule.day}** tại **${schedule.campus}**. Bạn tra theo chuyên ngành và học phần trong bảng để chọn đúng ca của mình [2].`, 2);
+  const detailed = fromOfficialSource(schedule.url, "Thông báo 1933/TB-ĐHDT-ĐT ngày 23/11/2026 – Lịch thi tốt nghiệp",
+    "Phụ lục · Lịch thi các học phần thi tốt nghiệp", "LỊCH THI CÁC HỌC PHẦN THI TỐT NGHIỆP ĐỢT THÁNG 12/2026", decemberNoticeScope, "", 3);
+  answer.citations.push({ ...detailed.citations[0], id: "2", pageEnd: 4 });
+  return { ...answer, reason: "reviewed_graduation_exam_schedule" };
+}
 
 export function reviewedThesisCase(question: string, previousQuestion?: string, today = universityDate()): Answer | null {
   if (today < "2026-08-26") return null;

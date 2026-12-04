@@ -59,7 +59,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 import { capabilityExplanationLocales, capabilityLocales } from "./reviewed-locales";
 import type { AnswerLanguage } from "./translate-answer";
-import { creditScopeAnswer, reviewedDtuAnswer, reviewedExamFollowUp, reviewedGradeEmail, reviewedThesisCase } from "./reviewed-dtu-answer";
+import { creditScopeAnswer, reviewedDtuAnswer, reviewedExamFollowUp, reviewedGradeEmail, reviewedGraduationExamSchedule, reviewedThesisCase } from "./reviewed-dtu-answer";
 import { lookupApprovedFaq } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -406,7 +406,10 @@ export async function answerQuestion(
   }
   const examReview = reviewedExamFollowUp(question, history);
   if (examReview) return examReview;
-  const thesisCase = reviewedThesisCase(question, substantiveAcademicQuestions(history).at(-1));
+  const previousAcademicQuestion = substantiveAcademicQuestions(history).at(-1);
+  const examSchedule = await reviewedGraduationExamSchedule(question, previousAcademicQuestion);
+  if (examSchedule) return examSchedule;
+  const thesisCase = reviewedThesisCase(question, previousAcademicQuestion);
   if (thesisCase) return thesisCase;
   if (previousUser && /^nop (?:don |ho so )?o dau[\s?.!]*$/.test(normalize(question).trim())
       && /\b(?:ho so (?:xet )?tot nghiep|bao luu|phuc khao|(?:mau|don) (?:xin )?hoan thi)\b/.test(normalize(previousUser.content))) {

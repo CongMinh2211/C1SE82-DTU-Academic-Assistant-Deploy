@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { Agent } from "@mastra/core/agent";
 
 // Máy chủ giả lập lỗi nhà cung cấp chính; xác nhận nhà cung cấp dự phòng được gọi.
-test("nhà cung cấp dự phòng được thử khi nguồn chính trả 401, 429 hoặc 503", async () => {
+test("nhà cung cấp dự phòng được thử khi nguồn chính trả lỗi hoặc hết thời gian", async () => {
   let status = 429,
     backupCalls = 0,
     bothFail = false;
@@ -69,7 +69,10 @@ test("nhà cung cấp dự phòng được thử khi nguồn chính trả 401, 4
     }
     assert.equal(backupCalls, 3);
     status = 0;
-    assert.equal((await agent.generate("test", { modelSettings: { maxRetries: 0 }, maxSteps: 1 })).text, "ok");
+    assert.equal((await agent.generate("test", {
+      abortSignal: AbortSignal.timeout(1800), modelSettings: { maxRetries: 0 }, maxSteps: 1,
+    })).text, "ok");
+    assert.equal(backupCalls, 4);
     bothFail = true; status = 429;
     await assert.rejects(agent.generate("test", { modelSettings: { maxRetries: 0 }, maxSteps: 1 }));
   } finally {

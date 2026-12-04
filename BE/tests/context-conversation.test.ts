@@ -5,7 +5,7 @@ import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/ret
 
 import { expandAcademicShorthand } from "../rag/academic-shorthand";
 import { conversationSummary } from "../rag/dialogue";
-import { reviewedDtuAnswer, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
+import { reviewedDtuAnswer, reviewedGraduationExamSchedule, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
 
 test("December 2026 separates permission to defend from graduation recognition", () => {
   const faq = "Sinh viên chưa có chứng chỉ GDQP-AN hoặc chưa đạt chuẩn Tin học/Ngoại ngữ có được bảo vệ KLTN không?";
@@ -47,6 +47,23 @@ test("Thông báo 1411 áp dụng điểm, xét vớt và lịch bảo vệ đú
   const schedule = reviewedThesisCase("Thông báo 1411 ghi khung thời gian bảo vệ KLTN/ĐATN đợt tháng 12/2026 bắt đầu và kết thúc ngày nào?", undefined, today);
   assert.match(schedule?.content ?? "", /20\/12\/2026 đến 23\/12\/2026.*không ghi riêng ngày bảo vệ KLTN/);
   assert.equal(schedule?.citations[0].page, 2);
+});
+
+test("lịch thi tốt nghiệp giữ giờ kế hoạch và cả hai ca trong phụ lục ban hành sau", async () => {
+  const today = "2026-12-05";
+  const question = "Theo thông báo 1411 đợt tháng 12/2026, thi các học phần tốt nghiệp lúc mấy giờ và ngày nào?";
+  const schedule = await reviewedGraduationExamSchedule(question, undefined, today);
+  assert.equal(schedule?.status, "answered");
+  assert.match(schedule.content, /13h00 ngày 12\/12\/2026.*13h00 và 15h00 ngày 12\/12\/2026.*120 Hoàng Minh Thảo/);
+  assert.deepEqual(schedule.citations.map(({ title, page, pageEnd }) => [title.match(/\b(?:1411|1933)\b/)?.[0], page, pageEnd]), [
+    ["1411", 2, 2], ["1933", 3, 4],
+  ]);
+  assert.equal((await reviewedGraduationExamSchedule("Thi TN lúc mấy h?", undefined, today))?.status, "answered");
+  assert.equal((await reviewedGraduationExamSchedule("Vậy thi ở đâu?", question, today))?.status, "answered");
+  assert.equal(await reviewedGraduationExamSchedule("Vậy thi ở đâu?", "Lịch khảo sát Tin học", today), null);
+  assert.equal(await reviewedGraduationExamSchedule(question.replace("12/2026", "6/2026"), undefined, today), null);
+  assert.equal(await reviewedGraduationExamSchedule("Theo thông báo 1411, lịch học các học phần thi tốt nghiệp bắt đầu khi nào?", undefined, today), null);
+  assert.equal(await reviewedGraduationExamSchedule("Thi TN lúc mấy h?", undefined, "2027-01-03"), null);
 });
 
 test("giải thích và hỏi nơi nộp tiếp nối chủ đề học vụ gần nhất", () => {
