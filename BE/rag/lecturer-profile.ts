@@ -18,7 +18,7 @@ export function directoryProfiles(text: string): LecturerProfile[] {
 export function findLecturer(question: string, profiles: LecturerProfile[]) {
   const q = normalize(question);
   // Chỉ nhận ý tra liên hệ/hồ sơ; yêu cầu soạn thư vẫn chuyển đến luồng hỗ trợ viết.
-  if (!/\b(thay|co|giang vien|email|lien he|ho so)\b/.test(q) || /\b(soan|viet|gui)\s+(email|mail|thu)\b/.test(q)) return null;
+  if (!/\b(thay|co|giang vien|email|lien he|ho so|sdt|dien thoai)\b/.test(q) || /\b(soan|viet|gui)\s+(email|mail|thu)\b/.test(q)) return null;
   // Ưu tiên họ tên đầy đủ trước khi bỏ các từ thông dụng: tên có thể chứa “Ly”, “Cô” hoặc danh xưng.
   const unique = [...new Map(profiles.map(p => [p.url, p])).values()];
   const fullMatches = unique.filter(p => {
@@ -67,7 +67,11 @@ export async function lecturerProfileAnswer(question: string, web: boolean, sign
   const q = normalize(question);
   // Lượt tiếp theo có thể chỉ chứa họ tên và từ đệm “á”, “ạ”, “nhé”.
   const nameOnly = question.trim().replace(/\s+(?:á|ạ|nhé|nha|ơi|đó)[.!?]*$/iu, "").trim();
-  const hasIntent = /\b(thay|co|giang vien|email|lien he|ho so)\b/.test(q);
+  const hasIntent = /\b(thay|co|giang vien|email|lien he|ho so|sdt|dien thoai)\b/.test(q);
+  if (/^(?:email|mail|so dien thoai|sdt|dien thoai) (?:cua )?(?:thay|co) [a-z]+[?.! ]*$/.test(q)) {
+    return { status: "clarification", reason: "lecturer_identity_required", webStatus: "not_needed", retrieval: [], citations: [],
+      content: "Bạn cho mình họ tên đầy đủ hoặc khoa/bộ môn của giảng viên để mình tìm đúng hồ sơ liên hệ công khai nhé." };
+  }
   if (!hasIntent && (normalize(nameOnly).split(/\s+/).length > 5 || !/^[\p{L} .'-]+$/u.test(nameOnly))) return null;
   // Hồ sơ DTU công khai đã đối chiếu đúng họ tên; thông tin chỉ thuộc trang này.
   if (/\btrinh dinh thanh\b/.test(q) && !/\b(soan|viet|gui)\s+(email|mail|thu)\b/.test(q)) {
@@ -96,7 +100,8 @@ export async function lecturerProfileAnswer(question: string, web: boolean, sign
   };
   if (!web) return savedAnswer();
   try {
-    const page = await fetchPublicPage(selected.url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000), maxBytes: 1024*1024 });
+    const deadline = AbortSignal.timeout(2500);
+    const page = await fetchPublicPage(selected.url, { signal: signal ? AbortSignal.any([signal, deadline]) : deadline, maxBytes: 1024*1024 });
     if (!page.mime.includes("text/html") || page.url !== selected.url) return savedAnswer();
     const profile = verifiedProfilePage(selected, page.bytes.toString("utf8"));
     if (!profile) return savedAnswer();

@@ -25,7 +25,7 @@ import {
   accountNameReply,
 } from "./dialogue";
 import type { Turn } from "./dialogue";
-import { assignmentExtensionDraft, registrationInquiryDraft } from "./email-context";
+import { assignmentExtensionDraft, capstoneRegistrationDraft, registrationInquiryDraft } from "./email-context";
 import {
   explicitTopicShift,
   asksForWebEvidence,
@@ -227,7 +227,13 @@ export async function answerQuestion(
   const summary = conversationSummary(question, originalHistory);
   if (summary) return {status:"conversation",...summary,retrieval:[],reason:"conversation_summary",webStatus:"not_needed"};
   const english = isEnglish(question);
-  const studyReply = documentOnly ? null : sqlStudyPlan(question) ?? registrationInquiryDraft(question) ?? assignmentExtensionDraft(question);
+  if (!documentOnly && asksCapabilities(question))
+    return {
+      content: capabilitiesReply(english, isRepair(question, history)),
+      status: "conversation", citations: [], retrieval: [],
+      reason: "capabilities", webStatus: "not_needed",
+    };
+  const studyReply = documentOnly ? null : sqlStudyPlan(question) ?? registrationInquiryDraft(question) ?? assignmentExtensionDraft(question) ?? capstoneRegistrationDraft(question);
   if (studyReply) return {
     content: studyReply, status: "conversation", citations: [], retrieval: [],
     reason: "study_support", webStatus: "not_needed",
@@ -341,15 +347,6 @@ export async function answerQuestion(
       citations: [],
       retrieval: [],
       reason: "needs_topic",
-      webStatus: "not_needed",
-    };
-  if (asksCapabilities(question))
-    return {
-      content: capabilitiesReply(english, isRepair(question, history)),
-      status: "conversation",
-      citations: [],
-      retrieval: [],
-      reason: "capabilities",
       webStatus: "not_needed",
     };
   // Nếu chưa có đường trả lời trực tiếp, phân loại ý định và xây dựng câu hỏi tra cứu độc lập.
@@ -478,7 +475,7 @@ export async function answerQuestion(
   const searchWeb = () =>
     searchUniversityWeb(contextQuestion, signal, searchQueries, question + " " + contextQuestion).catch(() => null);
   const searchPromise = web && !localFirst ? searchWeb() : null;
-  const evidence = await retrieve(contextQuestion);
+  const evidence = [...await retrieve(contextQuestion)];
   signal?.throwIfAborted();
   let localAnswer: Answer | undefined;
   // Chế độ từ khóa ưu tiên các kết quả đầu bảng. Chế độ lai ưu tiên nguồn
@@ -564,6 +561,14 @@ export async function groundAnswer(
   const retrieval = evidence
     .filter((e) => e.documentId !== "web")
     .map((e) => ({ chunkId: e.chunkId, score: e.score }));
+  // Keep page text and applicability for both models. Storage identifiers stay on the server.
+  const modelEvidence = evidence.map(({
+    id, title, page, pageEnd, section, scope, text, url, publishedAt,
+    sourceTier, issuedOn, effectiveFrom, effectiveUntil,
+  }) => ({
+    id, title, page, pageEnd, section, scope, text, url, publishedAt,
+    sourceTier, issuedOn, effectiveFrom, effectiveUntil,
+  }));
   const payload = JSON.stringify({
     currentDate: universityDate(),
     currentTimezone: "Asia/Ho_Chi_Minh",
@@ -571,10 +576,7 @@ export async function groundAnswer(
     resolvedQuestion: contextQuestion,
     history: history.slice(-12),
     clarificationPolicy: "Reuse context from prior user turns. Answer the supported part first, with conditions when useful. Ask one question only if a missing detail prevents even a useful conditional answer. Treat previous assistant replies as context, not evidence.",
-    EVIDENCE: evidence.map(({ score, ...rest }) => {
-      void score;
-      return rest;
-    }),
+    EVIDENCE: modelEvidence,
   });
   const abortSignal = modelDeadline(18000, signal);
   try {
@@ -710,10 +712,7 @@ export async function groundAnswer(
           resolvedQuestion: contextQuestion,
           status: draft.status,
           followUp: draft.followUp,
-          ALL_EVIDENCE: evidence.map(({ score, ...source }) => {
-            void score;
-            return source;
-          }),
+          ALL_EVIDENCE: modelEvidence,
           claims: draft.claims.map((c, index) => ({
             index,
             text: c.text,

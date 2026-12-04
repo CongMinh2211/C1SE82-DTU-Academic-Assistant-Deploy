@@ -120,6 +120,22 @@ export function fillKnownEmailContext(
   return result;
 }
 
+export function capstoneRegistrationDraft(question: string) {
+  const match = question.trim().normalize("NFC").replace(/[.!?]+$/, "")
+    .match(/^(?:soạn|soan|viết|viet)(?:\s+giúp\s+(?:mình|em|tôi))?\s+(?:email|mail|thư|thu)\s+(?:gửi\s+|gui\s+)?(thầy|thay|cô|co)(?:\s+([\p{L}]+(?:\s+[\p{L}]+){0,4}))?\s+xin\s+(?:đăng ký|dang ky|học|hoc|làm|lam)\s+(?:học\s+|hoc\s+|đồ án\s+|do an\s+)?(?:capstone|cap)\s*([12])$/iu);
+  if (!match) return null;
+  const course = `Capstone ${match[3]}`;
+  const rawName = match[2];
+  const name = rawName ? rawName[0].toUpperCase() + rawName.slice(1) : "[Tên giảng viên]";
+  return [
+    `Tiêu đề: Xin hướng dẫn đăng ký học phần ${course}`,
+    `Kính gửi ${normalize(match[1]) === "thay" ? "thầy" : "cô"} ${name},`,
+    `Em là [Họ và tên], mã sinh viên [Mã sinh viên], lớp [Lớp]. Em mong được đăng ký học phần ${course} vào [Học kỳ].`,
+    "Thầy/cô có thể hướng dẫn em kiểm tra điều kiện, lịch đăng ký và cách nộp hồ sơ nếu cần được không ạ?",
+    "Em cảm ơn thầy/cô.\nTrân trọng,\n[Họ và tên]",
+  ].join("\n\n");
+}
+
 export function assignmentExtensionDraft(question: string) {
   const q = normalize(question).replace(/[!?.,]+/g, " ").replace(/\s+/g, " ").trim();
   if (!/^(?:soan|viet)(?: giup)?(?: minh| em| toi)? (?:mot )?email(?: ngan)? xin (?:giang vien |thay co )?gia han nop bai(?: tap)?$/.test(q)) return null;

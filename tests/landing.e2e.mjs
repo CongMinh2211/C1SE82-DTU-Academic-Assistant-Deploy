@@ -99,6 +99,23 @@ try{
    await page.goto(origin+'/quan-tri/tai-lieu');assert.equal(new URL(page.url()).pathname,email.startsWith('admin')?'/quan-tri/tai-lieu':'/sinh-vien');await context.close();
   }
  });
+ await check('Chat composer glow loops when idle and respects reduced motion',async()=>{
+  const context=await browser.newContext({reducedMotion:"no-preference"});
+  const page=await context.newPage();
+  await page.goto(origin+'/dang-nhap');
+  await login(page);
+  await page.waitForURL('**/sinh-vien');
+  await page.goto(origin+'/sinh-vien/hoi-dap');
+  const composer=page.locator('.chat-composer');
+  await composer.waitFor();
+  assert.equal(await composer.evaluate(el=>getComputedStyle(el).animationIterationCount),'infinite');
+  await composer.locator('textarea').focus();
+  assert.equal(await composer.evaluate(el=>getComputedStyle(el).animationName),'none');
+  await composer.locator('textarea').blur();
+  await page.emulateMedia({reducedMotion:"reduce"});
+  assert.equal(await composer.evaluate(el=>getComputedStyle(el).animationName),'none');
+  await context.close();
+ });
  await check('Student FAQ finds verified forms without an AI request',async()=>{
   const context=await browser.newContext();
   const page=await context.newPage();

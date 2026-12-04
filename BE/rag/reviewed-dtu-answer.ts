@@ -10,6 +10,7 @@ const graduationUrl = "https://files01.duytan.edu.vn/svruploads/set-duytan/63923
 const graduationOfficeUrl = "https://pdaotao.duytan.edu.vn/uploads/Mark/KE%20HOACH%20TOT%20NGHIEP%20THANG%2012-2026_1.pdf";
 const physicalEducationForm = "https://files01.duytan.edu.vn/svruploads/gdtcqp-duytan/639033748103443609-gdtc-hoan-thi-va-thi-ghep.pdf";
 const capstoneUrl = "https://is.duytan.edu.vn/chuong-trinh-cmu/software-engineering/mo-ta-mon-hoc4dtup/mo-ta-mon-hoc-b09";
+const registrationNotice = "https://files01.duytan.edu.vn/svruploads/ktienghan-duytan/uploads/files/639224660457890797-Thong-bao-ve-viec-dang-ky-hoc-phan-HK-I-NH-26-27.pdf";
 
 const capstoneTwoUrl = "https://is.duytan.edu.vn/en/programs-curriculum/software-engineering/1/18/curriculum-bachelor-degree-in-software-engineering/614";
 const capstoneTwoMisUrl = "https://is.duytan.edu.vn/en/programs-curriculum/management-information-system/2/50/curriculum-bachelor-degree-in-management-information-system/626";
@@ -30,13 +31,42 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
   const key = faqQuestionKey(expandAcademicShorthand(question))
     .replace(/^(?:cho minh hoi|cho em hoi|minh muon hoi|em muon hoi|xin hoi) /, "")
     .replace(/(?: (?:voi|a|nhe|nhi|vay|ak))+$/, "");
+  if (/^(?:(?:ai la|cho biet) )?(?:giam doc|truong) (?:chuong trinh )?psu(?: (?:la ai|dtu|tai dtu))*$/.test(key)) {
+    return fromOfficialSource(
+      "https://is.duytan.edu.vn/international-school/2-luu-thi-thu-huong",
+      "Hồ sơ Lưu Thị Thu Hương – Khoa Đào tạo Quốc tế DTU",
+      "Chức vụ", "Trưởng chương trình Quản lý Kinh tế",
+      "Chương trình Quản lý Kinh tế thuộc Khoa Đào tạo Quốc tế.",
+      "Nếu bạn hỏi chương trình Quản lý Kinh tế Việt–Mỹ (PSU) tại Khoa Đào tạo Quốc tế DTU, trang của Khoa công bố cô Lưu Thị Thu Hương là **Trưởng chương trình Quản lý Kinh tế** [1]. Đây là chức danh ghi trên hồ sơ công khai.",
+    );
+  }
+  if (/^(?:(?:danh sach|thong tin) )?(?:cac )?giang vien (?:cua )?khoa (?:dao tao )?quoc te(?: (?:dtu|gom (?:nhung )?ai|la nhung ai))*$/.test(key)) {
+    return fromOfficialSource(
+      "https://is.duytan.edu.vn/international-school",
+      "Đội ngũ Khoa Đào tạo Quốc tế – Đại học Duy Tân", "Danh bạ đội ngũ",
+      "Bảng liệt kê này có thể không gồm đầy đủ danh sách nhân viên và giảng viên của đơn vị",
+      "Danh sách công khai của Khoa Đào tạo Quốc tế.",
+      "Bạn có thể mở danh bạ đội ngũ Khoa Đào tạo Quốc tế để xem danh sách và hồ sơ từng giảng viên [1]. Trang có liệt kê Nguyễn Đức Mận, Trần Văn Đức, Lưu Thị Thu Hương và Hong Soon Goo. Danh sách công khai có thể chưa bao gồm toàn bộ giảng viên.",
+    );
+  }
+  if (today >= "2026-07-13" && today <= "2026-12-27"
+      && /\b(?:no mon|tra no mon|diem f)\b/.test(key)
+      && /\b(?:hoc lai|dang ky|lam gi|lam sao)\b/.test(key)
+      && !/\b(?:hoc phi|le phi|bao nhieu|thang|hoc ky|20\d{2}|tot nghiep|bao luu)\b/.test(key)) {
+    return fromOfficialSource(
+      registrationNotice, "Thông báo đăng ký học phần học kỳ I năm học 2026–2027 – DTU",
+      "Mục 2–4 · Học phần và kế hoạch đăng ký", "Các học phần sinh viên đã học nhưng chưa đạt.",
+      "Thông báo học kỳ I năm học 2026–2027. Mỗi học kỳ công bố lịch đăng ký riêng.",
+      "Bạn có thể đăng ký học lại học phần nợ khi DTU mở lớp và đến đợt đăng ký của khóa mình. Kiểm tra mã học phần, lớp và lịch trên MyDTU, rồi đăng ký theo thông báo của học kỳ bạn muốn học. Nếu chưa có lớp phù hợp hoặc không đăng ký được, liên hệ Ban Đào tạo để được hướng dẫn. Thông báo học kỳ I năm học 2026–2027 là nguồn tham chiếu cho cách đăng ký trả nợ môn [1].",
+    );
+  }
   const form = findAcademicForm(key);
   if (form) {
     const page = form.id === "course" && !/\brut\b/.test(key) ? 5 : form.page;
     return fromOfficialSource(form.url, form.sourceTitle, form.title, form.quote, form.scope,
       `${form.instructions} [1]\n\n${form.scope}`, page);
   }
-  if (/^(?:mau )?don (?:xin |de nghi )?bao luu(?: ket qua hoc tap)?(?: (?:o dau|tai o dau))?$/.test(key)) {
+  if (/^(?:(?:mau|lam) )?don (?:xin |de nghi )?bao luu(?: ket qua hoc tap)?(?: (?:o dau|tai o dau))?$/.test(key)) {
     return fromOfficialSource(
       academicFormsBase + "638961140798980768-2.Don-xin-Bao-luu.pdf", "Đơn đề nghị bảo lưu kết quả học tập – Khoa Đào tạo Quốc tế DTU",
       "Ghi chú trên mẫu đơn", "SV nộp đơn tại Phòng Tổng hợp của Trường đào tạo",
@@ -127,6 +157,42 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), ex
       quote: "Sinh viên phải nộp đầy đủ học phí còn nợ (nếu có), lệ phí bảo vệ ĐATN/KLTN",
     });
     return answer;
+  }
+  if (today >= "2026-08-26" && today <= "2027-01-08"
+      && /\b(?:kltn|datn|khoa luan tot nghiep|do an tot nghiep)\b/.test(key)
+      && /\b(?:dieu kien|can gi)\b/.test(key)
+      && !/\b(?:bao ve|cong nhan|capstone|thang|20\d{2}|cao dang|thac si|tien si)\b/.test(key)) {
+    return fromOfficialSource(
+      graduationOfficeUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026",
+      "Mục 1.2.2 và 2 · Điều kiện thực hiện ĐATN/KLTN",
+      "Sinh viên chỉ được thực hiện ĐATN/KLTN nếu điểm trung bình chung tích lũy quá trình học tập đạt từ 3.2 trở lên",
+      "Đợt tháng 12/2026, trình độ đại học chính quy. Điều kiện cụ thể tùy hình thức tốt nghiệp của chuyên ngành.",
+      "Theo kế hoạch đại học chính quy đợt tháng 12/2026, điều kiện xét tham gia thông thường là hoàn thành tất cả học phần, GPA tích lũy từ **2,00/4,00**, không nợ học phí, không đang bị đình chỉ học tập và không bị truy cứu trách nhiệm hình sự [1].\n\nNếu chuyên ngành cho chọn giữa thi tốt nghiệp và làm khóa luận/đồ án, sinh viên chọn khóa luận hoặc đồ án cần GPA từ **3,20/4,00** và không nợ học phần. Khoa có thể đề xuất ngưỡng cao hơn để trường phê duyệt.\n\nDiện xét vớt có điều kiện riêng: không nợ học phí, không đang bị đình chỉ hoặc bị truy cứu trách nhiệm hình sự, còn tối đa 5% tín chỉ chưa hoàn thành và không có điểm F ở các học phần tiên quyết. Bạn nên đối chiếu hình thức tốt nghiệp và danh sách học phần tiên quyết của chuyên ngành trong kế hoạch Khoa [1].",
+      3,
+    );
+  }
+  if (today >= "2026-08-26" && today <= "2027-01-08"
+      && /\bno hoc phi\b/.test(key) && /\b(?:xet tot nghiep|cong nhan tot nghiep|lam khoa luan|lam do an|bao ve)\b/.test(key)
+      && !/\b(?:capstone|thang (?:[1-9]|10|11)|20(?!26)\d{2})\b/.test(key)) {
+    return fromOfficialSource(
+      graduationOfficeUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026",
+      "Mục 5 · Một số lưu ý quan trọng", "Sinh viên phải nộp đầy đủ học phí còn nợ (nếu có)",
+      "Đợt tốt nghiệp đại học tháng 12/2026.",
+      "Đợt tháng 12/2026 yêu cầu sinh viên không nợ học phí khi xét tham gia khóa luận hoặc đồ án. Trước khi dự bảo vệ và xét công nhận tốt nghiệp, sinh viên phải thanh toán đủ học phí còn nợ, lệ phí bảo vệ nếu thuộc diện áp dụng và bổ sung hồ sơ theo yêu cầu [1]. Nếu bạn hỏi đợt khác, hãy đối chiếu kế hoạch của đợt đó.",
+      7,
+    );
+  }
+  if (today >= "2026-08-26" && today <= "2027-01-08"
+      && /\bho so (?:xet |de nghi cong nhan )?tot nghiep\b/.test(key) && /\bthang 12\b/.test(key)
+      && !/\b20(?!26)\d{2}\b/.test(key)) {
+    return fromOfficialSource(
+      graduationOfficeUrl, "Thông báo 1411/TB-DHDT – Kế hoạch tốt nghiệp tháng 12/2026",
+      "Mục 5 · Hồ sơ xét công nhận tốt nghiệp",
+      "Đối với sinh viên diện đề nghị công nhận tốt nghiệp phải nộp Đơn đề nghị công nhận tốt nghiệp",
+      "Đợt tháng 12/2026, trình độ đại học chính quy.",
+      "Nếu thuộc diện **đề nghị công nhận tốt nghiệp đợt tháng 12/2026**, nộp **Đơn đề nghị công nhận tốt nghiệp** tại Phòng Tổng hợp trường đào tạo trước **15/12/2026** [1]. Chứng chỉ dùng để xét chuẩn Ngoại ngữ, Tin học nếu có áp dụng hạn nộp riêng là 20/11/2026. Ban Đào tạo đối chiếu chứng chỉ GDQP–AN và Giáo dục thể chất với Trung tâm GDTC&QP theo thông báo. Bạn cũng cần bổ sung hồ sơ sinh viên theo yêu cầu của Phòng Công tác Sinh viên và hoàn thành các khoản còn nợ hoặc lệ phí áp dụng [1].",
+      7,
+    );
   }
   const generalGraduation = /^(?:sinh vien )?(?:can (?:thoa man )?nhung dieu kien gi de duoc xet (?:cong nhan )?tot nghiep|dieu kien (?:de duoc )?(?:xet (?:va )?)?(?:cong nhan )?tot nghiep(?: (?:la gi|gom (?:nhung )?gi|can gi|can nhung gi|the nao|ntn))?|(?:xet )?tot nghiep can (?:nhung )?(?:gi|dieu kien gi))(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?$/.test(key);
   if (!generalGraduation || today < "2026-08-26" || today > "2027-01-08") return null;

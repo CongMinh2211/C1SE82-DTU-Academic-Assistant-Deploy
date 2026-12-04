@@ -2832,13 +2832,14 @@ textarea:focus,
 }
 @media (prefers-reduced-motion: no-preference) {
   .student-hero .home-question-highlight {
-    animation: home-question-glow 2s ease-in-out 280ms 1;
+    animation: home-question-glow 4s ease-in-out 280ms infinite;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .chat-composer:not(:focus-within) {
-    animation: home-question-glow 1.8s ease-in-out 200ms 1;
+    animation: home-question-glow 4s ease-in-out 200ms infinite;
   }
+  .student-hero .home-question-highlight:focus-within { animation: none; }
 }
 
 @keyframes home-question-glow {

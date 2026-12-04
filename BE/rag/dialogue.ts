@@ -181,7 +181,7 @@ export function asksCapabilities(question: string) {
   // Only a complete meta question can take this fast path. A greeting followed
   // by a tuition/deadline question must still go through grounded lookup.
   return (
-    /^(?:(?:xin chao|chao ban|hi|hello) )?(?:(?:ban|bot|tro ly|minh|em|toi) )?(?:co the )?(?:(?:lam|giup|ho tro)(?: (?:minh|em|toi|ban))? (?:duoc )?(?:nhung )?(?:gi|viec gi|dieu gi)|giup ich gi)(?: (?:vay|nhi|nhe|a|ha|o day|cho sinh vien|dang hoi ma))*$/.test(
+    /^(?:(?:xin chao|chao ban|hi|hello) )?(?:(?:ban|bot|tro ly|minh|em|toi) )?(?:co the )?(?:(?:lam|giup|ho tro)(?: (?:minh|em|toi|ban))? (?:duoc )?(?:nhung )?(?:gi|viec gi|dieu gi)|giup ich gi|co (?:nhung )?(?:chuc nang|tinh nang) gi)(?: (?:vay|nhi|nhe|a|ha|o day|cho sinh vien|dang hoi ma))*$/.test(
       text,
     ) ||
     /^(?:what (?:can|could) you (?:do|help (?:me )?with)|how can you help(?: me)?|what are your (?:capabilities|features))(?: please)?$/.test(

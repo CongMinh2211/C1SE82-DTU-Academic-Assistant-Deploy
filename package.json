@@ -20,6 +20,7 @@
     "test:academic": "node --env-file=.env.local --import tsx scripts/evaluate-academic.ts",
     "test:support": "node --env-file=.env.local --import tsx scripts/evaluate-support.ts",
     "test:chat": "node --env-file=.env.local --import tsx scripts/evaluate-chat-quality.ts",
+    "test:chat:verified": "node --import tsx scripts/evaluate-verified-answers.ts",
     "test:chat:evidence": "node --env-file=.env.local --import tsx scripts/evaluate-evidence-quality.ts",
     "test:chat:errors": "node --env-file=.env.local --import tsx scripts/evaluate-chat-errors.ts",
     "backup": "node --env-file=.env.local --import tsx scripts/backup.ts",
