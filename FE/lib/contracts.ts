@@ -1,3 +1,5 @@
+import type { AnswerDiagnostic } from "./answer-diagnostic";
+
 export type Citation = {
   id: string;
   chunkId: string;
@@ -26,6 +28,7 @@ export type Message = {
   created_at: string;
   trace_id?: string;
   response_ms?: number | null;
+  diagnostic?: AnswerDiagnostic;
 };
 export type Conversation = {
   id: string;

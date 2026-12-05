@@ -1,12 +1,24 @@
 import { normalize } from "./parser";
 
+export function examScope(value: string) {
+  const q = normalize(value).replace(/[_–—]/g, "-");
+  const semester = /\b(?:hoc ky|hk|semester)\s*(iii|ii|i|[123])\b/.exec(q)?.[1];
+  const year = /\b(20\d{2})\s*[-/]\s*(20\d{2})\b/.exec(q);
+  const phase = /\b(?:giai doan|dot(?: thi)?|phase)\s*([1-9]\d?)\b/.exec(q)?.[1];
+  return {
+    semester: semester ? ({ i: "1", ii: "2", iii: "3" }[semester] ?? semester) : undefined,
+    year: year ? `${year[1]}–${year[2]}` : undefined,
+    phase,
+  };
+}
+
 export function examQuery(question: string) {
   const q = normalize(question);
   if (!/\b(?:lich thi|thi mon|ngay thi|exam)\b/.test(q)) return null;
   const match = q.match(/\b((?:[a-z]+-)*[a-z]{2,})\s*(\d{3})([a-z]+)?\b/);
   if (!match) return null;
   const explicitClass = q.match(/\b(?:lop|khoi)\s+([a-z]+)\b/)?.[1];
-  return { course: `${match[1]} ${match[2]}`.toUpperCase(), group: (explicitClass || match[3] || "").toUpperCase() };
+  return { course: `${match[1]} ${match[2]}`.toUpperCase(), group: (explicitClass || match[3] || "").toUpperCase(), ...examScope(question) };
 }
 
 // Chỉ nối lượt trả lời ngắn về lớp với chủ đề lịch thi gần nhất.
@@ -14,14 +26,32 @@ export function examQuery(question: string) {
 export function resolveExamQuestion(question: string, history: { role: string; content: string }[]): string | null {
   if (examQuery(question)) return question;
   const q = normalize(question).trim().replace(/[?.!]+$/, "");
-  const shortGroup = q.match(/^(?:(?:lop|khoi)(?: thi)?\s+)?([a-z]{1,5})$/)?.[1];
-  const bareCourse = /^(?:[a-z]+-)*[a-z]{2,}\s*\d{3}[a-z]*$/i.test(q);
-  if (!shortGroup && !bareCourse) return null;
+  const groupPattern = /^(?:(?:lop|khoi)(?: thi)?\s+)?([a-z]{1,5})$/;
+  const coursePattern = /^(?:[a-z]+-)*[a-z]{2,}\s*\d{3}[a-z]*$/i;
+  const scopePattern = /^(?:(?:con|vay) )?(?:(?:giai doan|dot(?: thi)?|phase)\s*\d+(?:\s+lop\s+[a-z]+)?|(?:hoc ky|hk|semester)\s*(?:iii|ii|i|[123])(?:\s+20\d{2}\s*[-–/]\s*20\d{2})?)$/;
+  const groupFrom = (text: string) => groupPattern.exec(text)?.[1] ?? /\blop\s+([a-z]+)$/.exec(text)?.[1];
+  let group = groupFrom(q);
+  let course = coursePattern.test(q) ? question : undefined;
+  let scope = examScope(q);
+  if (!group && !course && !scopePattern.test(q)) return null;
   for (const turn of [...history].reverse()) {
     if (turn.role !== "user") continue;
     const previous = examQuery(turn.content);
-    if (previous) return bareCourse ? `lịch thi ${question}` : `lịch thi ${previous.course} lớp ${shortGroup}`;
-    if (!/^(?:(?:lop|khoi)(?: thi)?\s+)?[a-z]{1,5}[?.!]?$/i.test(normalize(turn.content).trim())) break;
+    if (previous) {
+      const carry = (key: keyof typeof scope) => scope[key] ?? previous[key];
+      const selectedGroup = group || (!course && previous.group);
+      return [
+        "lịch thi", course || previous.course, selectedGroup && `lớp ${selectedGroup}`,
+        carry("semester") && `học kỳ ${carry("semester")}`, carry("year"),
+        carry("phase") && `giai đoạn ${carry("phase")}`,
+      ].filter(Boolean).join(" ");
+    }
+    const earlier = normalize(turn.content).trim().replace(/[?.!]+$/, "");
+    if (!groupPattern.test(earlier) && !scopePattern.test(earlier) && !coursePattern.test(earlier)) break;
+    if (!course) group ??= groupFrom(earlier);
+    if (coursePattern.test(earlier)) course ??= turn.content;
+    const olderScope = examScope(earlier);
+    scope = { semester: scope.semester ?? olderScope.semester, year: scope.year ?? olderScope.year, phase: scope.phase ?? olderScope.phase };
   }
   return null;
 }

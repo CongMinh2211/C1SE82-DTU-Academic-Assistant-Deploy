@@ -1,14 +1,17 @@
 // Mục đích file: Đọc và phân trang nhật ký thao tác quản trị để theo dõi thay đổi hệ thống.
 import { rows, row, audit } from "./db";
 import { HttpError } from "./http";
+import { diagnosticKinds, type AnswerDiagnosticKind } from "@/lib/answer-diagnostic";
+import { traceDiagnostic } from "./answer-diagnostic";
 export async function reviewAnswer(traceId: string, actorId: string) {
   // Không trả câu trả lời nếu hội thoại gốc đã được người dùng xóa.
   const result = await row<{
     answer: string;
     status: string;
     citations_json: string;
+    reason: string | null;
   }>(
-    "SELECT m.content AS answer, m.status, m.citations_json FROM traces t JOIN conversations c ON c.id=t.conversation_id JOIN messages m ON m.trace_id=t.id AND m.role='assistant' WHERE t.id=? AND c.deleted_at IS NULL",
+    "SELECT m.content AS answer, m.status, m.citations_json, t.reason FROM traces t JOIN conversations c ON c.id=t.conversation_id JOIN messages m ON m.trace_id=t.id AND m.role='assistant' WHERE t.id=? AND c.deleted_at IS NULL",
     traceId,
   );
   if (!result)
@@ -19,6 +22,7 @@ export async function reviewAnswer(traceId: string, actorId: string) {
     answer: result.answer,
     status: result.status,
     citations: JSON.parse(result.citations_json || "[]"),
+    diagnostic: traceDiagnostic(result.reason).diagnostic,
   };
 }
 export async function adminAuditPage(params: URLSearchParams) {
@@ -29,11 +33,13 @@ export async function adminAuditPage(params: URLSearchParams) {
   const page = Number(params.get("page") || 1),
     q = (params.get("q") || "").trim(),
     status = params.get("status") || "";
+  const diagnostic = params.get("diagnostic") || "";
   if (
     !Number.isSafeInteger(page) ||
     page < 1 ||
     page > 100000 ||
     q.length > 200 ||
+    (diagnostic !== "" && diagnostic !== "unclassified" && !diagnosticKinds.includes(diagnostic as AnswerDiagnosticKind)) ||
     (status &&
       ![
         "answered",
@@ -63,6 +69,14 @@ export async function adminAuditPage(params: URLSearchParams) {
     clauses.push("status=?");
     values.push(status);
   }
+  if (diagnostic && view === "questions") {
+    if (diagnostic === "unclassified") {
+      clauses.push("COALESCE(reason,'') NOT LIKE 'diag:%' AND status IN ('insufficient','clarification','error')");
+    } else {
+      clauses.push("reason LIKE ? ESCAPE '!'");
+      values.push(`diag:${diagnostic.replaceAll("_", "!_")}:%`);
+    }
+  }
   const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
   // Đếm trước để điều chỉnh trang khi bộ lọc làm giảm số kết quả.
   const total =
@@ -78,7 +92,7 @@ export async function adminAuditPage(params: URLSearchParams) {
     view === "questions"
       ? "id,question,status,model,latency_ms,reason,created_at"
       : "*,(SELECT name FROM user WHERE id=audit.actor_id) actor_name";
-  const records = await rows(
+  const records = await rows<{ reason?: string | null }>(
     `SELECT ${fields} FROM ${table}${where} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`,
     ...values,
     pageSize,
@@ -89,7 +103,7 @@ export async function adminAuditPage(params: URLSearchParams) {
     page: current,
     pageSize,
     total,
-    traces: view === "questions" ? records : [],
+    traces: view === "questions" ? records.map(({ reason, ...record }) => ({ ...record, ...traceDiagnostic(reason) })) : [],
     events: view === "events" ? records : [],
   };
 }

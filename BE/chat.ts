@@ -7,8 +7,10 @@ import type { Message } from "@/lib/contracts";
 import { attachBankDetails } from "./rag/fee-bank-details";
 import { isEnglish } from "./rag/dialogue";
 import { withChatTiming } from "./rag/chat-timing";
+import { diagnoseAnswer, traceDiagnostic, traceWithDiagnostic } from "./answer-diagnostic";
 type StoredMessage = Omit<Message, "citations"> & {
   citations_json: string;
+  trace_reason: string | null;
 };
 export async function conversationDetail(
   conversationId: string,
@@ -31,14 +33,15 @@ export async function conversationDetail(
   // Khôi phục danh sách citation từ JSON theo đúng thứ tự tin nhắn đã lưu.
   const messages = (
     await rows<StoredMessage>(
-      `SELECT m.*, t.latency_ms AS response_ms
+      `SELECT m.*, t.latency_ms AS response_ms, t.reason AS trace_reason
        FROM messages m LEFT JOIN traces t ON t.id=m.trace_id AND t.conversation_id=m.conversation_id
        WHERE m.conversation_id=? ORDER BY m.created_at,m.rowid`,
       conversationId,
     )
-  ).map(({ citations_json, ...m }) => ({
+  ).map(({ citations_json, trace_reason, ...m }) => ({
     ...m,
     citations: JSON.parse(citations_json),
+    diagnostic: traceDiagnostic(trace_reason).diagnostic,
   }));
   return { ...conversation, messages };
 }
@@ -166,10 +169,11 @@ export async function chat(request: Request) {
       );
       // Bổ sung tài khoản ngân hàng có nguồn và phạm vi học kỳ phù hợp khi cần.
       const answer = input.documentOnly ? rawAnswer : attachBankDetails(input.question, rawAnswer);
+      const diagnostic = diagnoseAnswer(answer);
       timing.reason = answer.reason;
       const english = isEnglish(input.question);
       const webNote =
-        !input.documentOnly && input.useWeb && ["unavailable", "no_results"].includes(answer.webStatus)
+        !diagnostic && !input.documentOnly && input.useWeb && ["unavailable", "no_results"].includes(answer.webStatus)
           ? `\n\n${answer.webStatus === "unavailable" ? (english ? "Web search is temporarily unavailable." : "Tìm kiếm web tạm thời không khả dụng.") : (english ? "No suitable web source was found to cite." : "Chưa tìm thấy trang web liên quan đủ phù hợp để trích dẫn.")}`
           : !input.documentOnly && input.useWeb && answer.webCoverage === "university_only"
             ? (english ? "\n\nWeb search is partially unavailable; this answer uses accessible sources." : "\n\nTìm kiếm toàn web đang gián đoạn; câu trả lời dùng các nguồn còn truy cập được.")
@@ -223,7 +227,7 @@ export async function chat(request: Request) {
                 ? "source-table"
                 : "ai-provider",
             Date.now() - started,
-            `${answer.reason};web:${answer.webStatus};coverage:${answer.webCoverage || "none"}${qualityNote}${answer.validationErrors?.length ? `;validation:${answer.validationErrors.join(",")}` : ""}`,
+            traceWithDiagnostic(`${answer.reason};web:${answer.webStatus};coverage:${answer.webCoverage || "none"}${qualityNote}${answer.validationErrors?.length ? `;validation:${answer.validationErrors.join(",")}` : ""}`, diagnostic),
             traceId,
           );
         await db()
@@ -248,7 +252,7 @@ export async function chat(request: Request) {
           "UPDATE traces SET status='error',reason=?,latency_ms=? WHERE id=?",
         )
         .run(
-          clientSignal?.aborted ? "cancelled" : deadline.aborted ? "chat_timeout" : "retrieval_or_provider_failure",
+          traceWithDiagnostic(timing.reason, { kind: "processing_failed" }),
           Date.now() - started,
           traceId,
         );

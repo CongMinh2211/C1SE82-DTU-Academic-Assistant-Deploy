@@ -9,6 +9,8 @@ import { useApp } from "@/components/app-provider";
 import { Status } from "@/components/live-shared";
 import { ProcessingElapsed, TypingDots } from "./waiting-answer";
 import { isGoogleMapsLink } from "@/lib/map-link";
+import { diagnosticLabel } from "@/lib/answer-diagnostic";
+import { Badge } from "@/components/ui";
 
 export function AnswerBubble({
   message,
@@ -60,7 +62,9 @@ export function AnswerBubble({
       className={`answer-bubble ${message.status === "insufficient" ? "fallback-answer" : ""}`}
     >
       <div className="answer-progress">
-        <Status value={message.status} language={language} />
+        {message.diagnostic
+          ? <Badge tone={message.status === "error" ? "red" : "amber"}>{diagnosticLabel(message.diagnostic.kind, language)}</Badge>
+          : <Status value={message.status} language={language} />}
         {typeof message.response_ms === "number" && message.response_ms >= 0 && (
           <span className="answer-time" title={studentCopy[language].processingTime}>
             {new Intl.NumberFormat(language, { maximumFractionDigits: 3 }).format(message.response_ms / 1000)}s
@@ -94,7 +98,7 @@ export function AnswerBubble({
           );
         })}
       </div>
-      {message.status === "insufficient" && !documentOnly && !message.citations.length && (
+      {message.status === "insufficient" && !message.diagnostic && !documentOnly && !message.citations.length && (
         <div className="answer-text">
           {english ? <p>For confirmation, contact DTU Academic Affairs: <a href="tel:02362243775">0236 224 3775</a>, <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>, or your academic advisor. <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">Official DTU contact directory ↗</a></p> : department ? <p>Để xác nhận, bạn có thể liên hệ <a href={department.url} target="_blank" rel="noreferrer">{department.name}</a>: <a href={`tel:${department.tel}`}>{department.phone}</a> hoặc cố vấn học tập.</p> : <>
           <p>Nếu cần xác nhận, bạn có thể liên hệ:</p>
@@ -151,7 +155,7 @@ export function AnswerBubble({
         >
           {t("Sao chép")}
         </button>
-        {message.status === "error" && onRetry && (
+        {(message.status === "error" || message.diagnostic?.kind === "ai_unavailable" || message.diagnostic?.kind === "lookup_failed") && onRetry && (
           <button type="button" onClick={onRetry} disabled={busy}>
             {t("Thử lại câu hỏi")}
           </button>

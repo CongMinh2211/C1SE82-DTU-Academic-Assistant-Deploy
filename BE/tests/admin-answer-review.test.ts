@@ -75,6 +75,21 @@ test("chat exposes stored response time and scopes it to the conversation owner"
   await assert.rejects(conversationDetail("conversation", "unknown"), /Không tìm thấy hội thoại/);
 });
 
+test("diagnostics survive the conversation and filter the administrator's history", async () => {
+  const { traceWithDiagnostic } = await import("../answer-diagnostic");
+  const { conversationDetail } = await import("../chat");
+  const diagnostic = { kind: "source_missing" as const, missing: "Lịch giai đoạn 1" };
+  await connection.prepare("UPDATE traces SET status='insufficient',reason=? WHERE id=?")
+    .run(traceWithDiagnostic("exam_schedule_scoped;web:not_needed", diagnostic), "trace");
+  assert.deepEqual((await conversationDetail("conversation", "student")).messages[0].diagnostic, diagnostic);
+  const matches = await adminAuditPage(new URLSearchParams("view=questions&diagnostic=source_missing"));
+  assert.equal(matches.total, 1);
+  assert.equal(matches.traces[0].reason, "exam_schedule_scoped;web:not_needed");
+  assert.deepEqual(matches.traces[0].diagnostic, diagnostic);
+  assert.equal((await adminAuditPage(new URLSearchParams("view=questions&diagnostic=ai_unavailable"))).total, 0);
+  assert.equal((await adminAuditPage(new URLSearchParams("view=questions&diagnostic=unclassified"))).total, 0);
+});
+
 test("ẩn cả câu hỏi và câu trả lời khi hội thoại đã xóa", async () => {
   await connection
     .prepare("UPDATE conversations SET deleted_at=? WHERE id=?")

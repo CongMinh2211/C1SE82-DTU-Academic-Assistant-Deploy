@@ -200,7 +200,7 @@ export function UsageAnalytics() {
                         {(
                           {
                             answered: "Có nguồn",
-                            insufficient: "Chưa đủ nguồn",
+                            insufficient: "Chưa trả lời đầy đủ",
                             clarification: "Cần làm rõ",
                             conversation: "Trò chuyện",
                             error: "Lỗi",

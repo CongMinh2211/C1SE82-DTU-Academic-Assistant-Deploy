@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { diagnoseAnswer } from "../answer-diagnostic";
+import { examQuery, resolveExamQuestion } from "../rag/exam-query";
+import { answerScopedExam } from "../rag/scoped-exam";
+
+const question = "Lịch thi chính thức MGT 403Q học kỳ I năm học 2026-2027";
+const query = examQuery(question)!;
+const source = (phase: number, course = "MGT 403", pages = [{ page: 1, text: [
+  "| STT | Mã môn | Khối thi | Ngày thi | Giờ thi | Phòng thi |",
+  "| --- | --- | --- | --- | --- | --- |",
+  `| 1 | ${course} | Q | 08/12/2026 | 13h30 | 502G |`,
+].join("\n") }]) => ({
+  document_id: `schedule-${phase}`, revision_id: `revision-${phase}`,
+  url: `https://pdaotao.duytan.edu.vn/fixtures/lich-thi-${phase}.pdf`,
+  title: `Lịch thi chính thức HK I 2026-2027 – giai đoạn ${phase}`,
+  scope: "Lịch thi kết thúc học phần", mime: "application/pdf", version: 1, pages,
+});
+
+test("find the exact class in the earlier phase of the same semester", () => {
+  const result = answerScopedExam(query, [source(2, "MGT 410"), source(1)]);
+  assert.equal(result.status, "answered");
+  assert.match(result.content, /08\/12\/2026, 13h30.*giai đoạn 1.*502G/);
+  assert.equal(result.citations[0].revisionId, "revision-1");
+});
+
+test("a missing phase, a checked phase and an unreadable file have different outcomes", () => {
+  const noSource = answerScopedExam({ ...query, phase: "1" }, []);
+  assert.equal(noSource.diagnostic?.kind, "source_missing");
+  assert.match(noSource.diagnostic?.missing ?? "", /giai đoạn 1/);
+  const onlySecond = answerScopedExam(query, [source(2, "MGT 410")]);
+  assert.equal(onlySecond.diagnostic?.kind, "source_missing");
+  assert.match(onlySecond.content, /chưa thấy MGT 403.*\[1\]/);
+  assert.match(onlySecond.diagnostic?.missing ?? "", /giai đoạn 1/);
+  const checked = answerScopedExam({ ...query, phase: "2" }, [source(2, "MGT 410")]);
+  assert.equal(checked.diagnostic?.kind, "not_listed");
+  assert.match(checked.diagnostic?.missing ?? "", /giai đoạn 1/);
+  assert.equal(checked.citations[0].revisionId, "revision-2");
+  const unreadable = answerScopedExam({ ...query, phase: "2" }, [source(2, "", [{ page: 2, text: "" }])]);
+  assert.equal(unreadable.diagnostic?.kind, "lookup_failed");
+  assert.doesNotMatch(unreadable.content, /chưa thấy MGT 403/);
+  const alternative = answerScopedExam({ ...query, phase: "2" }, [source(2, "MGT 410"), source(1)]);
+  assert.equal(alternative.diagnostic?.kind, "partial");
+  assert.match(alternative.content, /giai đoạn khác.*\s+.*giai đoạn 1/);
+});
+
+test("a follow-up adding a phase keeps the class supplied in a separate turn", () => {
+  const history = [
+    { role: "user", content: "Lịch thi MGT 403 học kỳ 1 năm học 2026-2027" },
+    { role: "user", content: "Lớp Q" },
+  ];
+  const resolved = examQuery(resolveExamQuestion("Còn giai đoạn 2?", history)!);
+  assert.deepEqual(resolved, { course: "MGT 403", group: "Q", semester: "1", year: "2026–2027", phase: "2" });
+});
+
+test("a provider failure or rejected draft is distinct from missing sources", () => {
+  const answer = { status: "insufficient", citations: [], retrieval: [], webStatus: "fetched", content: "" };
+  assert.equal(diagnoseAnswer({ ...answer, reason: "provider_unavailable_sources_shown" })?.kind, "ai_unavailable");
+  assert.equal(diagnoseAnswer({ ...answer, reason: "grounding_rejected" })?.kind, "answer_unverified");
+  assert.equal(diagnoseAnswer({ ...answer, reason: "no_evidence", webStatus: "unavailable" })?.kind, "lookup_failed");
+  assert.equal(diagnoseAnswer({ ...answer, reason: "no_evidence" })?.kind, "source_missing");
+});

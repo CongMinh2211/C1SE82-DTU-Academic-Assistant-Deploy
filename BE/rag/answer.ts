@@ -1,4 +1,5 @@
 import { examQuery, examRowDetails, examRowGroups, resolveExamQuestion } from "./exam-query";
+import { scopedExamLookup } from "./scoped-exam";
 import { normalize } from "./parser";
 // Mục đích file: Điều phối nhận diện câu hỏi, truy xuất và kiểm tra bằng chứng trước khi tạo câu trả lời.
 import { Agent } from "@mastra/core/agent";
@@ -78,6 +79,7 @@ import { searchUniversityWeb } from "../web-search";
 import { publicWebUrl } from "../official-web";
 import { webRelevance } from "../web-sources";
 import type { Citation } from "@/lib/contracts";
+import type { AnswerDiagnostic } from "@/lib/answer-diagnostic";
 
 const evidenceSchema = z.object({
   sourceId: z.string(),
@@ -157,6 +159,7 @@ export function validateDraft(draft: Draft, evidence: Evidence[]) {
 }
 export type Answer = {
   content: string;
+  diagnostic?: AnswerDiagnostic;
   localizedContent?: Partial<Record<Exclude<AnswerLanguage, "auto">, string>>;
   status: string;
   citations: Citation[];
@@ -187,11 +190,18 @@ function fallback(
   reason: string,
   webStatus = "not_requested",
 ): Answer {
+  const message = /^(?:invalid_evidence|grounding_rejected|invalid_document_citation)$/.test(reason)
+    ? ["Mình chưa kiểm chứng được bản nháp với nguồn đã tìm. Bạn có thể báo góp ý để nhóm kiểm tra lượt trả lời này.", "The draft could not be verified against the sources. You can report this answer for review."]
+    : reason === "insufficient"
+      ? ["Mình tìm thấy tài liệu liên quan nhưng chưa có đủ thông tin để xác nhận điều bạn hỏi.", "I found related sources but could not confirm the requested detail."]
+      : reason === "no_document_evidence"
+        ? ["Mình chưa tìm thấy tài liệu đã xuất bản phù hợp với câu hỏi trong kho.", "I could not find a matching published document in the library."]
+        : webStatus === "unavailable"
+          ? ["Mình chưa tìm thấy nguồn phù hợp trong kho và việc tìm trên web đang gián đoạn.", "I could not find a matching document in the library and web lookup was interrupted."]
+          : ["Mình chưa tìm thấy nguồn đủ tin cậy cho phạm vi bạn hỏi trong các nguồn đã tra.", "I could not find a reliable source matching the requested scope in the sources searched."];
   return {
     status: "insufficient",
-    content: english
-      ? "I haven't found a reliable source to confirm this yet, so I can't give a definite answer. You can try again later or add context about what you need."
-      : "Mình chưa tìm thấy nguồn đủ tin cậy để xác nhận thông tin này, nên chưa đưa ra kết luận. Bạn có thể thử lại sau hoặc cho mình thêm bối cảnh về điều cần tra cứu.",
+    content: message[english ? 1 : 0],
     citations: [],
     retrieval: [],
     reason,
@@ -230,8 +240,8 @@ function sourceFallback(question: string, evidence: Evidence[], english: boolean
   });
   if (!citations.length) return null;
   const introduction = english
-    ? "I could not verify the answer. You can check the relevant sections in these sources:"
-    : "Mình chưa xác minh được câu trả lời. Bạn có thể đối chiếu các mục liên quan trong nguồn dưới đây:";
+    ? "The AI service did not return a usable draft. You can check these related sources:"
+    : "Dịch vụ AI chưa trả được bản nháp có thể kiểm chứng. Bạn có thể đối chiếu trực tiếp các nguồn liên quan dưới đây.";
   return {
     citations,
     content: [introduction, ...citations.map((item) => `• ${item.title} [${item.id}]`)].join("\n\n"),
@@ -309,6 +319,8 @@ export async function answerQuestion(
   const examQuestion = resolveExamQuestion(question, history);
   if (examQuestion) {
     const query = examQuery(examQuestion)!;
+    if (query.semester || query.year || query.phase)
+      return scopedExamLookup(examQuestion, query, web && !documentOnly, signal);
     const examEvidence = (await retrieve(examQuestion)).filter(e => e.score === 1);
     if (examEvidence.length) {
       const orderedEvidence = [...examEvidence].sort((a, b) =>
@@ -357,6 +369,7 @@ export async function answerQuestion(
       }
       return groundAnswer(question, history, examEvidence, { resolvedQuestion: examQuestion, signal, webStatus: "not_needed" });
     }
+    return scopedExamLookup(examQuestion, query, false, signal);
   }
 
   const recalled = conversationRecall(question, originalHistory);
@@ -549,6 +562,7 @@ export async function answerQuestion(
       !(plan.mode === "clarification" && tuitionQuestion(contextQuestion))
     ) {
       let allowed = false;
+      let providerFailed = false;
       let reply = plan.reply;
       const dialogueReview: { allowed: boolean; reason: string }[] = [];
       try {
@@ -581,6 +595,7 @@ export async function answerQuestion(
         allowed = check.allowed;
       } catch {
         signal?.throwIfAborted();
+        providerFailed = true;
       }
       return {
         content: allowed ? reply : dialogueFallback(question, english),
@@ -597,7 +612,7 @@ export async function answerQuestion(
             : plan.mode === "support"
               ? "study_support"
               : "conversational"
-          : "dialogue_rejected",
+          : providerFailed ? "provider_unavailable_dialogue" : "dialogue_rejected",
         webStatus: "not_needed",
         dialogueReview,
       };
@@ -672,7 +687,7 @@ export async function answerQuestion(
     webCoverage,
     signal,
   });
-  if (localAnswer?.reason === "grounded_partial" && answer.status === "error")
+  if (localAnswer?.reason === "grounded_partial" && answer.status !== "answered" && answer.reason !== "grounded_partial")
     return { ...localAnswer, webStatus, webCoverage };
   return answer;
 }
@@ -803,7 +818,7 @@ export async function groundAnswer(
           continue;
         }
         return {
-          ...fallback(english, draft.status, webStatus),
+          ...fallback(english, dialogueCheck.allowed ? draft.status : "grounding_rejected", webStatus),
           webCoverage,
           retrieval,
           status: draft.status,
@@ -890,14 +905,15 @@ export async function groundAnswer(
         );
     }
     if (!accepted || !draft) {
-      const excerpts = validationErrors.length > 0
-        && validationErrors.every((error) => error === "no_structured_draft")
+      const providerFailed = validationErrors.length > 0
+        && validationErrors.every((error) => error === "no_structured_draft");
+      const excerpts = providerFailed
         ? sourceFallback(contextQuestion, evidence, english)
         : null;
       return {
         ...fallback(
           english,
-          excerpts ? "provider_unavailable_sources_shown" : validationErrors.length && !review
+          providerFailed ? (excerpts ? "provider_unavailable_sources_shown" : "provider_unavailable") : validationErrors.length && !review
             ? "invalid_evidence"
             : "grounding_rejected",
           webStatus,
@@ -907,6 +923,10 @@ export async function groundAnswer(
         retrieval,
         review,
         ...excerpts,
+        ...(providerFailed && !excerpts ? {
+          status: "error",
+          content: english ? "The AI service did not return a usable draft. Please try again shortly." : "Dịch vụ AI chưa trả được bản nháp có thể kiểm chứng. Bạn có thể thử lại sau.",
+        } : {}),
       };
     }
     const citations: Citation[] = [];
@@ -934,6 +954,7 @@ export async function groundAnswer(
       citations,
       retrieval,
       reason: draft.status === "partial" ? "grounded_partial" : review?.attempt === 2 ? "grounded_repaired" : "grounded",
+      diagnostic: draft.status === "partial" && followUpSafe ? { kind: "partial", missing: draft.followUp.trim() || undefined } : undefined,
       validationErrors,
       webStatus,
       webCoverage,

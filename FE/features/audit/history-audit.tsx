@@ -3,9 +3,12 @@
 import { useEffect, useState } from "react";
 import { api, useResource, dateText } from "@/lib/api-client";
 import type { Citation } from "@/lib/contracts";
+import { diagnosticKinds, diagnosticLabel, type AnswerDiagnostic } from "@/lib/answer-diagnostic";
+import { routes } from "@/lib/routes";
 import { AdminPagination } from "@/components/admin-controls";
 import { ResourceState, Status } from "@/components/live-shared";
 import {
+  Badge,
   Card,
   EmptyState,
   Heading,
@@ -20,6 +23,7 @@ type Trace = {
   model: string;
   latency_ms: number;
   reason: string;
+  diagnostic?: AnswerDiagnostic;
   created_at: string;
 };
 
@@ -139,6 +143,7 @@ export function HistoryAudit() {
     [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
     [status, setStatus] = useState(""),
+    [diagnostic, setDiagnostic] = useState(""),
     [page, setPage] = useState(1);
   // Chờ người dùng ngừng gõ 300 ms trước khi đổi bộ lọc để tránh gọi API mỗi ký tự.
   useEffect(() => {
@@ -156,7 +161,7 @@ export function HistoryAudit() {
     page: number;
     pageSize: number;
   }>(
-    `admin/audit?view=${view}&page=${page}&q=${encodeURIComponent(query)}&status=${status}`,
+    `admin/audit?view=${view}&page=${page}&q=${encodeURIComponent(query)}&status=${status}&diagnostic=${diagnostic}`,
   );
   return (
     <>
@@ -178,6 +183,7 @@ export function HistoryAudit() {
               setSearch("");
               setQuery("");
               setStatus("");
+              setDiagnostic("");
               setPage(1);
             }}
           >
@@ -207,11 +213,21 @@ export function HistoryAudit() {
             >
               <option value="">Tất cả kết quả</option>
               <option value="answered">Có nguồn</option>
-              <option value="insufficient">Chưa đủ nguồn</option>
+              <option value="insufficient">Chưa trả lời đầy đủ</option>
               <option value="clarification">Cần làm rõ</option>
               <option value="conversation">Trò chuyện / hỗ trợ</option>
               <option value="error">Lỗi xử lý</option>
               <option value="processing">Đang xử lý</option>
+            </Select>
+          )}
+          {view === "questions" && (
+            <Select aria-label="Lý do xử lý" value={diagnostic} onChange={(event) => {
+              setDiagnostic(event.target.value);
+              setPage(1);
+            }}>
+              <option value="">Tất cả lý do</option>
+              {diagnosticKinds.map((kind) => <option key={kind} value={kind}>{diagnosticLabel(kind)}</option>)}
+              <option value="unclassified">Chưa phân loại</option>
             </Select>
           )}
         </div>
@@ -245,7 +261,9 @@ export function HistoryAudit() {
                         <small className="table-subtitle">{t.id}</small>
                       </td>
                       <td>
-                        <Status value={t.status} />
+                        {t.diagnostic ? <Badge tone={t.status === "error" ? "red" : "amber"}>{diagnosticLabel(t.diagnostic.kind)}</Badge>
+                          : ["insufficient", "error", "clarification"].includes(t.status)
+                            ? <Badge tone="amber">Chưa phân loại</Badge> : <Status value={t.status} />}
                       </td>
                       <td>{dateText(t.created_at)}</td>
                       <td>
@@ -257,6 +275,11 @@ export function HistoryAudit() {
                         <details className="trace-detail">
                           <summary>Chi tiết xử lý</summary>
                           <p>Model: {t.model || "—"}</p>
+                          {t.diagnostic?.scope && <p>Phạm vi tra cứu · {t.diagnostic.scope}</p>}
+                          {t.diagnostic?.missing && <p>{t.diagnostic.missing}</p>}
+                          {(t.diagnostic?.kind === "source_missing" || (t.diagnostic?.kind === "not_listed" && t.diagnostic.missing)) &&
+                            <a href={routes.addSource}>Thêm nguồn</a>}
+                          {t.diagnostic?.kind === "lookup_failed" && <p><a href={routes.indexing}>Kiểm tra xử lý tài liệu</a></p>}
                           <pre>{t.reason || "Chưa có thông tin bổ sung."}</pre>
                         </details>
                         <AnswerReview traceId={t.id} />

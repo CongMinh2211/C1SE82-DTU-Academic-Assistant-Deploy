@@ -68,7 +68,7 @@ export function AdminDashboard() {
           ["Câu hỏi đã tiếp nhận", s?.questions, "chat", "blue"],
           ["Có nguồn", s?.answered, "check", "teal"],
           ["Tài liệu xuất bản", s?.published, "file", "teal"],
-          ["Chưa đủ nguồn", s?.insufficient, "help", "amber"],
+          ["Chưa trả lời đầy đủ", s?.insufficient, "help", "amber"],
           ["Phản hồi chờ xử lý", s?.feedback, "heart", "red"],
         ].map(([label, value, icon, tone]) => (
           <Card className="metric-card" key={String(label)}>
