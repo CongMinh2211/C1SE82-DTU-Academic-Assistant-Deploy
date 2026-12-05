@@ -1,5 +1,6 @@
+import { offlineWritingTemplate } from "./email-context";
 import { courseComparison } from "./course-comparison";
-import { capabilityAnswer, knownAnswer } from "./academic-tools";
+import { capabilityAnswer, knownAnswer, knownStudyTask } from "./academic-tools";
 import { conversationMemory } from "./conversation-memory";
 import { retrieveFacets } from "./retrieval-plan";
 import { examScope } from "./exam-query";
@@ -12,7 +13,7 @@ import { z } from "zod";
 import { academicModel, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
 import { timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
-import { asksCapabilities, dialogueFallback, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent } from "./dialogue";
+import { asksCapabilities, asksGeneralHelp, dialogueFallback, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent } from "./dialogue";
 import type { Turn } from "./dialogue";
 
 import { asksForWebEvidence, numberedNoticeLookup, substantiveAcademicQuestions, tuitionFollowUp, rewriteAcademicFollowUp, vagueWithoutContext } from "./context";
@@ -241,6 +242,11 @@ export async function answerQuestion(
   const noticeLookup = numberedNoticeLookup(question);
   const previousQuestion = recent.findLast(t => t.role === "user");
   if (!documentOnly) {
+    if (asksGeneralHelp(question)) {
+      const content = "Bạn cứ gửi thắc mắc học vụ bằng cách bạn thường nhắn. Ví dụ, bạn có thể hỏi “Rớt môn tự chọn thì làm sao?”, nhờ tìm lịch thi theo mã môn hoặc soạn email xin phúc khảo. Với thông tin của trường, mình sẽ dẫn nguồn để bạn đối chiếu.";
+      return { content, localizedContent: { vi: content }, status: "conversation", citations: [],
+        retrieval: [], reason: "capabilities", webStatus: "not_needed" };
+    }
     if (asksCapabilities(question)) return capabilityAnswer(english, isRepair(question, recent));
     const draft = reviewedGradeEmail(question, gradeDraftHistory);
     if (draft) return draft;
@@ -258,9 +264,14 @@ export async function answerQuestion(
     const reviewed = reviewedRetake(question, recent) ?? reviewedDtuAnswer(question);
     if (reviewed) return reviewed;
   }
+  const directStudy = !documentOnly && obviousStudyTask(question, recent);
+  if (directStudy) {
+    const result = knownStudyTask(question, recent);
+    if (result) return result;
+  }
   let planned: Awaited<ReturnType<typeof planRequest>> | undefined;
   try {
-    planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs));
+    if (!directStudy) planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs));
   } catch {
     signal?.throwIfAborted();
   }
@@ -301,7 +312,7 @@ export async function answerQuestion(
     if (comparison) return comparison;
   }
   const structured = planned?.tool === "structured" || planned?.tool === "calculator";
-  if (!planned || ((structured || plan.mode === "support" || plan.mode === "capabilities") && planned.relation !== "compare" && searchQueries.length < 2)) {
+  if (!directStudy && (!planned || ((structured || plan.mode === "support" || plan.mode === "capabilities") && planned.relation !== "compare" && searchQueries.length < 2))) {
     const draftHistory = planned?.relation === "new" ? [] : gradeDraftHistory;
     const direct = await knownAnswer(question, scopedHistory.slice(-12), web, signal, accountName, draftHistory, groundAnswer);
     if (direct) return direct;
@@ -364,6 +375,11 @@ export async function answerQuestion(
       } catch {
         signal?.throwIfAborted();
         providerFailed = true;
+      }
+      if (!allowed && directStudy && plan.mode === "support") {
+        const template = offlineWritingTemplate(question);
+        if (template) return { content: template, status: "conversation", citations: [], retrieval: [],
+          reason: "study_email_template", webStatus: "not_needed" };
       }
       return {
         content: allowed ? reply : dialogueFallback(question, english),

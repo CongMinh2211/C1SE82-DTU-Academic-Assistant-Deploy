@@ -430,3 +430,19 @@ export function academicEmailDraft(question: string, history: Turn[]) {
     ...(!subject ? ["Bạn có thể nhắn mục đích gửi thư để mình điền tiếp phần nội dung."] : []),
   ].join("\n\n");
 }
+
+// This template uses placeholders only. It can still be shown during a provider outage.
+export function offlineWritingTemplate(question: string) {
+  const key = normalize(question);
+  if (!/\b(?:viet|soan|draft|write)\b[\s\S]*\b(?:e-?mail|gmail|thu|mail)\b/.test(key)) return;
+  const english = /\b(?:draft|write)\b/.test(key);
+  const openingOnly = /\b(?:mo dau|loi chao|opening|salutation)\b/.test(key);
+  const opening = english
+    ? "Dear [recipient],\n\nMy name is [name], and I am a student in [class or programme]. I am writing to ask about [topic]."
+    : "Kính gửi [Tên thầy/cô hoặc đơn vị],\n\nEm là [họ tên], sinh viên lớp [tên lớp]. Em viết thư này mong được hướng dẫn về [nội dung cần hỏi].";
+  if (openingOnly) return (english ? "You could open with\n\n" : "Bạn có thể mở đầu thư như sau\n\n") + opening;
+  return english ? "Suggested email template\n\nSubject: Request for guidance on [topic]\n\n" + opening +
+    "\n\n[Briefly describe the situation and the specific help you need.]\n\nThank you for your time.\n[Name]" :
+    "Mẫu thư để bạn điền thông tin\n\nTiêu đề: Xin hướng dẫn về [nội dung]\n\n" + opening +
+    "\n\n[Trình bày ngắn tình huống và câu hỏi cụ thể.]\n\nEm cảm ơn thầy/cô đã dành thời gian hỗ trợ.\nTrân trọng,\n[Họ tên]";
+}

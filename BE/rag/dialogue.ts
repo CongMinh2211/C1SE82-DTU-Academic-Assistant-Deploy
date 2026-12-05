@@ -198,6 +198,11 @@ Bạn có thể thử: “Học phí K31 mã 102 năm 2026–2027 bao nhiêu?”
 Mình chưa truy cập được điểm/hồ sơ riêng trên myDTU hay thực hiện thủ tục thay bạn. Bạn muốn bắt đầu với việc nào?`;
 }
 
+export function asksGeneralHelp(question: string) {
+  const text = normalize(question).replace(/[!?.,;:…]/g, " ").replace(/\s+/g, " ").trim();
+  return /^(?:(?:ban|tro ly) (?:giup |ho tro )?)?(?:giai dap|tu van|ho tro)(?: (?:giup|cho))?(?: (?:minh|em|sinh vien))? (?:thac mac|hoc vu)(?: (?:chung|voi|nhe|a))?$/.test(text);
+}
+
 export function asksCapabilities(question: string) {
   if (reviewedIntent(question) === "capabilities") return true;
   const text = normalize(question)
@@ -210,7 +215,7 @@ export function asksCapabilities(question: string) {
     /^(?:(?:xin chao|chao ban|hi|hello) )?(?:(?:ban|bot|tro ly|minh|em|toi) )?(?:co the )?(?:(?:lam|giup|ho tro|tra loi)(?: (?:minh|em|toi|ban))? (?:duoc )?(?:nhung )?(?:gi|viec gi|dieu gi)|giup ich gi|co (?:nhung )?(?:chuc nang|tinh nang) gi)(?: (?:vay|nhi|nhe|a|ha|o day|cho sinh vien|dang hoi ma))*$/.test(
       text,
     ) ||
-    /^(?:(?:ban|tro ly) (?:giup |ho tro )?)?(?:giai dap|tu van|ho tro)(?: (?:giup|cho))?(?: (?:minh|em|sinh vien))? (?:thac mac|hoc vu)(?: (?:chung|voi|nhe|a))?$/.test(text) ||
+    asksGeneralHelp(question) ||
     /^(?:what (?:can|could) you (?:do|help (?:me )?with)|how can you help(?: me)?|what are your (?:capabilities|features))(?: please)?$/.test(
       text,
     )

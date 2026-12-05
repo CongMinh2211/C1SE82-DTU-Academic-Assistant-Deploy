@@ -33,6 +33,14 @@ export function capabilityAnswer(english: boolean, repairing: boolean): Answer {
     reason: "capabilities", webStatus: "not_needed",
   };
 }
+export function knownStudyTask(question: string, history: Turn[]): Answer | undefined {
+  const studyReply = structuredStudyPlan(question) ?? academicEmailDraft(question, history);
+  if (studyReply) return {
+    content: studyReply, localizedContent: { vi: studyReply }, status: "conversation", citations: [], retrieval: [],
+    reason: "study_support", webStatus: "not_needed",
+  };
+}
+
 export async function knownAnswer(question: string, history: Turn[], web: boolean, signal: AbortSignal | undefined,
   accountName: string | undefined, gradeDraftHistory: Turn[],
   groundAnswer: typeof import("./answer").groundAnswer): Promise<Answer | undefined> {
@@ -71,11 +79,8 @@ export async function knownAnswer(question: string, history: Turn[], web: boolea
     return capabilityAnswer(english, isRepair(question, history));
   const gradeEmail = reviewedGradeEmail(question, gradeDraftHistory);
   if (gradeEmail) return gradeEmail;
-  const studyReply = structuredStudyPlan(question) ?? academicEmailDraft(question, history);
-  if (studyReply) return {
-    content: studyReply, localizedContent: { vi: studyReply }, status: "conversation", citations: [], retrieval: [],
-    reason: "study_support", webStatus: "not_needed",
-  };
+  const study = knownStudyTask(question, history);
+  if (study) return study;
   // Giữ mã môn khi sinh viên bổ sung lớp ở lượt tiếp theo.
   const examQuestion = resolveExamQuestion(question, history);
   if (examQuestion) {
