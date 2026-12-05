@@ -1,4 +1,4 @@
-import { examQuery, examRowDetails, examRowGroups, resolveExamQuestion } from "./exam-query";
+import { examQuery, examRowDetails, examRowGroups, examScope, resolveExamQuestion } from "./exam-query";
 import { scopedExamLookup } from "./scoped-exam";
 import { normalize } from "./parser";
 // Mục đích file: Điều phối nhận diện câu hỏi, truy xuất và kiểm tra bằng chứng trước khi tạo câu trả lời.
@@ -49,7 +49,7 @@ import {
 import { universityDate } from "./date";
 import { courseRegistrationFormDetails, registrationFormHtml, starterHtmlPage } from "./form-draft";
 import { tuitionCatalogueAnswer, tuitionCatalogueLookup, tuitionLookupSpec, tuitionTableAnswer } from "./tuition";
-import { examDirectoryAnswer } from "./exam-directory";
+import { examDirectoryAnswer, semesterExamOverview } from "./exam-directory";
 import { portalAnswer } from "./portal";
 import { practicalDirections } from "./practical-directions";
 import { campusAnswer } from "./campus";
@@ -60,7 +60,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 import { capabilityExplanationLocales, capabilityLocales } from "./reviewed-locales";
 import type { AnswerLanguage } from "./translate-answer";
-import { creditScopeAnswer, reviewedCapstoneDefense, reviewedDtuAnswer, reviewedExamFollowUp, reviewedGradeEmail, reviewedGraduationExamSchedule, reviewedThesisCase } from "./reviewed-dtu-answer";
+import { creditScopeAnswer, reviewedCapstoneDefense, reviewedDtuAnswer, reviewedExamFollowUp, reviewedGradeEmail, reviewedGraduationExamSchedule, reviewedRetake, reviewedThesisCase } from "./reviewed-dtu-answer";
 import { lookupApprovedFaq } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -210,6 +210,11 @@ function fallback(
 }
 
 function sourceFallback(question: string, evidence: Evidence[], english: boolean) {
+  const key = normalize(question);
+  const capstone = /(?:\bcapstone\b|\bcap\s*[12]\b|\bcap[?!.\s]*$)/.test(key) && /\b(?:lich|bao cao|bao ve|hoi dong)\b/.test(key);
+  const exam = /\b(?:lich thi|exam schedule|danh sach thi)\b/.test(key) && !capstone;
+  const topic = capstone ? /\bcapstone\b|\bcap\s*[12]\b/ : exam ? /\b(?:lich thi|ngay thi|khoi thi|danh sach thi|exam schedule)\b/ : undefined;
+  const requested = exam ? examScope(question) : undefined;
   const ranked = evidence
     .filter((item) => item.documentId !== "web" || item.sourceTier === "official")
     .map((item) => {
@@ -218,6 +223,11 @@ function sourceFallback(question: string, evidence: Evidence[], english: boolean
         .flatMap((part) => part.length > 650 ? part.split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u) : [part])
         .filter((part) => {
           const folded = normalize(part.trim());
+          const heading = normalize(item.title + " " + item.section);
+          if (topic && !topic.test(heading + " " + folded)) return false;
+          const offered = requested && examScope(item.title + " " + item.section + " " + part);
+          if ((requested?.semester && requested.semester !== offered?.semester) ||
+              (requested?.year && requested.year !== offered?.year)) return false;
           return folded.length >= 32 && !/^(?:tags|tu khoa|xem them|cong hoa xa hoi chu nghia viet nam|bo giao duc va dao tao|dai hoc duy tan\s+cong hoa)/.test(folded)
             && /[.!?;]$/.test(folded);
         })
@@ -283,6 +293,8 @@ export async function answerQuestion(
     reason: "conversational", webStatus: "not_needed",
   };
   const english = isEnglish(question);
+  const retake = documentOnly ? null : reviewedRetake(question, history);
+  if (retake) return retake;
   const faqQuestion = faqExplanationQuestion(question, history);
   if (!documentOnly && asksForPreviousExample(question)) {
     const anchor = substantiveAcademicQuestions(history).at(-1);
@@ -319,7 +331,7 @@ export async function answerQuestion(
   const examQuestion = resolveExamQuestion(question, history);
   if (examQuestion) {
     const query = examQuery(examQuestion)!;
-    if (query.semester || query.year || query.phase || query.weeks)
+    if (query.semester || query.year || query.phase || query.weeks || query.elapsed)
       return scopedExamLookup(examQuestion, query, web && !documentOnly, signal);
     const examEvidence = (await retrieve(examQuestion)).filter(e => e.score === 1);
     if (examEvidence.length) {
@@ -420,7 +432,9 @@ export async function answerQuestion(
   const examReview = reviewedExamFollowUp(question, history);
   if (examReview) return examReview;
   const previousAcademicQuestion = substantiveAcademicQuestions(history).at(-1);
-  const capstoneDefense = reviewedCapstoneDefense(question, previousAcademicQuestion);
+  const termSchedule = semesterExamOverview(question, previousAcademicQuestion);
+  if (termSchedule) return termSchedule;
+  const capstoneDefense = reviewedCapstoneDefense(question, history);
   if (capstoneDefense) return capstoneDefense;
   const examSchedule = await reviewedGraduationExamSchedule(question, previousAcademicQuestion);
   if (examSchedule) return examSchedule;

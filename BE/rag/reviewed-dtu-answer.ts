@@ -3,9 +3,9 @@ import { universityDate } from "./date";
 import { expandAcademicShorthand } from "./academic-shorthand";
 import { faqQuestionKey } from "./faq-answer";
 import { findAcademicForm } from "../../FE/lib/academic-forms";
-import { reviewedAcademicSources } from "./reviewed-academic-sources";
+import { gradeRegulation, reviewedAcademicSources } from "./reviewed-academic-sources";
 import { decemberGraduationLocales } from "./reviewed-locales";
-import type { Turn } from "./dialogue";
+import { chatOverview, previousAnswerIntent, type Turn } from "./dialogue";
 import { examReviewTerms, trainingDirectoryAnswer } from "./exam-review-terms";
 import { gradeReviewEmailDraft } from "./email-context";
 import { normalize } from "./parser";
@@ -37,51 +37,151 @@ function fromOfficialSource(url: string, title: string, section: string, quote: 
   };
 }
 
-const defenseIntent = /\b(?:lich|bao ve|hoi dong|phong nao|ca nao|buoi nao)\b/;
+const defenseIntent = /\b(?:lich|bao ve|bao cao|hoi dong|phong nao|ca nao|buoi nao)\b/;
+const capstoneTopic = /\bcapstone\b|\bcap\s*[12]\b|\bcap$/;
+const defenseGroup = /\b(c[12](?:se|ne))[.\s-]*(\d{2,3})\b/g;
+const shortDefenseGroup = /^(?:(?:nhom|ma nhom|con) )*c[12](?:se|ne) ?\d{2,3}$/;
+const shortDefenseDetail = /^(?:con )?(?:cap(?:stone)?\s*[12]|o dau|phong nao|may gio|khi nao)$/;
 const defenseHours: Readonly<Record<string, string>> = {
   Sáng: "07h30–11h00",
   Chiều: "13h30–17h00",
   Tối: "18h00–21h00",
 };
 
-export function reviewedCapstoneDefense(question: string, previousQuestion?: string, today = universityDate()): Answer | null {
+export function reviewedCapstoneDefense(question: string, previousQuestion?: string | Turn[], today = universityDate()): Answer | null {
   const key = faqQuestionKey(question);
-  const groups = [...new Set([...normalize(question).matchAll(/\b(c[12](?:se|ne))[.\s-]*(\d{2,3})\b/g)]
+  const groups = [...new Set([...normalize(question).matchAll(defenseGroup)]
     .map((match) => `${match[1].toUpperCase()}.${match[2]}`))];
-  const prior = faqQuestionKey(previousQuestion ?? "");
-  const shortGroup = groups.length === 1 && /^(?:(?:nhom|ma nhom|con) )*c[12](?:se|ne) ?\d{2,3}$/.test(key);
-  if (!defenseIntent.test(key) && !(shortGroup && defenseIntent.test(prior))) return null;
+  const shortGroup = groups.length === 1 && shortDefenseGroup.test(key);
+  const contextDetail = shortDefenseDetail.test(key);
+  let prior = typeof previousQuestion === "string" ? faqQuestionKey(previousQuestion) : "";
+  let priorGroup: string | undefined;
+  if ((shortGroup || contextDetail) && Array.isArray(previousQuestion)) {
+    for (const turn of [...previousQuestion].reverse()) {
+      if (turn.role !== "user") continue;
+      const previous = faqQuestionKey(turn.content);
+      if (defenseIntent.test(previous) && capstoneTopic.test(previous)) {
+        prior = previous;
+        break;
+      }
+      const earlierGroup = [...normalize(turn.content).matchAll(defenseGroup)][0];
+      if (earlierGroup && shortDefenseGroup.test(previous))
+        priorGroup ??= `${earlierGroup[1].toUpperCase()}.${earlierGroup[2]}`;
+      else if (!shortDefenseDetail.test(previous) && !previousAnswerIntent(turn.content)) break;
+    }
+  }
+  const usePrior = (shortGroup || contextDetail) && defenseIntent.test(prior) && capstoneTopic.test(prior);
+  const asksDefense = defenseIntent.test(key) && (capstoneTopic.test(key) || groups.length > 0);
+  if (!asksDefense && !usePrior) return null;
   if (groups.length > 1 || /\b(?:soan|viet|dich|tom tat|nop (?:bai|tai lieu)|trang phuc|le phi|doi lich|hoan|chuyen ca)\b/.test(key)) return null;
-  const reference = shortGroup ? prior : key;
+  const reference = usePrior ? prior : key;
   const term = /\b(?:thang|dot) (?:thang )?(\d{1,2})(?: (20\d{2}))?\b/.exec(reference);
   if (today < "2026-12-05" || /\b20(?!26)\d{2}\b/.test(reference) || (term && term[1] !== "12")) return null;
   if (today > "2026-12-20" && !/\b12 2026\b/.test(reference)) return null;
 
-  const group = groups[0];
   const levels = [...new Set([...key.matchAll(/\bcap(?:stone)?\s*([12])\b/g)].map((match) => match[1]))];
-  if (levels.length > 1) return null;
-  const level = group?.[1] ?? levels[0];
-  if (!level || (levels[0] && levels[0] !== level)) return null;
+  const asksBoth = levels.length > 1 || /\bcap(?:stone)?\s*1 (?:va |and )?2\b/.test(key);
+  const group = groups[0] ?? (usePrior && !levels.length ? priorGroup : undefined);
+  const priorLevel = usePrior ? /\bcap(?:stone)?\s*([12])\b/.exec(prior)?.[1] : undefined;
+  const level = group?.[1] ?? (asksBoth ? undefined : levels[0] ?? priorLevel);
+  if (group && !asksBoth && levels[0] && levels[0] !== level) return null;
   const slot = group ? capstoneDefenseRows[group as keyof typeof capstoneDefenseRows] : undefined;
   if (group && !slot) return null;
   const firstPage = slot?.page ?? (level === "1" ? 4 : 1);
-  const lastPage = slot?.page ?? (level === "1" ? 12 : 3);
+  const lastPage = slot?.page ?? (level === "2" ? 3 : 12);
   const scope = "Khoa Đào tạo Quốc tế DTU, chương trình chuẩn CMU, đợt bảo vệ tháng 12/2026.";
   const venue = "Tòa G, cơ sở 120 Hoàng Minh Thảo";
   const times = "Ca sáng 07h30–11h00, ca chiều 13h30–17h00, ca tối 18h00–21h00";
-  const overview = level === "1"
-    ? "Công nghệ phần mềm và Hệ thống thông tin quản lý có lịch từ 14 đến 20/12/2026. An ninh mạng có các ca tối ngày 14 và 15/12/2026."
-    : "Công nghệ phần mềm và Hệ thống thông tin quản lý có lịch ngày 13 và 14/12/2026. Hai nhóm An ninh mạng có lịch tối 13/12/2026.";
-  const text = slot
-    ? `Nhóm ${group} bảo vệ Capstone ${level} buổi ${slot.session.toLowerCase()} ngày ${slot.day}, Hội đồng ${slot.panel}, phòng ${slot.room} [1]. Địa điểm: ${venue}. Khung giờ chung của buổi ${slot.session.toLowerCase()} là ${defenseHours[slot.session]}. Khoa yêu cầu có mặt trước giờ bảo vệ ít nhất 30 phút [2].`
-    : `Lịch bảo vệ Capstone ${level} chuẩn CMU đợt tháng 12/2026. ${overview} [1]\n\nĐịa điểm: ${venue}. ${times} [2]. Tra PDF theo mã nhóm để biết đúng ngày, buổi, hội đồng và phòng, hoặc gửi mã nhóm để mình tra giúp.`;
-  const answer = fromOfficialSource(capstoneDefensePdf, `PDF lịch bảo vệ Capstone ${level} chuẩn CMU – tháng 12/2026`,
-    "Bảng lịch theo hội đồng và mã nhóm", slot ? `${group} · ${slot.day} · ${slot.room}` : `Danh sách hội đồng bảo vệ Capstone ${level}`,
+  const capstoneOne = "Công nghệ phần mềm và Hệ thống thông tin quản lý có lịch từ 14 đến 20/12/2026. An ninh mạng có các ca tối ngày 14 và 15/12/2026.";
+  const capstoneTwo = "Công nghệ phần mềm và Hệ thống thông tin quản lý có lịch ngày 13 và 14/12/2026. Hai nhóm An ninh mạng có lịch tối 13/12/2026.";
+  const overview = level === "1" ? capstoneOne : level === "2" ? capstoneTwo
+    : `\n\n• **Capstone 1:** ${capstoneOne}\n• **Capstone 2:** ${capstoneTwo}`;
+  const title = `Lịch bảo vệ Capstone ${level ?? "1 và 2"} chuẩn CMU`;
+  const locationOnly = usePrior && /^(?:con )?(?:o dau|phong nao)$/.test(key);
+  const timeOnly = usePrior && /^(?:con )?(?:may gio|khi nao)$/.test(key);
+  const text = locationOnly
+    ? slot
+      ? `Nhóm **${group}** bảo vệ tại **phòng ${slot.room}**, Hội đồng ${slot.panel} [1], ${venue} [2].`
+      : `Đợt bảo vệ Capstone tháng 12/2026 tổ chức tại **${venue}** [2]. Bạn có thể gửi mã nhóm để mình tra số phòng trong PDF [1].`
+    : slot
+      ? timeOnly
+        ? `Nhóm **${group}** bảo vệ **buổi ${slot.session.toLowerCase()} ngày ${slot.day}** [1]. Khung giờ chung của buổi là ${defenseHours[slot.session]}. Khoa yêu cầu có mặt trước giờ bảo vệ ít nhất 30 phút [2].`
+        : `Nhóm ${group} bảo vệ Capstone ${level} buổi ${slot.session.toLowerCase()} ngày ${slot.day}, Hội đồng ${slot.panel}, phòng ${slot.room} [1]. Địa điểm: ${venue}. Khung giờ chung của buổi ${slot.session.toLowerCase()} là ${defenseHours[slot.session]}. Khoa yêu cầu có mặt trước giờ bảo vệ ít nhất 30 phút [2].`
+      : `**${title} đợt tháng 12/2026**. ${overview} [1]\n\nĐịa điểm: ${venue}. ${times} [2]. Bạn có thể gửi mã nhóm để mình tra ngày, ca và phòng cụ thể.`;
+  const answer = fromOfficialSource(capstoneDefensePdf, `PDF ${title} – tháng 12/2026`,
+    "Bảng lịch theo hội đồng và mã nhóm", slot ? `${group} · ${slot.day} · ${slot.room}` : title,
     scope, text, firstPage);
   answer.citations[0].pageEnd = lastPage;
   const notice = fromOfficialSource(capstoneDefenseNotice, "Thông báo lịch chính thức Hội đồng bảo vệ Capstone 1&2 – tháng 12/2026",
     "Mục 2, 3 và 6 · Địa điểm, khung giờ và chuẩn bị", "Tòa G – Cơ sở 120 Hoàng Minh Thảo (Hòa Khánh Nam).", scope, "");
   answer.citations.push({ ...notice.citations[0], id: "2" });
+  return answer;
+}
+
+function isRetakeQuestion(key: string) {
+  const retake = /\b(?:rot (?:mon|hoc phan)|truot (?:mon|hoc phan)|no mon|(?:mon|hoc phan) (?:khong|chua) dat)\b/.test(key) ||
+    /\bdiem f\b/.test(key) && /\b(?:hoc lai|dang ky|lam sao|lam gi)\b/.test(key);
+  return retake && !/\b(?:hoc phi|le phi|bao nhieu|thang|hoc ky [1-3]|20\d{2}|tot nghiep|bao luu|phuc khao|tinh diem|quy doi|thoi hoc|canh bao)\b/.test(key);
+}
+
+function retakeFacet(key: string) {
+  if (/^(?:vay |con |neu )?(?:la )?(?:mon |hoc phan )?(?:tu chon|bat buoc)(?: thi (?:sao|lam sao)| thi the nao| thi hoc lai a)?$/.test(key))
+    return key.includes("tu chon") ? "elective" : "required";
+  if (/^(?:vay |con )?(?:dk|dang ky)(?: (?:hoc lai|tra no|mon do))? (?:o dau|nhu the nao|sao|ntn)$/.test(key))
+    return "register";
+  return null;
+}
+
+export function reviewedRetake(question: string, history: Turn[] = [], today = universityDate()): Answer | null {
+  const key = faqQuestionKey(question);
+  const direct = isRetakeQuestion(key);
+  const style = previousAnswerIntent(question);
+  const facet = retakeFacet(key);
+  if (!direct && !facet && !style) return null;
+  let priorFacet: ReturnType<typeof retakeFacet> = null;
+  if (!direct) {
+    let anchored = false;
+    for (const turn of [...history].reverse()) {
+      if (turn.role !== "user" || previousAnswerIntent(turn.content) || chatOverview(turn.content)) continue;
+      const previous = faqQuestionKey(turn.content);
+      if (isRetakeQuestion(previous)) {
+        anchored = true;
+        break;
+      }
+      const detail = retakeFacet(previous);
+      if (!detail) break;
+      priorFacet ??= detail;
+    }
+    if (!anchored) return null;
+  }
+
+  const kind = facet ?? priorFacet;
+  const common = "Theo **Điều 12 khoản 7 Quy định 3197** của DTU, nếu khóa của bạn áp dụng quy định này [1]";
+  const required = "**Môn bắt buộc:** đăng ký học lại đúng môn ở một kỳ sau khi trường mở lớp [1].";
+  const elective = "**Môn tự chọn:** có thể học lại môn đó hoặc chọn môn tương đương **trong cùng nhóm tự chọn** theo chương trình của bạn [1].";
+  const steps = "Xem mã môn và nhóm học phần trong chương trình đào tạo, rồi vào **myDTU** tra lớp trong đợt đăng ký của khóa mình";
+  const addNotice = today >= "2026-07-13" && today <= "2026-12-27";
+  const practical = `${steps}${addNotice ? " [2]" : ""}. Nếu chưa thấy lớp phù hợp, hỏi Khoa hoặc Ban Đào tạo trước khi chọn môn thay thế.`;
+  const excerpt = style === "example"
+    ? kind === "elective"
+      ? "Ví dụ minh họa. Bạn rớt môn tự chọn A. Nếu chương trình của bạn xếp môn B là môn tương đương trong cùng nhóm, bạn có thể kiểm tra lớp B để đăng ký thay thế, hoặc đăng ký lại A [1]."
+      : "Ví dụ minh họa. Nếu môn A là bắt buộc và bạn bị điểm F, khi DTU mở lớp A ở kỳ sau, bạn đăng ký lại A. Nếu A là môn tự chọn, hãy kiểm tra xem chương trình có môn tương đương cùng nhóm để đăng ký thay hay không [1]."
+    : kind === "elective" ? `${elective}\n\n${common}. ${practical}`
+    : kind === "required" ? `${required}\n\n${common}. ${practical}`
+    : kind === "register" ? `Bạn tra và đăng ký lớp học lại trên **myDTU** trong đợt theo khóa${addNotice ? " [2]" : ""}. ${practical}\n\n${common}. ${required} ${elective}`
+    : style === "explanation"
+      ? `Trước tiên, xem môn rớt thuộc nhóm nào trong chương trình của bạn. Với khóa áp dụng Quy định 3197, môn bắt buộc phải học lại đúng môn, còn môn tự chọn có thể dùng môn tương đương trong cùng nhóm [1].\n\n${practical}`
+      : `Việc đầu tiên là kiểm tra môn bị điểm F là **bắt buộc hay tự chọn**. ${common}.\n\n• ${required}\n• ${elective}\n\n${practical}`;
+  const answer = fromOfficialSource(gradeRegulation, "Quy định 3197 về đào tạo theo tín chỉ – DTU",
+    "Điều 12 khoản 7 · Đăng ký lại học phần chưa đạt", "Học lại môn bắt buộc bị F hoặc học phần tự chọn tương đương trong cùng nhóm.",
+    "Áp dụng cho khóa và chương trình thuộc phạm vi Quyết định 3197.", excerpt, 11);
+  if (style === "example") answer.content += " Áp dụng khi khóa của bạn thuộc phạm vi Quy định 3197.";
+  if (answer.content.includes("[2]")) {
+    const notice = fromOfficialSource(registrationNotice, "Thông báo đăng ký học phần HK I 2026–2027 – DTU",
+      "Mục 2–4 · Học phần chưa đạt và đăng ký theo khóa", "Đăng ký học lại theo thời gian quy định tùy theo khóa.",
+      "Học kỳ I năm học 2026–2027.", "", 1);
+    answer.citations.push({ ...notice.citations[0], id: "2", pageEnd: 2 });
+  }
   return answer;
 }
 
@@ -307,6 +407,8 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), st
     .replace(/(?: (?:voi|a|nhe|nhi|vay|ak))+$/, "");
   if (typeof style === "string") return thesisEligibility(key, today, style);
   const explain = style === true;
+  const retake = reviewedRetake(question, [], today);
+  if (retake) return retake;
   const sourceAnswer = reviewedAcademicSources(question, key, today, fromOfficialSource);
   if (sourceAnswer) return sourceAnswer;
   if (today >= "2026-07-13" && /\b(?:hki|hk i|hoc ky i|hoc ky 1)\b/.test(key)
@@ -332,17 +434,6 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), st
       "Bảng liệt kê này có thể không gồm đầy đủ danh sách nhân viên và giảng viên của đơn vị",
       "Danh sách công khai của Khoa Đào tạo Quốc tế.",
       "Bạn có thể mở danh bạ đội ngũ Khoa Đào tạo Quốc tế để xem danh sách và hồ sơ từng giảng viên [1]. Trang có liệt kê Nguyễn Đức Mận, Trần Văn Đức, Lưu Thị Thu Hương và Hong Soon Goo. Danh sách công khai có thể chưa bao gồm toàn bộ giảng viên.",
-    );
-  }
-  if (today >= "2026-07-13" && today <= "2026-12-27"
-      && /\b(?:no mon|tra no mon|diem f)\b/.test(key)
-      && /\b(?:hoc lai|dang ky|lam gi|lam sao|phai lam gi)\b/.test(key)
-      && !/\b(?:hoc phi|le phi|bao nhieu|thang|hoc ky|20\d{2}|tot nghiep|bao luu)\b/.test(key)) {
-    return fromOfficialSource(
-      registrationNotice, "Thông báo đăng ký học phần học kỳ I năm học 2026–2027 – DTU",
-      "Mục 2–4 · Học phần và kế hoạch đăng ký", "Các học phần sinh viên đã học nhưng chưa đạt.",
-      "Thông báo học kỳ I năm học 2026–2027. Mỗi học kỳ công bố lịch đăng ký riêng.",
-      "Bạn có thể đăng ký học lại học phần nợ khi DTU mở lớp và đến đợt đăng ký của khóa mình. Kiểm tra mã học phần, lớp và lịch trên MyDTU, rồi đăng ký theo thông báo của học kỳ bạn muốn học. Nếu chưa có lớp phù hợp hoặc không đăng ký được, liên hệ Ban Đào tạo để được hướng dẫn. Thông báo học kỳ I năm học 2026–2027 là nguồn tham chiếu cho cách đăng ký trả nợ môn [1].",
     );
   }
   const form = findAcademicForm(key);

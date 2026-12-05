@@ -29,6 +29,10 @@ export function quickConversation(question: string) {
   const greeting = greetingReply(question);
   if (greeting) return greeting;
   const text = normalize(question).trim();
+  if (/^(?:(?:xin chao|chao|hi|hello)[,!. ]+)?(?:ban|bot|tro ly) (?:ten (?:la )?gi|la ai)(?: vay| a| ha)?[\s?!.,]*$/.test(text))
+    return "Mình là Trợ lý học vụ DTU. Mình có thể tra cứu thông tin của trường, giải thích quy định và giúp bạn chuẩn bị công việc học tập.";
+  if (/^(?:what(?: is|'s) your name|who are you)[\s?!.,]*$/.test(text))
+    return "I'm the DTU Academic Assistant. I can help you find university information, understand academic requirements, and prepare for your studies.";
   const addition = /^(\d{1,9})\s*\+\s*(\d{1,9})\s*(?:=\s*)?\??$/.exec(text);
   if (addition) {
     const left = Number(addition[1]), right = Number(addition[2]);

@@ -44,7 +44,7 @@ test("a missing phase, a checked phase and an unreadable file have different out
   assert.match(alternative.content, /giai đoạn khác.*\s+.*giai đoạn 1/);
   const unspecified = answerScopedExam({ ...query, phase: "2" }, [{ ...source(1), title: "Lịch thi chính thức HK I 2026-2027 tuần 19–20" }]);
   assert.equal(unspecified.diagnostic?.kind, "partial");
-  assert.match(unspecified.content, /thiếu lịch thi.*giai đoạn 2/);
+  assert.match(unspecified.content, /chưa tìm thấy tài liệu xác nhận tên đợt.*giai đoạn 2/);
   assert.match(unspecified.content, /13h30.*bảng chưa ghi giai đoạn/);
   assert.match(unspecified.diagnostic?.scope ?? "", /MGT 403, lớp\/khối Q/);
 });
@@ -83,4 +83,19 @@ test("a weekly lookup distinguishes the missing class from a confirmed later exa
   assert.equal(found.status, "answered");
   assert.match(found.content, /07\/10\/2026, 18h00.*tuần 09–10/);
   assert.equal(found.citations.length, 1);
+});
+
+test("a natural follow-up reports whether the published exam date has passed", () => {
+  const history = [{ role: "user", content: question }];
+  const follow = examQuery(resolveExamQuestion("vậy môn này thi rồi hả?", history)!);
+  assert.equal(follow?.elapsed, true);
+  assert.equal(follow?.group, "Q");
+  assert.equal(follow?.year, "2026–2027");
+  assert.equal(resolveExamQuestion("môn này thi rồi hả?", [...history, {role:"user",content:"Học phí năm nay?"}]), null);
+  assert.match(answerScopedExam(follow!, [source(1)], false, "2026-12-05").content, /Ca thi còn sắp tới.*08\/12\/2026/);
+  assert.match(answerScopedExam(follow!, [source(1)], false, "2026-12-08").content, /Lịch ghi thi hôm nay/);
+  const passed = answerScopedExam(follow!, [source(1)], false, "2026-12-09");
+  assert.match(passed.content, /Ngày thi theo lịch đã qua.*08\/12\/2026/);
+  assert.match(passed.content, /Lịch công bố cho biết ca được xếp/);
+  assert.equal(passed.citations.length, 1);
 });

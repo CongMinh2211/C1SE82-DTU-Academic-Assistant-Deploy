@@ -187,3 +187,16 @@ test("a verified partial answer keeps the supported claim and names its remainin
     assert.equal(answer.citations[0].chunkId, "source-row");
   });
 });
+
+test("học phí và quy định cố vấn không được gắn làm nguồn dự phòng cho lịch thi và Capstone", async () => {
+  const tuition = { ...evidence[0], title: "Học phí kỳ II năm học 2025–2026", text: "Học phí học kỳ 2 áp dụng cho sinh viên theo chương trình đào tạo trong năm 2026." };
+  const advising = { ...evidence[0], title: "Quy định công tác cố vấn học tập", text: "Cố vấn học tập lên lịch báo cáo tiến độ theo hướng dẫn của khoa và phòng đào tạo." };
+  await withProvider([null, null], async () => {
+    const exam = await groundAnswer("lịch thi học kì 2 năm 2026", [], [tuition]);
+    const cap = await groundAnswer("lịch báo cáo cap", [], [advising]);
+    for (const answer of [exam, cap]) {
+      assert.equal(answer.status, "error");
+      assert.deepEqual(answer.citations, []);
+    }
+  });
+});

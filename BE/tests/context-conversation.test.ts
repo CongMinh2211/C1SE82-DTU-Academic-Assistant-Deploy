@@ -1,3 +1,5 @@
+import { semesterExamOverview } from "../rag/exam-directory";
+import { quickConversation } from "../rag/intent";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp, faqExplanationQuestion, standaloneAcademicLookup } from "../rag/context";
@@ -5,7 +7,7 @@ import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/ret
 
 import { expandAcademicShorthand } from "../rag/academic-shorthand";
 import { conversationSummary } from "../rag/dialogue";
-import { reviewedCapstoneDefense, reviewedDtuAnswer, reviewedGraduationExamSchedule, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
+import { reviewedCapstoneDefense, reviewedDtuAnswer, reviewedGraduationExamSchedule, reviewedRetake, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
 
 test("December 2026 separates permission to defend from graduation recognition", () => {
   const faq = "Sinh viên chưa có chứng chỉ GDQP-AN hoặc chưa đạt chuẩn Tin học/Ngoại ngữ có được bảo vệ KLTN không?";
@@ -238,4 +240,48 @@ test("reviewed DTU form lookups cite only the matching PDF and keep their scope"
   assert.equal(reviewedDtuAnswer("quy trình đăng ký học lại một môn"), null);
   assert.equal(reviewedDtuAnswer("thông báo nộp học phí HK2 2026-2027", "2026-12-04"), null);
   assert.match(rewriteAcademicFollowUp("Mình cần làm bước gì tiếp theo theo nguồn vừa dùng?", [user("Mẫu đơn xin bảo lưu")]) || "", /Mẫu đơn xin bảo lưu/);
+});
+
+test("câu Capstone gõ tắt giữ cấp độ, nhóm và nguồn qua các lượt", () => {
+  const today = "2026-12-05";
+  const first = { role: "user", content: "lịch báo cáo cap" } as const;
+  const answer = reviewedCapstoneDefense(first.content, undefined, today);
+  assert.match(answer?.content ?? "", /Capstone 1.*14 đến 20/);
+  assert.match(answer?.content ?? "", /Capstone 2.*13 và 14/);
+  assert.match(answer?.citations[0].url ?? "", /dshoidongcapstone/);
+  const group = { role: "user", content: "nhóm c1se11" } as const;
+  const selected = reviewedCapstoneDefense(group.content, [first], today);
+  const location = reviewedCapstoneDefense("ở đâu?", [first, group], today);
+  assert.match(selected?.content ?? "", /C1SE\.11.*phòng/);
+  assert.match(location?.content ?? "", /C1SE\.11.*phòng.*Tòa G/);
+  assert.doesNotMatch(location?.content ?? "", /Khung giờ chung/);
+  assert.equal(reviewedCapstoneDefense("lịch cấp bằng", [first], today), null);
+});
+
+test("rớt môn, hỏi tiếp môn tự chọn rồi xin ví dụ đều bám đúng nguồn", () => {
+  const today = "2026-12-05";
+  const first = { role: "user", content: "nếu em học rớt môn thì phải làm sao" } as const;
+  const next = { role: "user", content: "còn môn tự chọn thì sao" } as const;
+  const answer = reviewedRetake(first.content, [], today);
+  assert.match(answer?.content ?? "", /myDTU/);
+  assert.equal(answer?.citations[0].page, 11);
+  const follow = reviewedRetake(next.content, [first], today);
+  assert.match(follow?.content ?? "", /cùng nhóm tự chọn/);
+  const example = reviewedRetake("cho vd", [first, next], today);
+  assert.match(example?.content ?? "", /^Ví dụ minh họa/);
+  assert.match(example?.content ?? "", /môn B.*trong cùng nhóm/);
+  assert.equal(example?.citations[0].url, answer?.citations[0].url);
+  assert.equal(reviewedRetake("cho vd", [first, { role: "user", content: "học phí" }], today), null);
+});
+
+test("lịch học kì viết tắt có đúng đợt và ngay lượt sau tra được bản điều chỉnh", () => {
+  const question = "lịch thi học kì 2 năm 2026";
+  const overview = semesterExamOverview(question);
+  assert.match(overview?.content ?? "", /2025–2026.*18–31\/05\/2026/);
+  assert.equal(overview?.citations.length, 3);
+  assert.match(overview?.citations[0].url ?? "", /chinh-thuc\.xlsx$/);
+  assert.match(semesterExamOverview("còn bản điều chỉnh?", question)?.content ?? "", /28\/05\/2026/);
+  assert.equal(semesterExamOverview("lịch thi học kỳ 2 năm học 2026-2027"), null);
+  assert.match(quickConversation("bạn tên gì?") ?? "", /Trợ lý học vụ DTU/);
+  assert.equal(quickConversation("bạn tên gì? học phí kỳ này"), null);
 });

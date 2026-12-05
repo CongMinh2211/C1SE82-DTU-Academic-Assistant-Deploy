@@ -1,3 +1,4 @@
+import { universityDate } from "./date";
 import type { Answer } from "./answer";
 import { rows } from "../db";
 import { searchUniversityWeb } from "../web-search";
@@ -98,8 +99,8 @@ function citation(doc: Schedule, id: number, entry?: ExamEntry): Citation {
   };
 }
 
-export function answerScopedExam(query: Query, schedules: Schedule[], webUnavailable = false): Answer {
-  const { semester, year, phase, weeks, course, group } = query;
+export function answerScopedExam(query: Query, schedules: Schedule[], webUnavailable = false, today = universityDate()): Answer {
+  const { semester, year, phase, weeks, course, group, elapsed } = query;
   const term = `học kỳ ${semester} năm học ${year}`;
   const request = `${course}${group ? `, lớp/khối ${group}` : ""}`;
   const filtered = schedules.filter(doc => inRequestedTerm(doc, query))
@@ -147,7 +148,12 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
         entry.groups.length && `khối ${entry.groups.join(", ")}`].filter(Boolean).join(", ");
       const rooms = entry.room && (/\d\s*[-,–/]\s*\d|\d{3}\s*,|toa nha.*toa nha/.test(normalize(entry.room))
         ? "danh sách phòng theo bảng nguồn, xem MyDTU để xác định phòng cá nhân" : `phòng ${entry.room}`);
-      return `• ${entry.day}, ${entry.time}${context ? ` (${context})` : ""}${rooms ? `, ${rooms}` : ""}${entry.location ? `, ${entry.location}` : ""} [${id}]`;
+      const parts = /^(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2})$/.exec(entry.day);
+      const examDay = parts ? [parts[3], parts[2].padStart(2, "0"), parts[1].padStart(2, "0")].join("-") : "";
+      const timing = elapsed && examDay
+        ? examDay < today ? "**Ngày thi theo lịch đã qua** · " : examDay > today ? "**Ca thi còn sắp tới** · " : "**Lịch ghi thi hôm nay** · "
+        : "";
+      return `• ${timing}${entry.day}, ${entry.time}${context ? ` (${context})` : ""}${rooms ? `, ${rooms}` : ""}${entry.location ? `, ${entry.location}` : ""} [${id}]`;
     }).join("\n");
   };
   if (selected.length) {
@@ -155,7 +161,7 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
     const conflicting = new Set(selected.map(({ entry }) => `${entry.day}:${entry.time}`)).size > 1 && Boolean(group);
     return { ...output, status: conflicting ? "insufficient" : "answered",
       diagnostic: conflicting ? { kind: "answer_unverified", scope: term, missing: "Các nguồn đang ghi ca thi khác nhau cho cùng lớp. Kiểm tra thông báo điều chỉnh đúng lớp." } : undefined,
-      content: `Lịch thi ${request} · ${term}.\n\n${slots}${conflicting ? "\n\nCác lịch trên ghi ca khác nhau. Cần đối chiếu thông báo điều chỉnh đúng lớp trước khi chọn ca." : ""}` };
+      content: `Lịch thi ${request} · ${term}.\n\n${slots}${conflicting ? "\n\nCác lịch trên ghi ca khác nhau. Cần đối chiếu thông báo điều chỉnh đúng lớp trước khi chọn ca." : ""}${elapsed ? "\n\nLịch công bố cho biết ca được xếp. Bạn có thể kiểm tra tình trạng dự thi hoặc điểm của mình trên myDTU." : ""}` };
   }
   const period = [phase && `giai đoạn ${phase}`, weeks && `tuần ${weeks}`].filter(Boolean).join(", ");
   const scope = period ? `${term}, ${period}` : term;
@@ -164,13 +170,15 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
     statements.push(`Mình chưa thấy ${request} trong ${period ? `lịch ${period}` : "các lịch đã kiểm tra"} của ${term} ${addSchedules(checked)}.`);
   if (incomplete.length)
     statements.push(`Một số lịch của ${scope} chưa có đủ nội dung bảng hoặc thông tin lớp để đối chiếu ${request} ${addSchedules(incomplete)}.`);
-  if (missing)
-    statements.push(`Để đối chiếu ${request}, mình còn thiếu ${missing.charAt(0).toLowerCase() + missing.slice(1)}`);
   if (alternatives.length) {
     const alternativeLabel = phase && alternatives.every(item => item.phase)
       ? "Lịch ở giai đoạn khác trong cùng học kỳ ghi" : "Các bảng lịch cùng học kỳ có ghi";
     statements.push(`${alternativeLabel}:\n${addMatches(alternatives)}`);
   }
+  if (missing)
+    statements.push(alternatives.length && phase
+      ? `Bảng trên cho biết ca được xếp. Mình chưa tìm thấy tài liệu xác nhận tên đợt “giai đoạn ${phase}” cho câu hỏi này.`
+      : `Để đối chiếu ${request}, mình còn thiếu ${missing.charAt(0).toLowerCase() + missing.slice(1)}`);
   if (webUnavailable) statements.push("Tra cứu web đang gián đoạn.");
   if (!statements.length) statements.push(`Mình chưa tìm thấy lịch phù hợp cho ${request} trong ${scope}.`);
   const kind = alternatives.length ? "partial" :
@@ -200,7 +208,8 @@ export async function scopedExamLookup(question: string, query: Query, useWeb: b
     return eligible.map(doc => ({ ...doc, pages: pages.get(doc.revision_id) || [] }));
   });
   const local = answerScopedExam(query, candidates);
-  if (!useWeb || local.status === "answered" || !local.diagnostic?.missing) return local;
+  if (!useWeb || local.status === "answered" || !local.diagnostic?.missing ||
+      (query.elapsed && local.diagnostic.kind === "partial")) return local;
   const result = await timeChatStage("search", "web_exam_schedules", () =>
     searchUniversityWeb(question, signal).catch(() => null));
   signal?.throwIfAborted();
