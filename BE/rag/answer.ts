@@ -344,13 +344,15 @@ export async function answerQuestion(
       let providerFailed = false;
       let reply = plan.reply;
       const dialogueReview: { allowed: boolean; reason: string }[] = [];
+      const template = directStudy && plan.mode === "support" ? offlineWritingTemplate(question) : undefined;
+      const dialogueSignal = template && !scopedHistory.length ? modelDeadline(4500, signal) : signal;
       try {
         if (plan.mode === "support" && (!planned || !reply.trim()))
-          reply = await writeStudySupport(question, scopedHistory, signal);
+          reply = await writeStudySupport(question, scopedHistory, dialogueSignal);
         let check = await reviewDialogue(
           question,
           reply,
-          signal,
+          dialogueSignal,
           scopedHistory,
           plan.mode === "support" ? "study_support" : "dialogue",
         );
@@ -359,13 +361,13 @@ export async function answerQuestion(
           reply = await writeStudySupport(
             question,
             scopedHistory,
-            signal,
+            dialogueSignal,
             check.reason,
           );
           check = await reviewDialogue(
             question,
             reply,
-            signal,
+            dialogueSignal,
             scopedHistory,
             "study_support",
           );
@@ -376,9 +378,8 @@ export async function answerQuestion(
         signal?.throwIfAborted();
         providerFailed = true;
       }
-      if (!allowed && directStudy && plan.mode === "support") {
-        const template = offlineWritingTemplate(question);
-        if (template) return { content: template, status: "conversation", citations: [], retrieval: [],
+      if (!allowed && template) {
+        return { content: template, status: "conversation", citations: [], retrieval: [],
           reason: "study_email_template", webStatus: "not_needed" };
       }
       return {

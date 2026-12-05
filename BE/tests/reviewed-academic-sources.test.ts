@@ -84,3 +84,12 @@ test("the international school dean and the software engineering lead retain the
   assert.match(answer?.citations[2].title ?? "", /DevDay/);
   assert.equal(reviewedDtuAnswer("Phó trưởng khoa Đào tạo Quốc tế là ai?", "2026-12-04"), null);
 });
+
+test("registration handbook page pointers respect the requested action and semester", () => {
+  const answer = reviewedDtuAnswer("Nếu muốn bỏ một lớp vừa đăng ký trên myDTU, mình xem hướng dẫn ở trang nào trong sổ tay đăng ký học tập?");
+  assert.equal(answer?.citations[0].page, 5);
+  assert.match(answer?.citations[0].url ?? "", /sotaydangkyhoctapsv\.pdf$/);
+  assert.match(answer?.content ?? "", /Bước 1/);
+  assert.equal(reviewedDtuAnswer("Trong sổ tay đăng ký học tập, đóng học phí ở trang nào?"), null);
+  assert.equal(reviewedDtuAnswer("Sổ tay đăng ký học tập năm 2020 hướng dẫn hủy lớp ở trang nào?"), null);
+});

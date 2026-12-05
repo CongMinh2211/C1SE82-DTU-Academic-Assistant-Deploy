@@ -15,16 +15,27 @@ const decemberInsurance = files + "ktiengtrung-duytan/upload/files/6393182038998
 const novemberInsurance = files + "kqtkd-duytan/639293857363305949-ve-viec-tham-gia-bhyt-sinh-vien-nam-hoc-2026-2027.pdf";
 const dtuContacts = "https://duytan.edu.vn/ContactUs";
 const registrationHandbook = files + "banctsv-duytan/b91860fe-d29f-4f6d-8963-4c9b25a9e1f6_sotaydangkyhoctapsv.pdf";
+const handbookTitle = "Sổ tay đăng ký học tập cho sinh viên chính quy – DTU";
+const handbookSection = "Hướng dẫn đăng ký · Quy trình thực hiện";
+const handbookQuote = "Trong thời hạn Đăng ký/ Hủy lớp/ Bỏ môn, sinh viên được phép Đăng ký/ Hủy lớp/ Bỏ môn trên website https://mydtu.duytan.edu.vn";
+const handbookScope = "Hướng dẫn chung cho sinh viên chính quy theo hệ tín chỉ. Lịch đăng ký theo thông báo từng học kỳ.";
 const conductNotice = "https://khaothi.duytan.edu.vn/uploads/fc8e3cac-04a8-4a52-8e8e-99f60b2590ef_20260601.veviecthuchientrattukycuonghocduongtaicaccosodaotaocuadaihocduytan.pdf";
 
 type CiteReviewedSource = (url: string, title: string, section: string, quote: string, scope: string, content: string, page?: number) => Answer;
 
 export function reviewedAcademicSources(question: string, key: string, today: string, cite: CiteReviewedSource): Answer | null {
+  const handbookName = /\bso tay dang ky hoc tap\b/;
+  const asksForPage = /\btrang (?:nao|may|so may|thu may)\b/;
+  const handbookTopic = key.replace(handbookName, "");
+  const changesClass = /\b(?:huy|bo|rut)(?: (?:mot|bot|mot so))? (?:lop|mon|hoc phan)\b/;
+  if (handbookName.test(key) && asksForPage.test(key) && changesClass.test(handbookTopic) &&
+      !/\b(?:20\d{2}|hoc phi|le phi|hoan tien|thi|ket qua|han cuoi|bao gio)\b/.test(handbookTopic)) {
+    return cite(registrationHandbook, handbookTitle, handbookSection, handbookQuote, handbookScope,
+      "Xem **trang 5** của Sổ tay đăng ký học tập, mục **Hướng dẫn đăng ký → Quy trình thực hiện → Bước 1**. Trong thời hạn đăng ký, bạn có thể hủy lớp hoặc bỏ môn trên myDTU với sự tư vấn của cố vấn học tập [1]. Sau đợt đăng ký, mục 7 cùng trang yêu cầu có sự đồng ý của cố vấn và các đơn vị liên quan trước khi thay đổi [1].", 5);
+  }
   if (reviewedIntent(question) === "registration" ||
       /^(?:(?:cach|huong dan|quy trinh) )?dang ky (?:hoc phan|mon hoc)(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?(?: (?:ntn|nhu the nao|the nao|lam sao|sao))?$/.test(key)) {
-    const answer = cite(registrationHandbook, "Sổ tay đăng ký học tập cho sinh viên chính quy – DTU",
-      "Hướng dẫn đăng ký · Quy trình thực hiện", "Đăng ký/Hủy lớp/Bỏ môn trên website https://mydtu.duytan.edu.vn",
-      "Hướng dẫn chung cho sinh viên chính quy theo hệ tín chỉ. Lịch đăng ký theo thông báo từng học kỳ.",
+    const answer = cite(registrationHandbook, handbookTitle, handbookSection, handbookQuote, handbookScope,
       "Bạn đăng ký học phần trên **myDTU** trong đợt do trường thông báo [1].\n\n1. Đăng nhập [myDTU](https://mydtu.duytan.edu.vn) và chọn lớp phù hợp với chương trình, điều kiện tiên quyết và giới hạn tín chỉ.\n2. Khi đợt đăng ký kết thúc, điền Phiếu đăng ký môn học trong Sổ tay đăng ký học tập và gửi cố vấn học tập xem xét.\n3. Theo dõi lịch học và các thông báo trên myDTU. [1]", 5);
     return { ...answer, localizedContent: { vi: answer.content, ...registrationLocales } };
   }
