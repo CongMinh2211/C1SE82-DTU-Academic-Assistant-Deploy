@@ -70,7 +70,7 @@ test("a weekly lookup distinguishes the missing class from a confirmed later exa
   const early = {
     ...source(1),
     title: "Lịch thi KTHP chính thức HK I 2026-2027 tuần 09--10",
-    pages: [{ page: 1, text: "| Mã môn | Khối thi | Ngày thi | Giờ thi |\n| MGT 403 | Y | 07/10/2026 | 18h00 |" }],
+    pages: [{ page: 1, text: "[Sheet THI | Hàng 5] STT (A5): 1 | Mã môn (G5): MGT 403 | Khối thi (J5): Y | Ngày thi (C5): 07/10/2026 | Giờ thi (D5): 18h00\n[Sheet THI | Hàng 6] STT (A6): 2 | Mã môn (G6): IMD-I 508 | Khối thi (J6): A | Ngày thi (C6): 07/10/2026 | Giờ thi (D6): 15h30\n[Sheet THI | Hàng 7] STT (A7): Ghi chú: | Ngày thi (C7): Xem myDTU" }],
   };
   const later = { ...source(2), title: "Lịch thi KTHP chính thức HK I 2026-2027 tuần 19–20" };
   const checked = answerScopedExam({ ...query, weeks: "09–10" }, [early, later]);

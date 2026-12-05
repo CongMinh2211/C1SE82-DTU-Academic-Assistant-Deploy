@@ -24,6 +24,7 @@ test("exam query separates course code and class suffix", () => {
 });
 test("exact course matching keeps programme prefixes and all matching schedules", () => {
   assert.equal(matchesExamRow(row, examQuery("lịch thi PSU-MGT 403")!), false);
+  assert.equal(examQuery("lịch thi IMD-I 508")?.course, "IMD-I 508");
   const second = "Mã môn (G462): MGT 403 | Khối thi (J462): MGT 403 (AE-C-E-G-I-K-M-O-U)";
   assert.equal([row,second].filter(r=>matchesExamRow(r,examQuery("lịch thi MGT 403")!)).length,2);
   assert.equal([row,second].filter(r=>matchesExamRow(r,examQuery("lịch thi MGT 403Q")!)).length,1);

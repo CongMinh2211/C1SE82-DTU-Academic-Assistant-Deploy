@@ -22,7 +22,7 @@ export function examScope(value: string) {
 export function examQuery(question: string) {
   const q = normalize(question);
   if (!/\b(?:lich thi|thi mon|ngay thi|exam)\b/.test(q)) return null;
-  const match = q.match(/\b((?:[a-z]+-)*[a-z]{2,})\s*(\d{3})([a-z]+)?\b/);
+  const match = q.match(/\b((?:[a-z]+-)*[a-z]+)\s*(\d{3})([a-z]+)?\b/);
   if (!match) return null;
   const explicitClass = q.match(/\b(?:lop|khoi)\s+([a-z]+)\b/)?.[1];
   return { course: `${match[1]} ${match[2]}`.toUpperCase(), group: (explicitClass || match[3] || "").toUpperCase(), ...examScope(question) };
@@ -34,7 +34,7 @@ export function resolveExamQuestion(question: string, history: { role: string; c
   if (examQuery(question)) return question;
   const q = normalize(question).trim().replace(/[?.!]+$/, "");
   const groupPattern = /^(?:(?:lop|khoi)(?: thi)?\s+)?([a-z]{1,5})$/;
-  const coursePattern = /^(?:[a-z]+-)*[a-z]{2,}\s*\d{3}[a-z]*$/i;
+  const coursePattern = /^(?:[a-z]+-)*[a-z]+\s*\d{3}[a-z]*$/i;
   const scopePattern = /^(?:(?:con|vay) )?(?:(?:giai doan|dot(?: thi)?|phase)\s*\d+|tuan\s*\d{1,2}(?:\s*[-–—]+\s*\d{1,2})?|(?:hoc ky|hk|semester)\s*(?:iii|ii|i|[123])(?:\s+20\d{2}\s*[-–/]\s*20\d{2})?)(?:\s+(?:lop|khoi)(?: thi)?\s+[a-z]{1,5})?(?:\s+co lich(?: thi)? khong)?$/;
   const groupFrom = (text: string) => groupPattern.exec(text)?.[1] ?? /\b(?:lop|khoi)(?: thi)?\s+([a-z]{1,5})\b/.exec(text)?.[1];
   let group = groupFrom(q);

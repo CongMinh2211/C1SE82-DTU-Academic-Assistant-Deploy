@@ -19,7 +19,7 @@ type ExamEntry = NonNullable<ReturnType<typeof examRowDetails>> & {
 const officialSchedule = /\b(?:lich thi|danh sach thi|exam schedule)\b/;
 
 function courseCode(value: string) {
-  return /^((?:[a-z]+-)*[a-z]{2,})\s*(\d{3})$/i.exec(value.trim())?.slice(1).join(" ").toUpperCase();
+  return /^((?:[a-z]+-)*[a-z]+)\s*(\d{3})$/i.exec(value.trim())?.slice(1).join(" ").toUpperCase();
 }
 
 function tableFields(line: string) {
@@ -40,6 +40,9 @@ function parseSchedule(pages: SourcePage[]) {
           const match = /^(.+?)\s*\([A-Z]+\d+\):\s*(.+)$/i.exec(part);
           return match ? [[normalize(match[1]), match[2]]] : [];
         });
+        if (!fields.some(([name, value]) => /^(ma mon|ma hoc phan|gio thi|khoi thi)$/.test(name)
+          || (name === "ngay thi" && /^\d/.test(value))
+          || (/^(stt|tt)$/.test(name) && /^\d+$/.test(value)))) continue;
       } else if (line.includes("|")) {
         const cells = tableFields(line);
         const names = cells.map(normalize);
