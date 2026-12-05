@@ -25,7 +25,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 
 import type { AnswerLanguage } from "./translate-answer";
-import { reviewedDtuAnswer, reviewedRetake } from "./reviewed-dtu-answer";
+import { reviewedDtuAnswer, reviewedGradeEmail, reviewedRetake } from "./reviewed-dtu-answer";
 import { approvedFaqAnswer, eligibleFaqs, reviewedQuestionExamples } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -242,6 +242,8 @@ export async function answerQuestion(
   const previousQuestion = recent.findLast(t => t.role === "user");
   if (!documentOnly) {
     if (asksCapabilities(question)) return capabilityAnswer(english, isRepair(question, recent));
+    const draft = reviewedGradeEmail(question, gradeDraftHistory);
+    if (draft) return draft;
     const comparison = courseComparison(question);
     if (comparison) return comparison;
     const quick = quickConversation(question);
@@ -252,7 +254,7 @@ export async function answerQuestion(
   if (exact) return exact;
   // Published answers for a single intent already have reviewed source and scope.
   // Keep compound questions, comparisons and topic changes available to the planner.
-  if (!documentOnly && !/\b(?:va|hoac|so sanh|doi chieu|khac nhau|and|versus|compare)\b/.test(normalize(question)) && !/[;\n]/.test(question)) {
+  if (!documentOnly && !obviousStudyTask(question, recent) && !/\b(?:va|hoac|so sanh|doi chieu|khac nhau|and|versus|compare)\b/.test(normalize(question)) && !/[;\n]/.test(question)) {
     const reviewed = reviewedRetake(question, recent) ?? reviewedDtuAnswer(question);
     if (reviewed) return reviewed;
   }
