@@ -95,7 +95,7 @@ export function reviewedCapstoneDefense(question: string, previousQuestion?: str
   const capstoneOne = "Công nghệ phần mềm và Hệ thống thông tin quản lý có lịch từ 14 đến 20/12/2026. An ninh mạng có các ca tối ngày 14 và 15/12/2026.";
   const capstoneTwo = "Công nghệ phần mềm và Hệ thống thông tin quản lý có lịch ngày 13 và 14/12/2026. Hai nhóm An ninh mạng có lịch tối 13/12/2026.";
   const overview = level === "1" ? capstoneOne : level === "2" ? capstoneTwo
-    : `\n\n• **Capstone 1:** ${capstoneOne}\n• **Capstone 2:** ${capstoneTwo}`;
+    : `\n\n• **Capstone 1** · ${capstoneOne}\n• **Capstone 2** · ${capstoneTwo}`;
   const title = `Lịch bảo vệ Capstone ${level ?? "1 và 2"} chuẩn CMU`;
   const locationOnly = usePrior && /^(?:con )?(?:o dau|phong nao)$/.test(key);
   const timeOnly = usePrior && /^(?:con )?(?:may gio|khi nao)$/.test(key);
@@ -156,9 +156,9 @@ export function reviewedRetake(question: string, history: Turn[] = [], today = u
   }
 
   const kind = facet ?? priorFacet;
-  const common = "Theo **Điều 12 khoản 7 Quy định 3197** của DTU, nếu khóa của bạn áp dụng quy định này [1]";
-  const required = "**Môn bắt buộc:** đăng ký học lại đúng môn ở một kỳ sau khi trường mở lớp [1].";
-  const elective = "**Môn tự chọn:** có thể học lại môn đó hoặc chọn môn tương đương **trong cùng nhóm tự chọn** theo chương trình của bạn [1].";
+  const common = "Hướng dẫn này áp dụng cho các khóa thuộc phạm vi **Điều 12 khoản 7 Quy định 3197** của DTU [1]";
+  const required = "Với **môn bắt buộc**, bạn đăng ký học lại đúng môn ở một kỳ sau khi trường mở lớp [1].";
+  const elective = "Với **môn tự chọn**, bạn có thể học lại môn đó hoặc chọn môn tương đương **trong cùng nhóm tự chọn** theo chương trình của bạn [1].";
   const steps = "Xem mã môn và nhóm học phần trong chương trình đào tạo, rồi vào **myDTU** tra lớp trong đợt đăng ký của khóa mình";
   const addNotice = today >= "2026-07-13" && today <= "2026-12-27";
   const practical = `${steps}${addNotice ? " [2]" : ""}. Nếu chưa thấy lớp phù hợp, hỏi Khoa hoặc Ban Đào tạo trước khi chọn môn thay thế.`;
@@ -178,9 +178,9 @@ export function reviewedRetake(question: string, history: Turn[] = [], today = u
   if (style === "example") answer.content += " Áp dụng khi khóa của bạn thuộc phạm vi Quy định 3197.";
   if (answer.content.includes("[2]")) {
     const notice = fromOfficialSource(registrationNotice, "Thông báo đăng ký học phần HK I 2026–2027 – DTU",
-      "Mục 2–4 · Học phần chưa đạt và đăng ký theo khóa", "Đăng ký học lại theo thời gian quy định tùy theo khóa.",
+      "Mục 2–4 và 7 · Học phần chưa đạt và đăng ký theo khóa", "Đăng ký học lại theo thời gian quy định tùy theo khóa.",
       "Học kỳ I năm học 2026–2027.", "", 1);
-    answer.citations.push({ ...notice.citations[0], id: "2", pageEnd: 2 });
+    answer.citations.push({ ...notice.citations[0], id: "2", pageEnd: 3 });
   }
   return answer;
 }

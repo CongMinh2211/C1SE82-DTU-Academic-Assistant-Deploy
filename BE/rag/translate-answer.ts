@@ -46,7 +46,7 @@ export function alreadyInLanguage(text: string, target: AnswerLanguage): boolean
   if (target === "zh") return (sample.match(/\p{Script=Han}/gu) || []).length >= 4 && !/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(sample);
   if (target === "hi") return (sample.match(/[\u0900-\u097F]/g) || []).length >= 8;
   const vietnamese = (sample.match(/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi) || []).length;
-  if (target === "vi") return vietnamese >= 3 && /(?<![\p{L}\p{M}])(?:bạn|của|được|không|theo|học|trường|thông|có|và)(?![\p{L}\p{M}])/iu.test(sample);
+  if (target === "vi") return vietnamese >= 3 && /(?<![\p{L}\p{M}])(?:bạn|của|được|không|theo|học|trường|thông|có|và|bảo vệ|phòng thi|hội đồng|ví dụ)(?![\p{L}\p{M}])/iu.test(sample);
   return vietnamese === 0 && /\b(?:the|your|you|and|please|information|available|cannot|have|where|hello)\b/i.test(sample);
 }
 export async function translateAnswer(original: string, target: AnswerLanguage, signal?: AbortSignal, remainingMs = 8000): Promise<{text:string; translated:boolean}> {

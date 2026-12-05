@@ -82,3 +82,9 @@ test("answering a translated capability follow-up keeps the same topic on every 
     assert.deepEqual(answer.citations, []);
   }
 });
+
+test("a short sourced Vietnamese reply about a defense room skips the translator", async () => {
+  const text = "Nhóm **C1SE.11** bảo vệ tại **phòng 505G**, Hội đồng 1 [1], Tòa G, cơ sở 120 Hoàng Minh Thảo [2].";
+  assert.deepEqual(await translateAnswer(text, "vi"), { text, translated: false });
+  assert.equal(alreadyInLanguage("Meet at Hoa Khanh Nam in room 505G [1].", "vi"), false);
+});
