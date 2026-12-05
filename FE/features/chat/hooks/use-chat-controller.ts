@@ -77,17 +77,25 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
     (remote.messages?.length ?? 0) >= (submitted.messages?.length ?? 0))
     ? remote : submitted;
   const processing = conversation?.messages?.at(-1)?.status === "processing";
+  const pendingId = processing ? conversation?.messages?.at(-1)?.id : undefined;
   const { refresh, setData } = resource;
   useEffect(() => {
-    if (!processing) return;
-    const timer = window.setInterval(() => void refresh(), 1700);
+    if (!pendingId || !cid) return;
     const update = () => void refresh();
-    window.addEventListener("focus", update);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", update);
+    let timer: number | undefined;
+    const fallback = () => {
+      if (timer === undefined) timer = window.setInterval(update, 1700);
+      update();
     };
-  }, [processing, refresh]);
+    const source = typeof EventSource === "function"
+      ? new EventSource('/api/app/conversations/' + encodeURIComponent(cid) + '/events/' + encodeURIComponent(pendingId)) : null;
+    if (source) {
+      source.addEventListener("finished", () => { source.close(); fallback(); });
+      source.onerror = () => { source.close(); fallback(); };
+    } else fallback();
+    window.addEventListener("focus", update);
+    return () => { source?.close(); window.clearInterval(timer); window.removeEventListener("focus", update); };
+  }, [pendingId, cid, refresh]);
   const lastAnswer = conversation?.messages?.findLast(
     (m) => m.role === "assistant" && m.status !== "processing",
   );

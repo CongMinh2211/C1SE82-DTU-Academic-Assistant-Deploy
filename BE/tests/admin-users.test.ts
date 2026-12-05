@@ -9,13 +9,10 @@ process.env.APP_DATA_DIR = directory;
 const { db } = await import("../../BE/db");
 const { adminUsersPage } = await import("../../BE/queries/admin-users");
 const connection = db();
-// Tạo bảng xác thực tối thiểu trong database tạm, tuyệt đối không dùng dữ liệu thật.
-await connection.prepare("CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT, email TEXT, role TEXT, banned INTEGER, createdAt TEXT, studentCode TEXT, cohort TEXT, major TEXT)").run();
-await connection.prepare("CREATE TABLE account (userId TEXT, providerId TEXT)").run();
 for (let i = 0; i < 205; i++) {
-  await connection.prepare("INSERT INTO user(id,name,email,role,banned,createdAt) VALUES(?,?,?,?,?,?)").run(`u${i}`, `Sinh viên ${i}`, `user${i}@example.test`, "user", 0, String(i).padStart(3, "0"));
+  await connection.prepare("INSERT INTO user(id,name,email,role,banned,createdAt,updatedAt) VALUES(?,?,?,?,?,?,?)").run(`u${i}`, `Sinh viên ${i}`, `user${i}@example.test`, "user", 0, String(i).padStart(3, "0"), "2026-01-01");
 }
-await connection.prepare("INSERT INTO account(userId,providerId) VALUES(?,?)").run("u0", "google");
+await connection.prepare("INSERT INTO account(id,accountId,userId,providerId,createdAt,updatedAt) VALUES(?,?,?,?,?,?)").run("fixture-account", "google-id", "u0", "google", "2026-01-01", "2026-01-01");
 test("tài khoản Google cũ vẫn tìm được và không trả bí mật", async () => {
   const first = await adminUsersPage(new URLSearchParams());
   assert.equal(first.total, 205);

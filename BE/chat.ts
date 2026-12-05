@@ -1,10 +1,12 @@
 // Mục đích file: Xử lý một lượt chat: xác thực, lưu hội thoại, gọi tra cứu và lưu kết quả cùng trích dẫn.
+import { notifyChatFinished } from "./chat-events";
 import { z } from "zod";
 import { db, row, rows, now, id } from "./db";
 import { HttpError, jsonBody, rateLimit, sameOrigin, session } from "./http";
 
 import type { Message } from "@/lib/contracts";
 import { attachBankDetails } from "./rag/fee-bank-details";
+import { modelDeadline } from "./rag/model";
 import { isEnglish } from "./rag/dialogue";
 import { withChatTiming } from "./rag/chat-timing";
 import { diagnoseAnswer, traceDiagnostic, traceWithDiagnostic } from "./answer-diagnostic";
@@ -89,7 +91,7 @@ export async function chat(request: Request) {
     ? (await conversationDetail(conversationId, user.id)).messages
     : [];
   const savedHistory = previous.filter((m) => m.status !== "processing" && m.status !== "error");
-  const history = savedHistory.slice(-12)
+  const history = savedHistory
     .map((m) => ({ role: m.role, content: m.content.slice(0, 3500), citations: m.citations, status: m.status }));
   const gradeDraftHistory = savedHistory.filter((m) => m.role === "user").slice(-16)
     .map((m) => ({ role: "user" as const, content: m.content.slice(0, 3500) }));
@@ -152,11 +154,11 @@ export async function chat(request: Request) {
   const clientSignal = background ? undefined : request.signal;
   const finish = () => withChatTiming(input.requestId, async (timing) => {
     const started = Date.now();
-    const budgetMs = 35000;
-    const deadline = AbortSignal.timeout(budgetMs);
+    const budgetMs = previous.length > 12 || input.question.length > 200 ? 44000 : 35000;
+    const deadline = modelDeadline(budgetMs, clientSignal);
     try {
       // Dừng xử lý nếu người dùng hủy yêu cầu hoặc vượt thời gian cho phép.
-      const runSignal = clientSignal ? AbortSignal.any([clientSignal, deadline]) : deadline;
+      const runSignal = deadline;
       const { answerQuestion } = await import("./rag/answer");
       const rawAnswer = await answerQuestion(
         input.question,
@@ -259,7 +261,8 @@ export async function chat(request: Request) {
       return await conversationDetail(conversationId, user.id);
     }
   });
-  if (!background) return finish();
-  void finish().catch(() => console.error("background_chat_persistence_failed"));
+  const run = finish().finally(() => notifyChatFinished(input.requestId));
+  if (!background) return run;
+  void run.catch(() => console.error("background_chat_persistence_failed"));
   return conversationDetail(conversationId, user.id);
 }

@@ -59,12 +59,10 @@ export function currentlyUsable(row: {issued_on?: string | null; effective_from?
 // Với câu hỏi nêu năm, chỉ loại khi khoảng hiệu lực chắc chắn không giao với giai đoạn đó.
 // Không tự suy ra ngày bắt đầu học kỳ từ năm học.
 export function usableForQuestion(row: {issued_on?: string | null; effective_from?: string | null; effective_until?: string | null; scope_key?: string | null}, question: string): boolean {
-  const match = question.match(/\b(20\d{2})(?:\s*[-–/]\s*(20\d{2}))?\b/);
-  if (!match) return currentlyUsable(row);
-  // Khoảng năm là phạm vi rộng để tìm tài liệu lịch sử, không khẳng định ngày học kỳ.
-  const start = `${match[1]}-01-01`, end = `${match[2] || match[1]}-12-31`;
-  if (row.issued_on && row.issued_on > end) return false;
-  if (row.effective_from && row.effective_from > end) return false;
-  if (row.effective_until && row.effective_until < start) return false;
-  return true;
+  const periods = [...question.matchAll(/\b(20\d{2})(?:\s*[-–/]\s*(20\d{2}))?\b/g)];
+  if (!periods.length) return currentlyUsable(row);
+  return periods.some(([, first, last]) => {
+    const start = first + "-01-01", end = (last || first) + "-12-31";
+    return !(row.issued_on && row.issued_on > end || row.effective_from && row.effective_from > end || row.effective_until && row.effective_until < start);
+  });
 }

@@ -37,12 +37,11 @@ export type Evidence = {
 // Khi số học phần đã được nêu, bỏ nguồn chỉ nhắc đến Capstone còn lại.
 export function matchesCapstone(question: string, title: string, passage = "") {
   const q = normalize(question);
-  const requested = q.match(/\bcapstone[\s_.-]*([12])\b/)?.[1];
-  if (!requested) return true;
-  const other = requested === "1" ? "2" : "1";
-  const names = normalize(title + " " + passage);
-  if (!new RegExp(`\\bcapstone[\\s_.-]*${other}\\b`).test(names)) return true;
-  return new RegExp(`\\bcapstone[\\s_.-]*${requested}\\b`).test(names);
+  const levels = (text: string) => [...text.matchAll(/\bcapstone[\s_.-]*([12])\b/g)].map(m => m[1]);
+  const requested = levels(q);
+  if (!requested.length) return true;
+  const offered = levels(normalize(title + " " + passage));
+  return !offered.length || offered.some(level => requested.includes(level));
 }
 
 const queryVectors = new QueryVectorCache();
@@ -305,7 +304,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
             filter: { revisionId: { $in: active } },
           }),
         );
-  const [lexical, semantic] = await Promise.all([lexicalSearch, semanticSearch]);
+  const [lexical, semantic] = await Promise.all([lexicalSearch, semanticSearch.catch(() => [])]);
   // Cộng điểm theo thứ hạng; hai bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
   const scores = new Map<string, number>();
   lexical.forEach((r, i) => scores.set(r.id, 1 / (40 + i)));
@@ -422,7 +421,10 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       if (new RegExp(`^dieu ${article}\\.`).test(normalize(candidate.section)))
         candidate.score += 0.15;
   }
-  candidates.sort((a, b) => b.score - a.score);
+  // Re-rank the shortlist by continuous cosine similarity. Exact table/article matches
+  // keep their larger boosts; a low semantic score cannot erase lexical evidence.
+  const semanticBoost = (c: Evidence) => 0.03 * Math.max(0, ((semanticScores.get(c.chunkId) ?? 0) - 0.66) / 0.34);
+  candidates.sort((a, b) => (b.score + semanticBoost(b)) - (a.score + semanticBoost(a)));
   // Chỉ loại bản cũ khi quản trị viên đã xác nhận cùng phạm vi và cả hai có ngày hiệu lực.
   // Nếu câu hỏi nêu năm cụ thể, không tự gộp các giai đoạn theo nhóm mới nhất.
   const explicitYear = /\b20\d{2}\b/.test(question);

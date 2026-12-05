@@ -33,3 +33,11 @@ test("tra cứu năm cũ không dùng nguồn sai kỳ và cho phép nguồn cũ
   assert.equal(usableForQuestion(old,"Học phí năm 2026-2027"),false);
   assert.equal(usableForQuestion(old,"Học phí hiện nay"),false);
 });
+
+test("a comparison can cite each requested period while excluding the intervening years", () => {
+  const question = "So sánh 2021–2022 và 2025–2026";
+  const applicable = (year: number) => usableForQuestion({ effective_from: year+"-01-01", effective_until: year+"-12-31" }, question);
+  assert.equal(applicable(2021), true);
+  assert.equal(applicable(2025), true);
+  assert.equal(applicable(2023), false);
+});

@@ -200,3 +200,24 @@ test("học phí và quy định cố vấn không được gắn làm nguồn d
     }
   });
 });
+
+test("two applicable sources that disagree cannot justify a single asserted amount", async () => {
+  const conflicting = { ...evidence[0], id: "S2", chunkId: "other-row", documentId: "other",
+    text: "Mức thử nghiệm có căn cứ: 200 đơn vị." };
+  const scoped = {
+    status: "answered", followUp: "",
+    claims: [
+      { text: "Tài liệu thứ nhất ghi 100 đơn vị.", evidence: [{ sourceId: "S1" }] },
+      { text: "Tài liệu thứ hai ghi 200 đơn vị. Hai nguồn khác nhau về mức áp dụng.", evidence: [{ sourceId: "S1" }, { sourceId: "S2" }] },
+    ],
+  };
+  await withProvider([draft(100), verdict(false), scoped, { complete: true, followUpSafe: true,
+    checks: [0, 1].map(index => ({ index, supported: true, reason: "Attributed to the cited fixture." })) }],
+    async calls => {
+      const reply = await groundAnswer("Hai nguồn nói gì về mức thử nghiệm?", [], [...evidence, conflicting]);
+      assert.equal(calls(), 4);
+      assert.equal(reply.status, "answered");
+      assert.deepEqual(reply.citations.map(c => c.chunkId), ["source-row", "other-row"]);
+      assert.match(reply.content, /200 đơn vị/);
+    });
+});

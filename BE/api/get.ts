@@ -12,6 +12,7 @@ import { openSource } from "@/server/source-storage";
 import { HttpError, session } from "@/server/http";
 import { audit, row, rows } from "@/server/db";
 import { documentList } from "@/server/queries/documents";
+import { chatEvents } from "@/server/chat-events";
 import { conversationDetail } from "@/server/chat";
 import { feedbackContext } from "@/server/feedback";
 import { historyPage } from "@/server/conversations";
@@ -37,6 +38,7 @@ export const getResource = async (request: Request) => {
   if (path[0] === "conversations") {
     if (path[1] === "export" && !path[2]) return exportConversations(user.id);
     // Chi tiết và danh sách hội thoại đều được giới hạn theo ID người dùng hiện tại.
+    if (path[1] && path[2] === "events" && path[3]) return chatEvents(path[1], path[3], user.id, request.signal);
     if (path[1]) return await conversationDetail(path[1], user.id);
     const params = new URL(request.url).searchParams;
     if (params.get("view") === "history")

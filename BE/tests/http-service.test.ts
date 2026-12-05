@@ -21,7 +21,8 @@ test("Backend độc lập trả cấu hình công khai, giữ cookie và chặn
     }
     assert.ok(ready, "Backend phải khởi động được");
     const config = await (await fetch(origin + "/api/public/auth-config")).json();
-    assert.deepEqual(Object.keys(config).sort(), ["googleEnabled", "otpEnabled"]);
+    assert.equal(config.quickGoogleEnabled, false);
+    assert.deepEqual(Object.keys(config).sort(), ["googleEnabled", "otpEnabled", "quickGoogleEnabled"]);
     assert.equal((await fetch(origin + "/api/app/me")).status, 401);
     assert.equal((await fetch(origin + "/api/public/shares/invalid")).status, 200);
     assert.equal((await fetch(origin + "/api/public/shares/invalid")).headers.get("content-type")?.includes("json"), true);

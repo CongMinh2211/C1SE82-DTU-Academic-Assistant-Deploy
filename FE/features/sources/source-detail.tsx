@@ -106,6 +106,10 @@ export function SourceDetail() {
           <Card className="source-context-card">
             <h2>Phạm vi áp dụng</h2>
             <p className="answer-text">{c.scope}</p>
+            {c.section && <p>{c.section}</p>}
+            {c.issuedOn && <p>Ban hành ngày {c.issuedOn}</p>}
+            {c.effectiveFrom && <p>Áp dụng từ {c.effectiveFrom}</p>}
+            {c.effectiveUntil && <p>Áp dụng đến {c.effectiveUntil}</p>}
             {resource.data?.web && (
               <dl className="web-source-meta">
                 <div>

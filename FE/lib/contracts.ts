@@ -10,6 +10,9 @@ export type Citation = {
   page: number;
   pageEnd: number;
   section: string;
+  issuedOn?: string;
+  effectiveFrom?: string;
+  effectiveUntil?: string;
   quote: string;
   scope: string;
   url?: string;

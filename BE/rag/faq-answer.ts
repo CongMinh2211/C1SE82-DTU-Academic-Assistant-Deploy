@@ -74,6 +74,9 @@ export function approvedFaqAnswer(
         section: source.section,
         quote: source.text,
         scope: source.scope,
+        ...(source.issued_on ? { issuedOn: source.issued_on } : {}),
+        ...(source.effective_from ? { effectiveFrom: source.effective_from } : {}),
+        ...(source.effective_until ? { effectiveUntil: source.effective_until } : {}),
         ...(source.source_url ? { url: source.source_url } : {}),
       },
     ],
@@ -114,4 +117,15 @@ export function lookupApprovedFaq(question: string) {
 
 async function findApprovedFaq(question: string) {
   return approvedFaqAnswer(question, await eligibleFaqs());
+}
+
+// Only questions backed by a published FAQ and its active revision may guide retrieval.
+export function reviewedQuestionExamples(question: string, candidates: Awaited<ReturnType<typeof eligibleFaqs>>) {
+  const words = (value: string) => new Set(faqQuestionKey(value).split(" ").filter(w => w.length >= 3));
+  const query = words(question);
+  return candidates.map(item => {
+    const tokens = words(item.question);
+    const overlap = [...tokens].filter(t => query.has(t)).length;
+    return { question: item.question, score: overlap >= 2 ? overlap / Math.sqrt(query.size * tokens.size) : 0 };
+  }).filter(c => c.score >= 0.35).sort((a,b) => b.score - a.score).slice(0, 3).map(c => c.question.slice(0, 250));
 }

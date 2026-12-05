@@ -1,0 +1,46 @@
+{
+  "software1": {
+    "label": "Capstone 1 CMU phần mềm",
+    "url": "https://is.duytan.edu.vn/chuong-trinh-cmu/software-engineering/mo-ta-mon-hoc4dtup/mo-ta-mon-hoc-b09",
+    "title": "Mô tả môn học Kỹ thuật Phần mềm chuẩn CMU – Khoa Đào tạo Quốc tế DTU",
+    "section": "Mục 45 · Đồ án Capstone 1",
+    "quote": "Các nhóm báo cáo về tiến độ dự án của họ bằng cách thuyết trình và gửi các bài tập liên quan đến dự án.",
+    "scope": "Mô tả học phần Kỹ thuật Phần mềm chuẩn CMU. Lịch thực hiện theo từng đợt.",
+    "catalog": {
+      "name": "Capstone 1",
+      "program": "Kỹ thuật Phần mềm chuẩn CMU",
+      "code": "CMU-SE 450",
+      "credits": 3,
+      "prerequisite": null,
+      "description": "Làm dự án mô phỏng theo nhóm, từ đề xuất và đặc tả đến thiết kế và triển khai.",
+      "url": "https://is.duytan.edu.vn/programs-curriculum/software-engineering/1/18/curriculum-bachelor-degree-in-software-engineering/613",
+      "excerpt": "CMU-SE 450 · 3 Tín Chỉ · Prerequisite(s): N/A\n…\nThis Capstone project focuses on a simulation project."
+    }
+  },
+  "software2": {
+    "label": "Capstone 2 CMU phần mềm",
+    "url": "https://is.duytan.edu.vn/en/programs-curriculum/software-engineering/1/18/curriculum-bachelor-degree-in-software-engineering/614",
+    "title": "Capstone Project for Software Engineering 2 – Khoa Đào tạo Quốc tế DTU",
+    "section": "CMU-SE 451",
+    "quote": "Course Number: CMU-SE 451. Number of Credit Hours: 3 Credits.",
+    "scope": "Chương trình Kỹ thuật Phần mềm chuẩn CMU.",
+    "catalog": {
+      "name": "Capstone 2",
+      "program": "Kỹ thuật Phần mềm chuẩn CMU",
+      "code": "CMU-SE 451",
+      "credits": 3,
+      "prerequisite": "CMU-SE 450",
+      "description": "Tiếp tục từ học phần trước với một dự án thực tế để vận dụng tổng hợp kiến thức chuyên ngành.",
+      "url": "https://is.duytan.edu.vn/en/programs-curriculum/software-engineering/1/18/curriculum-bachelor-degree-in-software-engineering/614",
+      "excerpt": "CMU-SE 451 · 3 Credits · Prerequisite(s): CMU-SE 450\n…\nThis Capstone project focuses on a real-world project, a continue-on of the CMU-SE 450 course."
+    }
+  },
+  "informationSystems2": {
+    "label": "Capstone 2 CMU hệ thống thông tin quản lý",
+    "url": "https://is.duytan.edu.vn/en/programs-curriculum/management-information-system/2/50/curriculum-bachelor-degree-in-management-information-system/626",
+    "title": "Capstone Project for Information Systems 2 – Khoa Đào tạo Quốc tế DTU",
+    "section": "CMU-IS 451",
+    "quote": "Course Number: CMU-IS 451. Number of Credit Hours: 3 Credits.",
+    "scope": "Chương trình Hệ thống Thông tin Quản lý chuẩn CMU."
+  }
+}

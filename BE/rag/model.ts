@@ -2,9 +2,19 @@
 import { requiredEnv } from "../config";
 import { timeChatStage } from "./chat-timing";
 
+const deadlines = new WeakMap<AbortSignal, number>();
+
+export function remainingModelTime(signal?: AbortSignal) {
+  if (!signal) return Infinity;
+  return signal.aborted ? 0 : Math.max(0, (deadlines.get(signal) ?? Infinity) - Date.now());
+}
+
 export function modelDeadline(ms: number, parent?: AbortSignal) {
-  const timeout = AbortSignal.timeout(ms);
-  return parent ? AbortSignal.any([parent, timeout]) : timeout;
+  const duration = Math.max(1, Math.ceil(Math.min(ms, remainingModelTime(parent))));
+  const timeout = AbortSignal.timeout(duration);
+  const signal = parent ? AbortSignal.any([parent, timeout]) : timeout;
+  deadlines.set(signal, Date.now() + duration);
+  return signal;
 }
 
 export function academicModel() {
@@ -62,7 +72,7 @@ export function academicModel() {
   }
   // Giữ cấu hình cũ nếu chưa thiết lập nhà cung cấp trực tiếp nào.
   if (!providers.length) {
-    const key = requiredEnv("SAVEGATE_API_KEY");
+    const key = process.env.SAVEGATE_API_KEY;
     const url = process.env.SAVEGATE_BASE_URL || "https://api.savegate.ai/v1";
     const model = process.env.SAVEGATE_MODEL || "gpt-5.4";
     const fast = process.env.SAVEGATE_FAST_MODEL?.trim()
@@ -75,6 +85,7 @@ export function academicModel() {
       provider.modelSettings.timeout.stepMs = 3500;
     }
   }
+  if (!providers.length) requiredEnv("SAVEGATE_API_KEY");
   return providers;
 }
 
@@ -88,9 +99,9 @@ export async function withAcademicProvider<T>(
   providers = academicModel(),
 ): Promise<T> {
   let lastError: unknown;
-  for (const provider of providers) {
+  for (const [index, provider] of providers.entries()) {
     phase.throwIfAborted();
-    const attempt = modelDeadline(provider.modelSettings.timeout.stepMs, phase);
+    const attempt = modelDeadline(Math.min(provider.modelSettings.timeout.stepMs, remainingModelTime(phase) / Math.min(2, providers.length - index)), phase);
     try {
       return await timeChatStage(stage, `${step}:${provider.id}`, async () => {
         const result = await run(provider, attempt);
