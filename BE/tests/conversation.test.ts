@@ -159,3 +159,13 @@ test("DTU academic standing shows the two sourced scopes and keeps graduation in
   assert.equal(reviewedDtuAnswer(question, "2025-12-04")?.citations.length, 1);
   assert.equal(reviewedDtuAnswer("Xếp loại tốt nghiệp xuất sắc điểm bao nhiêu?", "2026-12-04"), null);
 });
+
+test("app orientation completes without document retrieval and leaves concrete policy questions to lookup", async () => {
+  const orientation = await answerQuestion("giải đáp thắc mắc", [], false);
+  assert.equal(orientation.reason, "capabilities");
+  const next = await answerQuestion("bạn làm được gì", [{role:"user",content:"giải đáp thắc mắc"}], false);
+  assert.equal(next.reason, "capabilities");
+  assert.equal(next.citations.length, 0);
+  const { asksCapabilities } = await import("../rag/dialogue");
+  assert.equal(asksCapabilities("giải đáp thắc mắc về học phí K30"), false);
+});

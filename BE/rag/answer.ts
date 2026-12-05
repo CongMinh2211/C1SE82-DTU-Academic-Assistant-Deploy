@@ -12,7 +12,7 @@ import { z } from "zod";
 import { academicModel, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
 import { timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
-import { dialogueFallback, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent } from "./dialogue";
+import { asksCapabilities, dialogueFallback, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent } from "./dialogue";
 import type { Turn } from "./dialogue";
 
 import { asksForWebEvidence, numberedNoticeLookup, substantiveAcademicQuestions, tuitionFollowUp, rewriteAcademicFollowUp, vagueWithoutContext } from "./context";
@@ -25,7 +25,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 
 import type { AnswerLanguage } from "./translate-answer";
-import { reviewedDtuAnswer } from "./reviewed-dtu-answer";
+import { reviewedDtuAnswer, reviewedRetake } from "./reviewed-dtu-answer";
 import { approvedFaqAnswer, eligibleFaqs, reviewedQuestionExamples } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -241,6 +241,7 @@ export async function answerQuestion(
   const noticeLookup = numberedNoticeLookup(question);
   const previousQuestion = recent.findLast(t => t.role === "user");
   if (!documentOnly) {
+    if (asksCapabilities(question)) return capabilityAnswer(english, isRepair(question, recent));
     const comparison = courseComparison(question);
     if (comparison) return comparison;
     const quick = quickConversation(question);
@@ -249,6 +250,12 @@ export async function answerQuestion(
   const faqs = await eligibleFaqs();
   const exact = !recent.length ? approvedFaqAnswer(question, faqs) : null;
   if (exact) return exact;
+  // Published answers for a single intent already have reviewed source and scope.
+  // Keep compound questions, comparisons and topic changes available to the planner.
+  if (!documentOnly && !/\b(?:va|hoac|so sanh|doi chieu|khac nhau|and|versus|compare)\b/.test(normalize(question)) && !/[;\n]/.test(question)) {
+    const reviewed = reviewedRetake(question, recent) ?? reviewedDtuAnswer(question);
+    if (reviewed) return reviewed;
+  }
   let planned: Awaited<ReturnType<typeof planRequest>> | undefined;
   try {
     planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs));
@@ -325,7 +332,7 @@ export async function answerQuestion(
       let reply = plan.reply;
       const dialogueReview: { allowed: boolean; reason: string }[] = [];
       try {
-        if (plan.mode === "support")
+        if (plan.mode === "support" && (!planned || !reply.trim()))
           reply = await writeStudySupport(question, scopedHistory, signal);
         let check = await reviewDialogue(
           question,

@@ -77,12 +77,16 @@ export function academicModel() {
     const model = process.env.SAVEGATE_MODEL || "gpt-5.4";
     const fast = process.env.SAVEGATE_FAST_MODEL?.trim()
       ?? (model === "qwen/qwen3.8-max:free" ? "qwen/qwen3.5-flash:free" : "");
+    const backupGateway = () => add("xkiro", process.env.XKIRO_API_KEY,
+      process.env.XKIRO_MODEL?.trim() || "qwen/qwen3.7-flash:free", "https://api.xkiro.com/v1");
+    const preferXkiro = process.env.AI_PRIMARY_PROVIDER !== "savegate";
+    if (preferXkiro) backupGateway();
     if (fast && fast !== model) add("savegate-fast", key, fast, url, 8000);
     add("savegate", key, model, url, 12000);
-    add("xkiro", process.env.XKIRO_API_KEY, process.env.XKIRO_MODEL?.trim() || "qwen/qwen3.7-flash:free", "https://api.xkiro.com/v1");
+    if (!preferXkiro) backupGateway();
     // A full SaveGate step must leave time for the next gateway inside the call deadline.
     for (const provider of providers.slice(0, -1)) {
-      provider.modelSettings.timeout.stepMs = 3500;
+      if (provider.id !== "xkiro") provider.modelSettings.timeout.stepMs = 3500;
     }
   }
   if (!providers.length) requiredEnv("SAVEGATE_API_KEY");
@@ -101,7 +105,9 @@ export async function withAcademicProvider<T>(
   let lastError: unknown;
   for (const [index, provider] of providers.entries()) {
     phase.throwIfAborted();
-    const attempt = modelDeadline(Math.min(provider.modelSettings.timeout.stepMs, remainingModelTime(phase) / Math.min(2, providers.length - index)), phase);
+    const available = remainingModelTime(phase);
+    const share = index === providers.length - 1 ? 1 : provider.id === "xkiro" ? 0.8 : 0.5;
+    const attempt = modelDeadline(Math.min(provider.modelSettings.timeout.stepMs, available * share), phase);
     try {
       return await timeChatStage(stage, `${step}:${provider.id}`, async () => {
         const result = await run(provider, attempt);

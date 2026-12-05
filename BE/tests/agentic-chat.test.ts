@@ -91,8 +91,8 @@ test("a curriculum comparison cites each course and declines unsupported criteri
   const question = "So sánh CMU-SE 450 và CMU-SE 451";
   const answer = courseComparison(question);
   assert.equal(answer?.citations.length, 2);
-  assert.match(answer!.content, /CMU-SE 450.*\[1\]/s);
-  assert.match(answer!.content, /tiên quyết là CMU-SE 450.*\[2\]/s);
+  assert.match(answer!.content, /CMU-SE 450[\s\S]*\[1\]/);
+  assert.match(answer!.content, /tiên quyết là CMU-SE 450[\s\S]*\[2\]/);
   assert.equal(courseComparison(question + " về lệ phí và hạn đăng ký"), undefined);
   assert.equal(courseComparison("So sánh Capstone 1 và Capstone 2 của ngành kiến trúc"), undefined);
 });
