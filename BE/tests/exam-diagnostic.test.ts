@@ -65,3 +65,22 @@ test("a provider failure or rejected draft is distinct from missing sources", ()
   assert.equal(diagnoseAnswer({ ...answer, reason: "no_evidence", webStatus: "unavailable" })?.kind, "lookup_failed");
   assert.equal(diagnoseAnswer({ ...answer, reason: "no_evidence" })?.kind, "source_missing");
 });
+
+test("a weekly lookup distinguishes the missing class from a confirmed later exam", () => {
+  const early = {
+    ...source(1),
+    title: "Lịch thi KTHP chính thức HK I 2026-2027 tuần 09--10",
+    pages: [{ page: 1, text: "| Mã môn | Khối thi | Ngày thi | Giờ thi |\n| MGT 403 | Y | 07/10/2026 | 18h00 |" }],
+  };
+  const later = { ...source(2), title: "Lịch thi KTHP chính thức HK I 2026-2027 tuần 19–20" };
+  const checked = answerScopedExam({ ...query, weeks: "09–10" }, [early, later]);
+  assert.equal(checked.diagnostic?.kind, "partial");
+  assert.match(checked.content, /chưa thấy MGT 403, lớp\/khối Q trong lịch tuần 09–10/);
+  assert.match(checked.content, /08\/12\/2026, 13h30.*tuần 19–20/);
+  assert.doesNotMatch(checked.content, /07\/10\/2026/);
+  assert.deepEqual(checked.citations.map(citation => citation.revisionId), ["revision-1", "revision-2"]);
+  const found = answerScopedExam({ ...query, group: "Y", weeks: "09–10" }, [early, later]);
+  assert.equal(found.status, "answered");
+  assert.match(found.content, /07\/10\/2026, 18h00.*tuần 09–10/);
+  assert.equal(found.citations.length, 1);
+});

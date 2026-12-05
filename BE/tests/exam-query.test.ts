@@ -17,7 +17,7 @@ test("class follow-ups retain course context and stop after topic changes", () =
   assert.equal(examQuery("lịch thi MGT 403 tất cả các lớp")?.group,"");
 });
 test("exam query separates course code and class suffix", () => {
-  assert.deepEqual(examQuery("lịch thi môn Mgt 403q"), {course:"MGT 403",group:"Q"});
+  assert.deepEqual(examQuery("lịch thi môn Mgt 403q"), {course:"MGT 403",group:"Q",semester:undefined,year:undefined,phase:undefined});
   assert.ok(matchesExamRow(row, examQuery("lịch thi môn Mgt 403q")!));
   assert.ok(matchesExamRow(row, examQuery("lịch thi MGT 403 lớp AA")!));
   assert.equal(matchesExamRow(row, examQuery("lịch thi MGT 403 lớp C")!), false);
@@ -27,4 +27,18 @@ test("exact course matching keeps programme prefixes and all matching schedules"
   const second = "Mã môn (G462): MGT 403 | Khối thi (J462): MGT 403 (AE-C-E-G-I-K-M-O-U)";
   assert.equal([row,second].filter(r=>matchesExamRow(r,examQuery("lịch thi MGT 403")!)).length,2);
   assert.equal([row,second].filter(r=>matchesExamRow(r,examQuery("lịch thi MGT 403Q")!)).length,1);
+});
+
+test("a short follow-up keeps the exam context and accepts a phase or a dated week range", () => {
+  const history = [{ role: "user", content: "Lịch thi MGT 403 khối Q HK I 2026-2027" }];
+  const phase = examQuery(resolveExamQuestion("Vậy giai đoạn 1 khối Q có lịch không?", history)!);
+  assert.equal(phase?.phase, "1");
+  assert.equal(phase?.group, "Q");
+
+  const withPhase = [...history, { role: "user", content: "Còn giai đoạn 2?" }];
+  const weeks = examQuery(resolveExamQuestion("Còn tuần 9–10?", withPhase)!);
+  assert.equal(weeks?.weeks, "09–10");
+  assert.equal(weeks?.phase, undefined);
+  assert.equal(weeks?.group, "Q");
+  assert.equal(weeks?.year, "2026–2027");
 });

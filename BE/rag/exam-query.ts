@@ -5,10 +5,17 @@ export function examScope(value: string) {
   const semester = /\b(?:hoc ky|hk|semester)\s*(iii|ii|i|[123])\b/.exec(q)?.[1];
   const year = /\b(20\d{2})\s*[-/]\s*(20\d{2})\b/.exec(q);
   const phase = /\b(?:giai doan|dot(?: thi)?|phase)\s*([1-9]\d?)\b/.exec(q)?.[1];
+  const weekRange = /\btuan\s*(\d{1,2})(?:\s*-+\s*(\d{1,2}))?\b/.exec(q);
+  const firstWeek = Number(weekRange?.[1]);
+  const lastWeek = Number(weekRange?.[2] ?? weekRange?.[1]);
+  const weeks = firstWeek >= 1 && lastWeek >= firstWeek && lastWeek <= 53
+    ? firstWeek === lastWeek ? String(firstWeek) : [firstWeek, lastWeek].map(week => String(week).padStart(2, "0")).join("–")
+    : undefined;
   return {
     semester: semester ? ({ i: "1", ii: "2", iii: "3" }[semester] ?? semester) : undefined,
     year: year ? `${year[1]}–${year[2]}` : undefined,
     phase,
+    ...(weeks ? { weeks } : {}),
   };
 }
 
@@ -28,8 +35,8 @@ export function resolveExamQuestion(question: string, history: { role: string; c
   const q = normalize(question).trim().replace(/[?.!]+$/, "");
   const groupPattern = /^(?:(?:lop|khoi)(?: thi)?\s+)?([a-z]{1,5})$/;
   const coursePattern = /^(?:[a-z]+-)*[a-z]{2,}\s*\d{3}[a-z]*$/i;
-  const scopePattern = /^(?:(?:con|vay) )?(?:(?:giai doan|dot(?: thi)?|phase)\s*\d+(?:\s+lop\s+[a-z]+)?|(?:hoc ky|hk|semester)\s*(?:iii|ii|i|[123])(?:\s+20\d{2}\s*[-–/]\s*20\d{2})?)$/;
-  const groupFrom = (text: string) => groupPattern.exec(text)?.[1] ?? /\blop\s+([a-z]+)$/.exec(text)?.[1];
+  const scopePattern = /^(?:(?:con|vay) )?(?:(?:giai doan|dot(?: thi)?|phase)\s*\d+|tuan\s*\d{1,2}(?:\s*[-–—]+\s*\d{1,2})?|(?:hoc ky|hk|semester)\s*(?:iii|ii|i|[123])(?:\s+20\d{2}\s*[-–/]\s*20\d{2})?)(?:\s+(?:lop|khoi)(?: thi)?\s+[a-z]{1,5})?(?:\s+co lich(?: thi)? khong)?$/;
+  const groupFrom = (text: string) => groupPattern.exec(text)?.[1] ?? /\b(?:lop|khoi)(?: thi)?\s+([a-z]{1,5})\b/.exec(text)?.[1];
   let group = groupFrom(q);
   let course = coursePattern.test(q) ? question : undefined;
   let scope = examScope(q);
@@ -43,7 +50,8 @@ export function resolveExamQuestion(question: string, history: { role: string; c
       return [
         "lịch thi", course || previous.course, selectedGroup && `lớp ${selectedGroup}`,
         carry("semester") && `học kỳ ${carry("semester")}`, carry("year"),
-        carry("phase") && `giai đoạn ${carry("phase")}`,
+        !scope.weeks && carry("phase") && `giai đoạn ${carry("phase")}`,
+        !scope.phase && carry("weeks") && `tuần ${carry("weeks")}`,
       ].filter(Boolean).join(" ");
     }
     const earlier = normalize(turn.content).trim().replace(/[?.!]+$/, "");
@@ -51,7 +59,11 @@ export function resolveExamQuestion(question: string, history: { role: string; c
     if (!course) group ??= groupFrom(earlier);
     if (coursePattern.test(earlier)) course ??= turn.content;
     const olderScope = examScope(earlier);
-    scope = { semester: scope.semester ?? olderScope.semester, year: scope.year ?? olderScope.year, phase: scope.phase ?? olderScope.phase };
+    scope = {
+      semester: scope.semester ?? olderScope.semester, year: scope.year ?? olderScope.year,
+      phase: scope.phase ?? (scope.weeks ? undefined : olderScope.phase),
+      weeks: scope.weeks ?? (scope.phase ? undefined : olderScope.weeks),
+    };
   }
   return null;
 }

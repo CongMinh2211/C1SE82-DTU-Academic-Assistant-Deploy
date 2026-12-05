@@ -319,7 +319,7 @@ export async function answerQuestion(
   const examQuestion = resolveExamQuestion(question, history);
   if (examQuestion) {
     const query = examQuery(examQuestion)!;
-    if (query.semester || query.year || query.phase)
+    if (query.semester || query.year || query.phase || query.weeks)
       return scopedExamLookup(examQuestion, query, web && !documentOnly, signal);
     const examEvidence = (await retrieve(examQuestion)).filter(e => e.score === 1);
     if (examEvidence.length) {

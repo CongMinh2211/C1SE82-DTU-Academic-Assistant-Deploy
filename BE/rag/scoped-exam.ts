@@ -96,7 +96,7 @@ function citation(doc: Schedule, id: number, entry?: ExamEntry): Citation {
 }
 
 export function answerScopedExam(query: Query, schedules: Schedule[], webUnavailable = false): Answer {
-  const { semester, year, phase, course, group } = query;
+  const { semester, year, phase, weeks, course, group } = query;
   const term = `học kỳ ${semester} năm học ${year}`;
   const request = `${course}${group ? `, lớp/khối ${group}` : ""}`;
   const filtered = schedules.filter(doc => inRequestedTerm(doc, query))
@@ -104,8 +104,8 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
   const docs = filtered.filter((doc, idx) => !doc.scope_key || !filtered.slice(0, idx).some(other =>
     other.scope_key === doc.scope_key && examScope(other.title + " " + other.scope).phase === examScope(doc.title + " " + doc.scope).phase
     && Boolean(other.issued_on && other.issued_on > (doc.issued_on ?? ""))));
-  const parsed = docs.map(doc => ({ doc, phase: examScope(doc.title + " " + doc.scope).phase, ...parseSchedule(doc.pages) }));
-  const primary = parsed.filter(item => !phase || item.phase === phase);
+  const parsed = docs.map(doc => ({ doc, ...examScope(doc.title + " " + doc.scope), ...parseSchedule(doc.pages) }));
+  const primary = parsed.filter(item => (!phase || item.phase === phase) && (!weeks || item.weeks === weeks));
   const checked = primary.filter(item => item.complete && (!group ||
     item.entries.filter(entry => entry.course === course).every(entry => entry.groups.length > 0)));
   const incomplete = primary.filter(item => !checked.includes(item));
@@ -113,12 +113,14 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
   const missingPhases = phase
     ? !primary.length ? [phase] : phase === "2" && checked.length && !parsed.some(item => item.phase === "1") ? ["1"] : []
     : ["1", "2"].filter(item => !knownPhases.has(item));
-  const missing = missingPhases.length ? `Lịch thi chính thức ${term}, giai đoạn ${missingPhases.join(" và ")}.` : undefined;
-  const matches = (items: typeof parsed) => items.flatMap(({ doc, phase, entries }) => entries
+  const missing = weeks
+    ? primary.length ? undefined : `Lịch thi chính thức ${term}, tuần ${weeks}.`
+    : missingPhases.length ? `Lịch thi chính thức ${term}, giai đoạn ${missingPhases.join(" và ")}.` : undefined;
+  const matches = (items: typeof parsed) => items.flatMap(({ doc, phase, weeks, entries }) => entries
     .filter(entry => entry.course === course && (!group || entry.groups.includes(group)))
-    .map(entry => ({ doc, phase, entry })));
+    .map(entry => ({ doc, phase, weeks, entry })));
   const selected = matches(primary);
-  const alternatives = !selected.length && phase ? matches(parsed.filter(item => item.phase !== phase)) : [];
+  const alternatives = !selected.length && (phase || weeks) ? matches(parsed.filter(item => !primary.includes(item))) : [];
   const output: Answer = { status: "insufficient", content: "", reason: "exam_schedule_scoped",
     webStatus: "not_needed", citations: [], retrieval: [] };
 
@@ -134,10 +136,11 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
       const key = JSON.stringify([item.phase, e.day, e.time, e.room, e.location, [...e.groups].sort()]);
       if (!distinct.has(key)) distinct.set(key, item);
     }
-    return [...distinct.values()].slice(0, 8).map(({ doc, phase: slotPhase, entry }) => {
+    return [...distinct.values()].slice(0, 8).map(({ doc, phase: slotPhase, weeks: slotWeeks, entry }) => {
       const id = output.citations.length + 1;
       output.citations.push(citation(doc, id, entry));
       const context = [slotPhase ? `giai đoạn ${slotPhase}` : phase && "bảng chưa ghi giai đoạn",
+        slotWeeks && `tuần ${slotWeeks}`,
         entry.groups.length && `khối ${entry.groups.join(", ")}`].filter(Boolean).join(", ");
       const rooms = entry.room && (/\d\s*[-,–/]\s*\d|\d{3}\s*,|toa nha.*toa nha/.test(normalize(entry.room))
         ? "danh sách phòng theo bảng nguồn, xem MyDTU để xác định phòng cá nhân" : `phòng ${entry.room}`);
@@ -151,16 +154,17 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
       diagnostic: conflicting ? { kind: "answer_unverified", scope: term, missing: "Các nguồn đang ghi ca thi khác nhau cho cùng lớp. Kiểm tra thông báo điều chỉnh đúng lớp." } : undefined,
       content: `Lịch thi ${request} · ${term}.\n\n${slots}${conflicting ? "\n\nCác lịch trên ghi ca khác nhau. Cần đối chiếu thông báo điều chỉnh đúng lớp trước khi chọn ca." : ""}` };
   }
-  const scope = phase ? `${term}, giai đoạn ${phase}` : term;
+  const period = [phase && `giai đoạn ${phase}`, weeks && `tuần ${weeks}`].filter(Boolean).join(", ");
+  const scope = period ? `${term}, ${period}` : term;
   const statements: string[] = [];
   if (checked.length)
-    statements.push(`Mình chưa thấy ${request} trong ${phase ? `lịch giai đoạn ${phase}` : "các lịch đã kiểm tra"} của ${term} ${addSchedules(checked)}.`);
+    statements.push(`Mình chưa thấy ${request} trong ${period ? `lịch ${period}` : "các lịch đã kiểm tra"} của ${term} ${addSchedules(checked)}.`);
   if (incomplete.length)
     statements.push(`Một số lịch của ${scope} chưa có đủ nội dung bảng hoặc thông tin lớp để đối chiếu ${request} ${addSchedules(incomplete)}.`);
   if (missing)
     statements.push(`Để đối chiếu ${request}, mình còn thiếu ${missing.charAt(0).toLowerCase() + missing.slice(1)}`);
   if (alternatives.length) {
-    const alternativeLabel = alternatives.every(item => item.phase)
+    const alternativeLabel = phase && alternatives.every(item => item.phase)
       ? "Lịch ở giai đoạn khác trong cùng học kỳ ghi" : "Các bảng lịch cùng học kỳ có ghi";
     statements.push(`${alternativeLabel}:\n${addMatches(alternatives)}`);
   }
@@ -168,7 +172,7 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
   if (!statements.length) statements.push(`Mình chưa tìm thấy lịch phù hợp cho ${request} trong ${scope}.`);
   const kind = alternatives.length ? "partial" :
     incomplete.length ? "lookup_failed" :
-    phase && checked.length ? "not_listed" :
+    (phase || weeks) && checked.length ? "not_listed" :
     webUnavailable && missing ? "lookup_failed" :
     missing ? "source_missing" : "not_listed";
   return { ...output, content: statements.join("\n\n"), diagnostic: { kind, scope: `${request} · ${scope}`, missing } };
