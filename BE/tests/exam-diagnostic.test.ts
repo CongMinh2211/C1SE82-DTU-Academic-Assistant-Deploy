@@ -42,6 +42,11 @@ test("a missing phase, a checked phase and an unreadable file have different out
   const alternative = answerScopedExam({ ...query, phase: "2" }, [source(2, "MGT 410"), source(1)]);
   assert.equal(alternative.diagnostic?.kind, "partial");
   assert.match(alternative.content, /giai đoạn khác.*\s+.*giai đoạn 1/);
+  const unspecified = answerScopedExam({ ...query, phase: "2" }, [{ ...source(1), title: "Lịch thi chính thức HK I 2026-2027 tuần 19–20" }]);
+  assert.equal(unspecified.diagnostic?.kind, "partial");
+  assert.match(unspecified.content, /thiếu lịch thi.*giai đoạn 2/);
+  assert.match(unspecified.content, /13h30.*bảng chưa ghi giai đoạn/);
+  assert.match(unspecified.diagnostic?.scope ?? "", /MGT 403, lớp\/khối Q/);
 });
 
 test("a follow-up adding a phase keeps the class supplied in a separate turn", () => {

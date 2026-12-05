@@ -118,7 +118,7 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
     .filter(entry => entry.course === course && (!group || entry.groups.includes(group)))
     .map(entry => ({ doc, phase, entry })));
   const selected = matches(primary);
-  const alternatives = !selected.length && phase ? matches(parsed.filter(item => item.phase && item.phase !== phase)) : [];
+  const alternatives = !selected.length && phase ? matches(parsed.filter(item => item.phase !== phase)) : [];
   const output: Answer = { status: "insufficient", content: "", reason: "exam_schedule_scoped",
     webStatus: "not_needed", citations: [], retrieval: [] };
 
@@ -137,7 +137,8 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
     return [...distinct.values()].slice(0, 8).map(({ doc, phase: slotPhase, entry }) => {
       const id = output.citations.length + 1;
       output.citations.push(citation(doc, id, entry));
-      const context = [slotPhase && `giai đoạn ${slotPhase}`, entry.groups.length && `khối ${entry.groups.join(", ")}`].filter(Boolean).join(", ");
+      const context = [slotPhase ? `giai đoạn ${slotPhase}` : phase && "bảng chưa ghi giai đoạn",
+        entry.groups.length && `khối ${entry.groups.join(", ")}`].filter(Boolean).join(", ");
       const rooms = entry.room && (/\d\s*[-,–/]\s*\d|\d{3}\s*,|toa nha.*toa nha/.test(normalize(entry.room))
         ? "danh sách phòng theo bảng nguồn, xem MyDTU để xác định phòng cá nhân" : `phòng ${entry.room}`);
       return `• ${entry.day}, ${entry.time}${context ? ` (${context})` : ""}${rooms ? `, ${rooms}` : ""}${entry.location ? `, ${entry.location}` : ""} [${id}]`;
@@ -155,10 +156,14 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
   if (checked.length)
     statements.push(`Mình chưa thấy ${request} trong ${phase ? `lịch giai đoạn ${phase}` : "các lịch đã kiểm tra"} của ${term} ${addSchedules(checked)}.`);
   if (incomplete.length)
-    statements.push(`Một số lịch của ${scope} chưa có đủ nội dung bảng hoặc thông tin lớp để đối chiếu ${addSchedules(incomplete)}.`);
+    statements.push(`Một số lịch của ${scope} chưa có đủ nội dung bảng hoặc thông tin lớp để đối chiếu ${request} ${addSchedules(incomplete)}.`);
   if (missing)
-    statements.push(`Mình chưa có nguồn đọc được để đối chiếu ${missing.charAt(0).toLowerCase() + missing.slice(1)}`);
-  if (alternatives.length) statements.push(`Lịch ở giai đoạn khác trong cùng học kỳ ghi:\n${addMatches(alternatives)}`);
+    statements.push(`Để đối chiếu ${request}, mình còn thiếu ${missing.charAt(0).toLowerCase() + missing.slice(1)}`);
+  if (alternatives.length) {
+    const alternativeLabel = alternatives.every(item => item.phase)
+      ? "Lịch ở giai đoạn khác trong cùng học kỳ ghi" : "Các bảng lịch cùng học kỳ có ghi";
+    statements.push(`${alternativeLabel}:\n${addMatches(alternatives)}`);
+  }
   if (webUnavailable) statements.push("Tra cứu web đang gián đoạn.");
   if (!statements.length) statements.push(`Mình chưa tìm thấy lịch phù hợp cho ${request} trong ${scope}.`);
   const kind = alternatives.length ? "partial" :
@@ -166,7 +171,7 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
     phase && checked.length ? "not_listed" :
     webUnavailable && missing ? "lookup_failed" :
     missing ? "source_missing" : "not_listed";
-  return { ...output, content: statements.join("\n\n"), diagnostic: { kind, scope, missing } };
+  return { ...output, content: statements.join("\n\n"), diagnostic: { kind, scope: `${request} · ${scope}`, missing } };
 }
 
 export async function scopedExamLookup(question: string, query: Query, useWeb: boolean, signal?: AbortSignal): Promise<Answer> {

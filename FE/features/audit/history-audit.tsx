@@ -277,7 +277,8 @@ export function HistoryAudit() {
                           <p>Model: {t.model || "—"}</p>
                           {t.diagnostic?.scope && <p>Phạm vi tra cứu · {t.diagnostic.scope}</p>}
                           {t.diagnostic?.missing && <p>{t.diagnostic.missing}</p>}
-                          {(t.diagnostic?.kind === "source_missing" || (t.diagnostic?.kind === "not_listed" && t.diagnostic.missing)) &&
+                          {(t.diagnostic?.kind === "source_missing" ||
+                            (t.diagnostic?.missing && ["not_listed", "partial"].includes(t.diagnostic.kind) && t.reason?.startsWith("exam_schedule_scoped"))) &&
                             <a href={routes.addSource}>Thêm nguồn</a>}
                           {t.diagnostic?.kind === "lookup_failed" && <p><a href={routes.indexing}>Kiểm tra xử lý tài liệu</a></p>}
                           <pre>{t.reason || "Chưa có thông tin bổ sung."}</pre>
