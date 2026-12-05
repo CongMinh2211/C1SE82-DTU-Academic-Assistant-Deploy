@@ -5,7 +5,7 @@ import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/ret
 
 import { expandAcademicShorthand } from "../rag/academic-shorthand";
 import { conversationSummary } from "../rag/dialogue";
-import { reviewedDtuAnswer, reviewedGraduationExamSchedule, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
+import { reviewedCapstoneDefense, reviewedDtuAnswer, reviewedGraduationExamSchedule, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
 
 test("December 2026 separates permission to defend from graduation recognition", () => {
   const faq = "Sinh viên chưa có chứng chỉ GDQP-AN hoặc chưa đạt chuẩn Tin học/Ngoại ngữ có được bảo vệ KLTN không?";
@@ -78,6 +78,25 @@ test("Thông báo 1411 tách lịch học từ 26/10 và lịch thi ngày 12/12"
   assert.match(followUp?.content ?? "", /^Bạn xem lịch học cụ thể trên MyDTU/);
   assert.equal(await reviewedGraduationExamSchedule(question.replace("12/2026", "6/2027"), undefined, today), null);
   assert.equal(await reviewedGraduationExamSchedule(question.replace("1411", "1933"), undefined, today), null);
+});
+
+test("lịch Capstone tháng 12/2026 dùng PDF hội đồng và giữ mã nhóm ở lượt hỏi tiếp", () => {
+  const today = "2026-12-05";
+  const query = "lịch bảo vệ capstone 1";
+  const overview = reviewedCapstoneDefense(query, undefined, today);
+  assert.equal(overview?.status, "answered");
+  assert.match(overview.content, /14 đến 20\/12\/2026.*An ninh mạng.*14 và 15\/12\/2026/);
+  assert.match(overview.citations[0].url ?? "", /639320603601296068.*\.pdf$/);
+  assert.deepEqual([overview.citations[0].page, overview.citations[0].pageEnd], [4, 12]);
+  const group = reviewedCapstoneDefense("nhóm c1se11", query, today);
+  assert.match(group?.content ?? "", /C1SE\.11.*chiều ngày 14\/12\/2026.*Hội đồng 1.*505G/);
+  assert.equal(group?.citations[0].page, 4);
+  const otherLevel = reviewedCapstoneDefense("nhóm C2NE.01 bảo vệ khi nào?", undefined, today);
+  assert.match(otherLevel?.content ?? "", /Capstone 2.*tối ngày 13\/12\/2026.*Hội đồng 22/);
+  assert.equal(otherLevel?.citations[0].page, 3);
+  assert.equal(reviewedCapstoneDefense(query + " tháng 6/2027", undefined, today), null);
+  assert.equal(reviewedCapstoneDefense(query, undefined, "2027-01-03"), null);
+  assert.equal(reviewedCapstoneDefense("nhóm C1SE.11", "lịch bảo vệ capstone 1 tháng 6/2026", today), null);
 });
 
 test("giải thích và hỏi nơi nộp tiếp nối chủ đề học vụ gần nhất", () => {

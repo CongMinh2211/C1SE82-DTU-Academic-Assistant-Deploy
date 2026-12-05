@@ -10,6 +10,7 @@ import { examReviewTerms, trainingDirectoryAnswer } from "./exam-review-terms";
 import { gradeReviewEmailDraft } from "./email-context";
 import { normalize } from "./parser";
 import { timeChatStage } from "./chat-timing";
+import capstoneDefenseRows from "./capstone-defense-cmu-2026-12.json";
 
 const academicFormsBase = "https://files01.duytan.edu.vn/svruploads/is-duytan/";
 const tuitionNoticeUrl = academicFormsBase + "639202195162387320-tbnophocphihki20262027.pdf";
@@ -17,6 +18,8 @@ const graduationUrl = "https://files01.duytan.edu.vn/svruploads/set-duytan/63923
 const graduationOfficeUrl = "https://pdaotao.duytan.edu.vn/uploads/Mark/KE%20HOACH%20TOT%20NGHIEP%20THANG%2012-2026_1.pdf";
 const physicalEducationForm = "https://files01.duytan.edu.vn/svruploads/gdtcqp-duytan/639033748103443609-gdtc-hoan-thi-va-thi-ghep.pdf";
 const capstoneUrl = "https://is.duytan.edu.vn/chuong-trinh-cmu/software-engineering/mo-ta-mon-hoc4dtup/mo-ta-mon-hoc-b09";
+const capstoneDefenseNotice = "https://is.duytan.edu.vn/study-corner/thong-bao---lich-chinh-thuc-hoi-dong-bao-ve-do-an-capstone-1-2-thang-12202664t7v";
+const capstoneDefensePdf = academicFormsBase + "639320603601296068-dshoidongcapstone1-2finalstudentfinal.pdf";
 const registrationNotice = "https://files01.duytan.edu.vn/svruploads/ktienghan-duytan/uploads/files/639224660457890797-Thong-bao-ve-viec-dang-ky-hoc-phan-HK-I-NH-26-27.pdf";
 
 const capstoneTwoUrl = "https://is.duytan.edu.vn/en/programs-curriculum/software-engineering/1/18/curriculum-bachelor-degree-in-software-engineering/614";
@@ -32,6 +35,54 @@ function fromOfficialSource(url: string, title: string, section: string, quote: 
       title, version: 1, page, pageEnd: page, section, quote, scope, url, sourceTier: "official",
     }],
   };
+}
+
+const defenseIntent = /\b(?:lich|bao ve|hoi dong|phong nao|ca nao|buoi nao)\b/;
+const defenseHours: Readonly<Record<string, string>> = {
+  Sáng: "07h30–11h00",
+  Chiều: "13h30–17h00",
+  Tối: "18h00–21h00",
+};
+
+export function reviewedCapstoneDefense(question: string, previousQuestion?: string, today = universityDate()): Answer | null {
+  const key = faqQuestionKey(question);
+  const groups = [...new Set([...normalize(question).matchAll(/\b(c[12](?:se|ne))[.\s-]*(\d{2,3})\b/g)]
+    .map((match) => `${match[1].toUpperCase()}.${match[2]}`))];
+  const prior = faqQuestionKey(previousQuestion ?? "");
+  const shortGroup = groups.length === 1 && /^(?:(?:nhom|ma nhom|con) )*c[12](?:se|ne) ?\d{2,3}$/.test(key);
+  if (!defenseIntent.test(key) && !(shortGroup && defenseIntent.test(prior))) return null;
+  if (groups.length > 1 || /\b(?:soan|viet|dich|tom tat|nop (?:bai|tai lieu)|trang phuc|le phi|doi lich|hoan|chuyen ca)\b/.test(key)) return null;
+  const reference = shortGroup ? prior : key;
+  const term = /\b(?:thang|dot) (?:thang )?(\d{1,2})(?: (20\d{2}))?\b/.exec(reference);
+  if (today < "2026-12-05" || /\b20(?!26)\d{2}\b/.test(reference) || (term && term[1] !== "12")) return null;
+  if (today > "2026-12-20" && !/\b12 2026\b/.test(reference)) return null;
+
+  const group = groups[0];
+  const levels = [...new Set([...key.matchAll(/\bcap(?:stone)?\s*([12])\b/g)].map((match) => match[1]))];
+  if (levels.length > 1) return null;
+  const level = group?.[1] ?? levels[0];
+  if (!level || (levels[0] && levels[0] !== level)) return null;
+  const slot = group ? capstoneDefenseRows[group as keyof typeof capstoneDefenseRows] : undefined;
+  if (group && !slot) return null;
+  const firstPage = slot?.page ?? (level === "1" ? 4 : 1);
+  const lastPage = slot?.page ?? (level === "1" ? 12 : 3);
+  const scope = "Khoa Đào tạo Quốc tế DTU, chương trình chuẩn CMU, đợt bảo vệ tháng 12/2026.";
+  const venue = "Tòa G, cơ sở 120 Hoàng Minh Thảo";
+  const times = "Ca sáng 07h30–11h00, ca chiều 13h30–17h00, ca tối 18h00–21h00";
+  const overview = level === "1"
+    ? "Công nghệ phần mềm và Hệ thống thông tin quản lý có lịch từ 14 đến 20/12/2026. An ninh mạng có các ca tối ngày 14 và 15/12/2026."
+    : "Công nghệ phần mềm và Hệ thống thông tin quản lý có lịch ngày 13 và 14/12/2026. Hai nhóm An ninh mạng có lịch tối 13/12/2026.";
+  const text = slot
+    ? `Nhóm ${group} bảo vệ Capstone ${level} buổi ${slot.session.toLowerCase()} ngày ${slot.day}, Hội đồng ${slot.panel}, phòng ${slot.room} [1]. Địa điểm: ${venue}. Khung giờ chung của buổi ${slot.session.toLowerCase()} là ${defenseHours[slot.session]}. Khoa yêu cầu có mặt trước giờ bảo vệ ít nhất 30 phút [2].`
+    : `Lịch bảo vệ Capstone ${level} chuẩn CMU đợt tháng 12/2026. ${overview} [1]\n\nĐịa điểm: ${venue}. ${times} [2]. Tra PDF theo mã nhóm để biết đúng ngày, buổi, hội đồng và phòng, hoặc gửi mã nhóm để mình tra giúp.`;
+  const answer = fromOfficialSource(capstoneDefensePdf, `PDF lịch bảo vệ Capstone ${level} chuẩn CMU – tháng 12/2026`,
+    "Bảng lịch theo hội đồng và mã nhóm", slot ? `${group} · ${slot.day} · ${slot.room}` : `Danh sách hội đồng bảo vệ Capstone ${level}`,
+    scope, text, firstPage);
+  answer.citations[0].pageEnd = lastPage;
+  const notice = fromOfficialSource(capstoneDefenseNotice, "Thông báo lịch chính thức Hội đồng bảo vệ Capstone 1&2 – tháng 12/2026",
+    "Mục 2, 3 và 6 · Địa điểm, khung giờ và chuẩn bị", "Tòa G – Cơ sở 120 Hoàng Minh Thảo (Hòa Khánh Nam).", scope, "");
+  answer.citations.push({ ...notice.citations[0], id: "2" });
+  return answer;
 }
 
 export function reviewedGradeEmail(question: string, history: Turn[]): Answer | null {
