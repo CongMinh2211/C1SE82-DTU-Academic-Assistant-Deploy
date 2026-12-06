@@ -1,11 +1,31 @@
+import { rows } from "../db";
 import { normalize } from "./parser";
 import { matchesCapstone, questionCohorts, retrieve, type Evidence } from "./retrieve";
 import { preferRecentWithinScope, usableForQuestion } from "./source-validity";
 
-export async function retrieveFacets(question: string, facets: string[], search = retrieve) {
+export async function retrieveFacets(question: string, facets: string[], search = retrieve, previous?: Map<string, Evidence[]>) {
   const queries = [...new Map([question, ...facets].filter(q => q.trim()).map(q => [normalize(q.trim()), q])).values()].slice(0, 4);
-  if (queries.length === 1) return search(question);
-  const batches = await Promise.allSettled(queries.map(search));
+  const cachedIds = [...new Set([...previous?.values() ?? []].flat().map(source => source.revisionId))];
+  const live = cachedIds.length ? new Map((await rows<{ id: string; issued_on: string | null; effective_from: string | null; effective_until: string | null; scope_key: string | null; title_snapshot: string; scope_snapshot: string; source_url: string | null; version: number }>(
+    `SELECT r.id,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.title_snapshot,r.scope_snapshot,r.source_url,r.version FROM revisions r JOIN documents d ON d.id=r.document_id AND d.active_revision=r.id
+     WHERE r.status='published' AND d.deleted_at IS NULL AND r.id IN (${cachedIds.map(() => "?").join(",")})`,
+    ...cachedIds,
+  )).map(row => [row.id, row])) : new Map();
+  const lookup = (query: string) => {
+    const cached = previous?.get(normalize(query.trim()));
+    // A publication change invalidates the shortlist for this query.
+    return cached && cached.every(source => {
+      const current = live.get(source.revisionId);
+      return current && current.issued_on === (source.issuedOn ?? null)
+        && current.effective_from === (source.effectiveFrom ?? null)
+        && current.effective_until === (source.effectiveUntil ?? null)
+        && current.scope_key === (source.scopeKey ?? null)
+        && current.title_snapshot === source.title && source.scope.startsWith(current.scope_snapshot)
+        && current.source_url === (source.url ?? null) && current.version === source.version;
+    }) ? cached : search(query);
+  };
+  if (queries.length === 1) return lookup(question);
+  const batches = await Promise.allSettled(queries.map(lookup));
   if (batches.every(batch => batch.status === "rejected")) throw (batches[0] as PromiseRejectedResult).reason;
   const cohorts = questionCohorts(question);
   const merged = new Map<string, { source: Evidence; rank: number }>();

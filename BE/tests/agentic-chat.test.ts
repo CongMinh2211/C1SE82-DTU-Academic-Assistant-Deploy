@@ -45,7 +45,7 @@ const server = createServer(async (req,res) => {
     out={mode:"sources",relation:"continue",tool:"dialogue",reply:"",sourceTurn:2,
       context:{topic:"QA",cohort:"",major:"",program:"",academicYear:""},resolvedQuestion:input.question,searchQueries:[]};
   } else if (input.ALL_EVIDENCE) {
-    out = {complete:true,followUpSafe:true,checks:input.claims?.map((_,index)=>({index,supported:true,reason:"Matches the fixture."}))};
+    out = {complete:true,followUpSafe:true,requirements:[],checks:input.claims?.map((_,index)=>({index,supported:true,reason:"Matches the fixture."}))};
   } else if (input.EVIDENCE) {
     out = {status:"answered",claims:input.EVIDENCE.map(e=>({text:e.text,evidence:[{sourceId:e.id}]})),followUp:""};
   } else {
@@ -195,4 +195,25 @@ test("an explicit event year does not use a published date from a different year
   assert.match(answer.content, /2032/);
   assert.doesNotMatch(answer.content, /15\/06|2028/);
   assert.equal(planCalls, previous);
+});
+
+test("a planner tool shortlist is reused only while its source remains published", async () => {
+  const { retrieveFacets } = await import("../rag/retrieval-plan");
+  const { retrieve } = await import("../rag/retrieve");
+  const question = "Chuyên đề hổ phách K37";
+  const evidence = await retrieve(question);
+  assert.ok(evidence.length);
+  const previous = new Map([[normalize(question), evidence]]);
+  let calls = 0;
+  const search = async () => { calls++; return evidence; };
+  const reused = await retrieveFacets(question, [], search, previous);
+  assert.equal(calls, 0);
+  assert.equal(reused[0].chunkId, evidence[0].chunkId);
+  database.prepare("UPDATE revisions SET status='ready' WHERE id=?").run(evidence[0].revisionId);
+  try {
+    await retrieveFacets(question, [], search, previous);
+    assert.equal(calls, 1);
+  } finally {
+    database.prepare("UPDATE revisions SET status='published' WHERE id=?").run(evidence[0].revisionId);
+  }
 });

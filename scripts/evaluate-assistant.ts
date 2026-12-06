@@ -14,9 +14,9 @@ type Result = {
   checks: Record<string, boolean>; response: string; spans: {stage: string; step: string; ms: number; failed: boolean; error?: string}[]; usage?: Usage[];
 };
 const independent = (await readFile(new URL("./assistant-eval-independent.txt", import.meta.url), "utf8"))
-  .replace(/^#.*\n/m, "").trim().split(/\r?\n\r?\n/);
+  .replace(/^\uFEFF?/, "").replace(/^#.*\r?\n/m, "").trim().split(/\r?\n[ \t]*\r?\n/);
 const dialogues = (await readFile(new URL("./assistant-eval-dialogues.txt", import.meta.url), "utf8"))
-  .trim().split(/\r?\n\r?\n/);
+  .trim().split(/\r?\n[ \t]*\r?\n/);
 function expectation(question: string, status: string, terms = "", sources = "", marker = ""): Case {
   return { question, status: status.split(","), terms: terms.split(";").filter(Boolean).map(term => new RegExp(term, "i")),
     sources: sources.trim() ? new RegExp(normalize(sources), "i") : undefined, marker };
