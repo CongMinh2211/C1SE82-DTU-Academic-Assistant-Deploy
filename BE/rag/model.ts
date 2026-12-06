@@ -9,6 +9,11 @@ export function remainingModelTime(signal?: AbortSignal) {
   return signal.aborted ? 0 : Math.max(0, (deadlines.get(signal) ?? Infinity) - Date.now());
 }
 
+// Dành một phần thời gian cho bước kiểm chứng độc lập trước khi trả lời.
+export function groundedDraftBudget(remaining: number) {
+  return Math.min(12000, Math.max(1, remaining - Math.min(5000, remaining / 2)));
+}
+
 export function modelDeadline(ms: number, parent?: AbortSignal) {
   const duration = Math.max(1, Math.ceil(Math.min(ms, remainingModelTime(parent))));
   const timeout = AbortSignal.timeout(duration);
@@ -84,10 +89,6 @@ export function academicModel() {
     if (fast && fast !== model) add("savegate-fast", key, fast, url, 8000);
     add("savegate", key, model, url, 12000);
     if (!preferXkiro) backupGateway();
-    // A full SaveGate step must leave time for the next gateway inside the call deadline.
-    for (const provider of providers.slice(0, -1)) {
-      if (provider.id !== "xkiro") provider.modelSettings.timeout.stepMs = 3500;
-    }
   }
   if (!providers.length) requiredEnv("SAVEGATE_API_KEY");
   return providers;
@@ -139,7 +140,7 @@ export async function withAcademicProvider<T>(
   for (const [index, provider] of availableProviders.entries()) {
     phase.throwIfAborted();
     const available = remainingModelTime(phase);
-    const share = index === availableProviders.length - 1 ? 1 : provider.id === "xkiro" ? 0.8 : 0.5;
+    const share = index === availableProviders.length - 1 ? 1 : 0.8;
     const stepLimit = availableProviders.length === 1 && provider.id === "savegate"
       ? Math.max(provider.modelSettings.timeout.stepMs, 8500) : provider.modelSettings.timeout.stepMs;
     const attempt = modelDeadline(Math.min(stepLimit, available * share), phase);

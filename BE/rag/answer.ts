@@ -10,7 +10,7 @@ import { normalize } from "./parser";
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { z } from "zod";
-import { academicModel, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
+import { academicModel, groundedDraftBudget, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
 import { recordChatQuality, recordModelUsage, timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
 import { asksCapabilities, asksGeneralHelp, dialogueFallback, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent } from "./dialogue";
@@ -613,7 +613,7 @@ export async function answerQuestion(
       resolvedQuestion: contextQuestion,
       context: planned?.context,
       webStatus: "not_needed",
-      signal: modelDeadline(10_000, signal),
+      signal: modelDeadline(18_000, signal),
     });
     if (localAnswer.status === "answered") return localAnswer;
     // Searching again cannot fix a provider failure after relevant internal evidence was found.
@@ -773,7 +773,7 @@ export async function groundAnswer(
   try {
     const providers = academicModel();
     const generate = (input: string) =>
-      withAcademicProvider("ai", "grounded_draft", modelDeadline(12000, abortSignal), async (provider, attempt) => {
+      withAcademicProvider("ai", "grounded_draft", modelDeadline(groundedDraftBudget(remainingModelTime(abortSignal)), abortSignal), async (provider, attempt) => {
         const agent = new Agent({
           id: "academic-grounded-answer",
           name: "DTU Academic Assistant",
