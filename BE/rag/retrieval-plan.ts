@@ -2,7 +2,7 @@ import { normalize } from "./parser";
 import { matchesCapstone, matchesEducationLevel, questionCohorts, retrieve, type Evidence } from "./retrieve";
 import { preferRecentWithinScope, usableForQuestion } from "./source-validity";
 
-export async function retrieveFacets(question: string, facets: string[], search = retrieve, _previous?: Map<string, Evidence[]>) {
+export async function retrieveFacets(question: string, facets: string[], search = retrieve) {
   const queries = [...new Map([question, ...facets].filter(q => q.trim()).map(q => [normalize(q.trim()), q])).values()].slice(0, 4);
   // retrieve validates its cache against the complete published corpus, including new documents.
   const lookup = (query: string) => search(query);

@@ -197,27 +197,13 @@ test("an explicit event year does not use a published date from a different year
   assert.equal(planCalls, previous);
 });
 
-test("planner shortlists are revalidated when the published corpus changes", async () => {
-  const { retrieveFacets } = await import("../rag/retrieval-plan");
-  const { retrieve } = await import("../rag/retrieve");
-  const question = "Chuyên đề hổ phách K37";
-  const evidence = await retrieve(question);
-  assert.ok(evidence.length);
-  const previous = new Map([[normalize(question), evidence]]);
-  let calls = 0;
-  const search = async () => { calls++; return evidence; };
-  const result = await retrieveFacets(question, [], search, previous);
-  assert.equal(calls, 1);
-  assert.equal(result[0].chunkId, evidence[0].chunkId);
-});
-
-test("an empty planner shortlist does not hide a newly published document", async () => {
+test("retrieval cache does not hide a newly published document", async () => {
   const { retrieveFacets } = await import("../rag/retrieval-plan");
   const { retrieve } = await import("../rag/retrieve");
   const question = "Quy định ngọc thạch K42";
-  const previous = new Map([[normalize(question), await retrieve(question)]]);
+  await retrieve(question);
   publish("K42-ngoc-thach", "Quy định ngọc thạch K42 có 6 học phần.");
-  const result = await retrieveFacets(question, [], retrieve, previous);
+  const result = await retrieveFacets(question, [], retrieve);
   assert.ok(result.some(source => source.documentId === "K42-ngoc-thach"));
 });
 

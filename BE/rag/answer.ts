@@ -503,7 +503,7 @@ export async function answerQuestion(
     return answerFromDocuments(question, {
       faq: async () => null,
       resolve: async () => contextQuestion,
-      retrieve: async resolved => withinEventYear(await retrieveFacets(resolved, searchQueries, undefined, planned?.retrieved)),
+      retrieve: async resolved => withinEventYear(await retrieveFacets(resolved, searchQueries)),
       ground,
       correct: eventYear ? undefined : (resolved, evidence, prior) => correctEvidence(resolved, evidence, prior, scopedHistory, signal, ground),
       fallback: reason => eventYear && reason === "no_document_evidence" ? eventGap("not_requested") : fallback(english, reason),
@@ -626,7 +626,7 @@ export async function answerQuestion(
     timeChatStage("search", "web", () =>
       searchUniversityWeb(contextQuestion, signal, searchQueries, question + " " + contextQuestion)).catch(() => null);
   const searchPromise = web && !localFirst ? searchWeb() : null;
-  const evidence = withinEventYear(await retrieveFacets(contextQuestion, searchQueries, undefined, planned?.retrieved));
+  const evidence = withinEventYear(await retrieveFacets(contextQuestion, searchQueries));
   signal?.throwIfAborted();
   let localAnswer: Answer | undefined;
   // Chế độ từ khóa ưu tiên các kết quả đầu bảng. Chế độ lai ưu tiên nguồn
