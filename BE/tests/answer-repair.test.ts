@@ -23,7 +23,7 @@ const evidence: Evidence[] = [
   },
 ];
 const draft = (amount: number, sourceId = "S1") => ({
-  status: "answered",
+  status: "answered" as const,
   claims: [
     { text: `Mức thử nghiệm là ${amount} đơn vị.`, evidence: [{ sourceId }] },
   ],
@@ -32,6 +32,7 @@ const draft = (amount: number, sourceId = "S1") => ({
 const verdict = (supported: boolean) => ({
   complete: true,
   followUpSafe: true,
+  requirements: [],
   checks: [
     {
       index: 0,
@@ -112,6 +113,16 @@ test("a rejected claim is revised once and the revision is independently checked
       assert.equal(answer.citations[0].quote, evidence[0].text);
     },
   );
+});
+
+test("missing a material condition rejects a purportedly complete answer", async () => {
+  const missing = { ...verdict(true), requirements: [{ requirement: "the applicable threshold", addressed: false }] };
+  assert.equal(groundingAccepted(draft(100), missing), false);
+  await withProvider([draft(100), missing, draft(100), { ...verdict(true), requirements: [{ requirement: "the applicable threshold", addressed: true }] }], async calls => {
+    const answer = await groundAnswer("Mức thử nghiệm bao nhiêu?", [], evidence);
+    assert.equal(calls(), 4);
+    assert.equal(answer.reason, "grounded_repaired");
+  });
 });
 // Sau hai lần kiểm tra thất bại, không được hiển thị thông tin thiếu căn cứ.
 test("two failed checks stop the repair loop without showing unsupported facts", async () => {
@@ -211,7 +222,7 @@ test("two applicable sources that disagree cannot justify a single asserted amou
       { text: "Tài liệu thứ hai ghi 200 đơn vị. Hai nguồn khác nhau về mức áp dụng.", evidence: [{ sourceId: "S1" }, { sourceId: "S2" }] },
     ],
   };
-  await withProvider([draft(100), verdict(false), scoped, { complete: true, followUpSafe: true,
+  await withProvider([draft(100), verdict(false), scoped, { complete: true, followUpSafe: true, requirements: [],
     checks: [0, 1].map(index => ({ index, supported: true, reason: "Attributed to the cited fixture." })) }],
     async calls => {
       const reply = await groundAnswer("Hai nguồn nói gì về mức thử nghiệm?", [], [...evidence, conflicting]);

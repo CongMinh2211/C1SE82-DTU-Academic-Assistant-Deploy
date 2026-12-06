@@ -125,6 +125,7 @@ test("repair never bypasses completeness, duplicate checks or unsupported claims
   assert.equal(
     groundingAccepted(draft, {
       complete: true,
+      requirements: [],
       checks: [
         { index: 0, supported: true },
         { index: 1, supported: true },
@@ -157,5 +158,5 @@ test("repair never bypasses completeness, duplicate checks or unsupported claims
       ],
     },
   ])
-    assert.equal(groundingAccepted(draft, verdict), false);
+    assert.equal(groundingAccepted(draft, verdict && { ...verdict, requirements: [] }), false);
 });

@@ -810,6 +810,10 @@ export async function groundAnswer(
       complete: z.boolean(),
       followUpSafe: z.boolean(),
       gapJustified: z.boolean().optional(),
+      requirements: z.array(z.object({
+        requirement: z.string(),
+        addressed: z.boolean(),
+      })),
       checks: z.array(
         z.object({
           index: z.number().int(),
@@ -911,7 +915,7 @@ export async function groundAnswer(
           name: "Evidence verifier",
           model: [provider],
           errorProcessorDefaults: false,
-          instructions: verificationInstructions,
+          instructions: verificationInstructions + ` Before deciding complete, enumerate in requirements each distinct material condition, alternative, exception or step in the evidence that the question asks about. Mark addressed=true only when the draft actually states that specific detail; saying there are conditions, or referring the reader to them, does not cover them. Use [] only when the question does not request such details. Mark complete=false if any required detail is absent.`,
         });
         const mastra = new Mastra({ agents: { verifier }, logger: false });
         const result = await mastra.getAgent("verifier").generate(verificationInput, {
@@ -1025,11 +1029,12 @@ export async function groundAnswer(
 export function groundingAccepted(
   draft: Draft,
   verdict:
-    | { complete: boolean; followUpSafe?: boolean; gapJustified?: boolean; checks: { index: number; supported: boolean }[] }
+    | { complete: boolean; followUpSafe?: boolean; gapJustified?: boolean; requirements?: { requirement: string; addressed: boolean }[]; checks: { index: number; supported: boolean }[] }
     | undefined,
 ) {
   return (
     !!verdict &&
+    Array.isArray(verdict.requirements) && verdict.requirements.every(item => item.requirement.trim() && item.addressed === true) &&
     (draft.status === "partial"
       ? verdict.gapJustified === true && verdict.followUpSafe === true
       : draft.status === "answered" && verdict.complete) &&

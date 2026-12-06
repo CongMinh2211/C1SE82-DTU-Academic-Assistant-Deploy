@@ -12,4 +12,10 @@ Ngày 06/12/2026, trên mã `befa140`, chưa triển khai.
 - Trên Railway, câu hỏi Điều 21 vẫn trả đoạn nguồn thay cho lời tổng hợp. Log cho thấy SaveGate `gpt-4.1-mini` timeout khoảng 3,7 giây; Xkiro dự phòng cũng timeout. Truy vấn nội bộ tìm được Điều 21.
 - Đã sửa cục bộ để không cắt cứng SaveGate ở 3,5 giây khi có provider dự phòng và cấp tối đa 80% thời gian của một bước cho provider thử trước. Các giới hạn thời gian cha và kiểm chứng vẫn có hiệu lực. Các giới hạn mới có thể kéo dài thời gian chờ provider dự phòng.
 - 11/11 kiểm thử liên quan và TypeScript đạt. Một lượt thử `groundAnswer` cục bộ với SaveGate `gpt-4.1-mini` và dữ kiện giả định trả lời có nguồn, kiểm chứng thành công trong 4,6 giây. Đây không phải benchmark độ ổn định hoặc nghiệm thu trên Railway.
-- Cấu hình Railway đã đổi sang `gpt-4.1-mini`; mã sửa timeout ở máy chưa triển khai. Câu hỏi thực tế trên website vẫn thất bại ở lần kiểm tra cuối.
+- Sau đó cấu hình Railway đổi sang `gpt-4.1-mini` và mã sửa timeout được triển khai ở `1726cde`. Câu hỏi Điều 21 trả lời có nguồn, nhưng còn tóm tắt chung hai điều kiện mà không nêu đủ chi tiết.
+
+## Đối chiếu kiểm chứng điều kiện
+
+Trên `1726cde`, bản nháp giả định chỉ nói “một trong hai điều kiện” nhưng bỏ cả ngưỡng và nội dung hai điều kiện đã được model kiểm chứng đánh dấu đầy đủ. Khi yêu cầu verifier liệt kê từng điều kiện có liên quan, cùng bản nháp bị từ chối; bước viết lại tiếp tục timeout nên hệ thống chỉ hiển thị nguồn và báo chưa kiểm chứng. Đây là một phép thử với bản nháp giả lập và verifier thật, không chứng minh mọi thiếu sót đều được phát hiện hoặc bước sửa đã ổn định.
+
+Ba câu hỏi giả định độc lập về lựa chọn điều kiện, mức phí và ngoại lệ quy trình được `gpt-4.1-mini` trả lời có nguồn ở cả trước và sau. Thời gian lần lượt trước sửa là 9,4; 10,5; 7,8 giây và sau sửa là 6,0; 2,6; 5,4 giây. Mỗi trường hợp chỉ chạy một lần, gateway có thể cache, không dùng các số này để kết luận hiệu năng hoặc chất lượng tổng thể. Kiểm thử kỹ thuật xác nhận bản nháp bị đánh dấu thiếu điều kiện không được chấp nhận, và mọi bản sửa vẫn phải được kiểm chứng lại.
