@@ -1,6 +1,7 @@
+import { sourceAssessment, webRelevance } from "../web-sources";
 import { examQuery, matchesExamRow } from "./exam-query";
 // Mục đích file: Truy xuất bằng chứng từ kho dữ liệu, giữ phạm vi và số trang của đoạn được chọn.
-import { rows } from "../db";
+import { cloudDatabase, rows } from "../db";
 import { isTableExcerpt, normalize, type SourcePage } from "./parser";
 import { embedTexts } from "./embeddings";
 import { usableForQuestion, preferRecentWithinScope, sourceValidityAt, vietnamToday } from "./source-validity";
@@ -8,6 +9,7 @@ import { EvidenceCache } from "./evidence-cache";
 import { universityDate } from "./date";
 import { QueryVectorCache } from "./query-vector-cache";
 import { vectors, vectorIndex } from "./vectors";
+import { documentPages } from "./document-pages";
 import { timeChatStage } from "./chat-timing";
 export type Evidence = {
   id: string;
@@ -20,6 +22,8 @@ export type Evidence = {
   pageEnd: number;
   section: string;
   text: string;
+  matchedText?: string;
+  namedDocument?: boolean;
   scope: string;
   url?: string;
   retrievedAt?: string;
@@ -77,7 +81,7 @@ const select = `SELECT c.*,r.title_snapshot title,r.scope_snapshot scope,r.sourc
 export function tuitionQuestion(question: string) {
   const text = normalize(question);
   return (
-    /hoc phi|tuition|(?:credit|semester) fee|cost per credit/.test(text) ||
+    /hoc phi|khoan phai tra|khoan phai nop|tuition|(?:credit|semester) fee|cost per credit/.test(text) ||
     (/\b(?:1|mot|moi)\s+tin(?:\s+chi)?\b/.test(text) &&
       /\b(?:bao nhieu|gia|phi|tien|cost|price)\b/.test(text) &&
       !/\b(?:gio|tiet|hours?)\b/.test(text))
@@ -144,19 +148,89 @@ export function expand(question: string) {
       .join(" ")
   );
 }
+const articleHeadings = () => /(?:^|\n)[ \t]*(?:#{1,6}[ \t]+)?(?:Điều|Article)[ \t]+(\d{1,3})[.:][^\r\n]*/giu;
+
+function publishedArticle(pages: SourcePage[], article: string) {
+  const segments = pages.map(page => ({ ...page, texts: [...page.text.matchAll(articleHeadings())] }));
+  for (const [index, page] of segments.entries()) {
+    const heading = page.texts.find(item => item[1] === article);
+    if (!heading) continue;
+    const parts: string[] = [];
+    let last = page.page;
+    let closed = false;
+    for (const candidate of segments.slice(index, index + 4)) {
+      if (candidate.page > last + 1 || isTableExcerpt(candidate.text)) break;
+      const start = candidate === page ? heading.index ?? 0 : 0;
+      const end = candidate.texts.find(item => candidate !== page || (item.index ?? 0) > start)?.index;
+      const text = candidate.text.slice(start, end).trim();
+      if (text) { parts.push(text); last = candidate.page; }
+      if (end !== undefined) { closed = true; break; }
+    }
+    const text = parts.join("\n\n");
+    if (closed && text && text.length <= 14000) return { text, page: page.page, pageEnd: last, section: heading[0].trim() };
+  }
+}
+
+export function focusedEvidenceText(source: Evidence, question: string, limit = 2600) {
+  const text = source.text;
+  // Schedules and other structured rows must retain both column labels and values.
+  if (text.length <= limit || isTableExcerpt(text)) return text;
+  const anchor = source.matchedText?.trim();
+  const headingOnly = anchor === source.section || /^(?:Điều|Article) \d+[.:]/i.test(anchor || "") && !anchor?.includes("\n");
+  let position = anchor && !headingOnly ? text.indexOf(anchor) : -1;
+  if (position < 0 && anchor && !headingOnly) {
+    const prefix = anchor.split(/\r?\n/).find(line => line.trim().length > 20)?.trim().slice(0, 90);
+    if (prefix) position = text.indexOf(prefix);
+  }
+  if (position < 0) {
+    const ranked = [...text.matchAll(/[^\r\n]+/g)].map(line => ({ position: line.index ?? 0, score: webRelevance(line[0], question) }));
+    ranked.sort((a, b) => b.score - a.score);
+    position = ranked[0]?.position ?? 0;
+  }
+  // Keep the article heading and its qualifications when the match is near the end of a page.
+  const headings = [...text.matchAll(articleHeadings())];
+  const previous = headings.findLast(heading => (heading.index ?? 0) <= position);
+  const next = headings.find(heading => (heading.index ?? 0) > position);
+  const sectionStart = previous?.index ?? 0;
+  const sectionEnd = next?.index ?? text.length;
+  if (sectionEnd - sectionStart <= limit) return text.slice(sectionStart, sectionEnd).trim();
+  const anchorLength = Math.min(anchor?.length ?? 300, Math.floor(limit / 2));
+  const start = Math.max(sectionStart, Math.min(position - Math.floor(limit / 3), sectionEnd - limit));
+  const end = Math.min(sectionEnd, Math.max(start + limit, position + anchorLength));
+  if (start === sectionStart && end === sectionEnd) return text.slice(start, end).trim();
+  return [start > sectionStart ? "[Đầu đoạn đã lược bớt]" : "", text.slice(start, end).trim(),
+    end < sectionEnd ? "[Cuối đoạn đã lược bớt]" : ""].filter(Boolean).join("\n");
+}
+
 // Prose clauses often continue across a page or a list. Keep table rows atomic,
 // but give the agent whole source pages so a matching heading cannot hide the
 // remaining conditions. Citation text is taken verbatim from saved pages.
 export function withPageContext(
   anchors: Evidence[],
   pagesByRevision: Map<string, SourcePage[]>,
+  article?: string,
 ): Evidence[] {
   const seen = new Set<string>();
   let characters = 0;
+  const articles = new Map<string, ReturnType<typeof publishedArticle>>();
   const result: Evidence[] = [];
   for (const anchor of anchors) {
     const tableRow = isTableExcerpt(anchor.text);
-    const pages = (pagesByRevision.get(anchor.revisionId) || []).filter(
+    const sourcePages = pagesByRevision.get(anchor.revisionId) || [];
+    if (article && !tableRow) {
+      if (!articles.has(anchor.revisionId)) articles.set(anchor.revisionId, publishedArticle(sourcePages, article));
+      const section = articles.get(anchor.revisionId);
+      if (section && anchor.page <= section.pageEnd && anchor.pageEnd >= section.page) {
+        const key = anchor.revisionId + ":article:" + article;
+        if (!seen.has(key)) {
+          seen.add(key);
+          characters += section.text.length;
+          result.push({ ...anchor, ...section, matchedText: section.section });
+        }
+        continue;
+      }
+    }
+    const pages = sourcePages.filter(
       (p) => p.page >= anchor.page && p.page <= anchor.pageEnd,
     );
     const text = pages.map((p) => p.text).join("\n\n");
@@ -172,7 +246,7 @@ export function withPageContext(
     if (seen.has(key)) continue;
     seen.add(key);
     characters += expanded ? text.length : anchor.text.length;
-    result.push({ ...anchor, text: expanded ? text : anchor.text });
+    result.push(expanded ? { ...anchor, text, matchedText: anchor.text } : anchor);
   }
   return result;
 }
@@ -182,20 +256,27 @@ export async function exactTuitionEvidence(
 ): Promise<Evidence[]> {
   const codes = questionMajorCodes(question);
   if (!codes.length) return [];
-  const exact = await rows<ChunkRow>(
-    `${select} AND (${codes.map(() => "c.text LIKE ?").join(" OR ")}) ORDER BY c.id`,
-    ...codes.map((code) => `%| ${code.toUpperCase()} |%`),
-  );
-  return tuitionEvidence(exact, question);
+  return tuitionEvidence(await exactTuitionRows(codes), question);
 }
 
-export async function tuitionCatalogueEvidence(period: string, cohort?: string) {
+function exactTuitionRows(codes: string[]) {
+  const indexed = `c.id IN (SELECT t.chunk_id FROM tuition_table_rows t WHERE t.major_code IN (${codes.map(() => "?").join(",")}))`;
+  const legacy = `NOT EXISTS (SELECT 1 FROM tuition_table_rows t WHERE t.revision_id=c.revision_id)
+    AND (${codes.map(() => "c.text LIKE ?").join(" OR ")})`;
+  return timeChatStage("search", "exact_tuition_sql", () => rows<ChunkRow>(
+    `${select} AND ${indexed} UNION ALL ${select} AND ${legacy} ORDER BY id`,
+    ...codes, ...codes.map(code => `%| ${code.toUpperCase()} |%`),
+  ));
+}
+
+export async function tuitionCatalogueEvidence(period: string, cohort?: string, includeAllRows = false) {
   const records = await rows<ChunkRow>(
     `${select} AND r.mime='application/pdf' AND r.title_snapshot LIKE ? AND r.scope_snapshot LIKE ?
-       AND (c.page=2 OR (c.page=1 AND r.title_snapshot LIKE '%K27%'))
+       AND (?=1 OR c.page=2 OR (c.page=1 AND r.title_snapshot LIKE '%K27%'))
        ORDER BY c.page, c.id`,
     `%khóa K${cohort || "%"}% - Năm học ${period}`,
     "%đơn vị%",
+    includeAllRows ? 1 : 0,
   );
   return tuitionEvidence(records, `Học phí năm học ${period}`);
 }
@@ -219,6 +300,38 @@ function tuitionEvidence(records: ChunkRow[], question: string): Evidence[] {
   }));
 }
 
+// Use ordinary academic equivalents when matching prose in an explicitly named document.
+export function documentEvidenceWords(text: string) {
+  return normalize(text)
+    .replace(/\btruong khac\b/g, "co so dao tao khac")
+    .replace(/\bcan cu vao\b/g, "dua tren")
+    .replace(/\b(?:si so|sy so|so luong sinh vien)\b/g, "so sinh vien")
+    .replace(/\bcong nhan tin chi\b/g, "cong nhan chuyen doi tin chi")
+    .replace(/\bcho khoa nao\b/g, "doi voi khoa tuyen sinh");
+}
+
+const searchStopWords = new Set("la gi em toi the and can what how cho cua bao nhieu xin minh duoc voi".split(" "));
+
+function searchTerms(query: string) {
+  return [...new Set(query.match(/[a-z0-9]{2,}/g) ?? [])].filter(term => !searchStopWords.has(term)).slice(0, 36);
+}
+
+function lexicalCandidates(terms: string[], revisions: string[], limit: 25 | 100, step: string) {
+  if (!terms.length) return Promise.resolve([]);
+  const filter = revisions.map(() => "?").join(",");
+  // Filter before LIMIT so unpublished or out-of-scope chunks cannot use up the shortlist.
+  const sql = cloudDatabase()
+    ? `SELECT f.id FROM chunks_fts f JOIN chunks c ON c.id=f.id,
+       websearch_to_tsquery('simple', ?) q
+       WHERE f.search_vector @@ q AND c.revision_id IN (${filter})
+       ORDER BY ts_rank_cd(f.search_vector,q) DESC LIMIT ${limit}`
+    : `SELECT chunks_fts.id FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.id
+       WHERE chunks_fts MATCH ? AND c.revision_id IN (${filter})
+       ORDER BY bm25(chunks_fts) LIMIT ${limit}`;
+  return timeChatStage("search", step, () => rows<{ id: string }>(sql,
+    terms.map(term => `"${term}"`).join(" OR "), ...revisions));
+}
+
 // Kết hợp các cách tìm kiếm để lấy những đoạn nguồn liên quan đến câu hỏi.
 function titleWords(text: string) {
   return (normalize(text).match(/[a-z0-9]+/g) || []).join(" ");
@@ -228,102 +341,49 @@ export function retrieve(question: string): Promise<Evidence[]> {
   return timeChatStage("search", "indexed_documents", () => retrieveEvidence(question));
 }
 
+export function exactExamEvidence(question: string, exam: NonNullable<ReturnType<typeof examQuery>>): Promise<Evidence[]> {
+  return timeChatStage("search", "indexed_exam_rows", async () => {
+    const compact = exam.course.replace(" ", "");
+    const records = await rows<ChunkRow>(
+      select + " AND (UPPER(c.text) LIKE ? OR UPPER(c.text) LIKE ?)", "%" + exam.course + "%", "%" + compact + "%");
+    return records.filter(c => usable(c, question) && c.source_url && sourceAssessment(c.source_url).tier === "official" &&
+      /\b(?:lich thi|danh sach thi|exam schedule)\b/.test(normalize(c.title)) &&
+      !/\b(?:du kien|ban nhap)\b/.test(normalize(c.title)) && matchesExamRow(c.text, exam)).map((c, index) => ({
+      id: "E" + (index + 1), chunkId: c.id, documentId: c.document_id,
+      revisionId: c.revision_id, title: c.title, version: c.version,
+      page: c.page, pageEnd: c.page_end, section: c.section,
+      text: c.text, scope: c.scope, score: 1, ...validity(c), url: c.source_url!, sourceTier: "official",
+    }));
+  });
+}
+
 async function retrieveEvidence(question: string): Promise<Evidence[]> {
   const exam = examQuery(question);
   if (exam) {
-    const records = await rows<ChunkRow>(`${select} AND c.text LIKE ?`, `%${exam.course}%`);
-    const exact = records.filter(c => usable(c, question) && matchesExamRow(c.text, exam));
-    if (exact.length) return exact.map((c, index) => ({
-      id: `E${index + 1}`, chunkId: c.id, documentId: c.document_id,
-      revisionId: c.revision_id, title: c.title, version: c.version,
-      page: c.page, pageEnd: c.page_end, section: c.section,
-      text: c.text, scope: c.scope, score: 1, ...validity(c),
-      ...(c.source_url ? {url: c.source_url} : {}),
-    }));
+    const exact = await exactExamEvidence(question, exam);
+    if (exact.length) return exact;
   }
 
   // Chỉ đưa các phiên bản đang hoạt động vào tập tìm kiếm của sinh viên.
   const activeRows = (
-    await rows<{
+    await timeChatStage("search", "active_revisions_sql", () => rows<{
       active_revision: string; document_title: string; revision_title: string;
       issued_on: string | null; effective_from: string | null; effective_until: string | null; scope_key: string | null;
     }>(
       "SELECT d.active_revision,d.title document_title,r.title_snapshot revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
-    )
+    ))
   ).filter(r => usable(r, question));
   // Nếu không còn phiên bản phù hợp, dừng ngay để không truy vấn toàn bộ kho vector.
   const active = activeRows.map((r) => r.active_revision);
   if (!active.length) return [];
   // Kiểm tra trạng thái nguồn mỗi lượt; khóa đổi ngay khi duyệt, gỡ hay sửa ngày/phạm vi.
   const fingerprint = activeRows.map(r => [r.active_revision,r.document_title,r.revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
-  return retrievalCache.get(question, [universityDate(), fingerprint], async () => {
+  return retrievalCache.get(question.trim().replace(/\s+/g, " "), [universityDate(), fingerprint], async () => {
   // Mở rộng cách diễn đạt và tách khóa/mã ngành nhằm hỗ trợ cả từ khóa lẫn ngữ nghĩa.
   const query = expand(question),
     cohorts = questionCohorts(question),
     majorCodes = questionMajorCodes(question);
-  const terms = [...new Set(query.match(/[a-z0-9]{2,}/g) || [])]
-    .filter(
-      (t) =>
-        ![
-          "la",
-          "gi",
-          "em",
-          "toi",
-          "the",
-          "and",
-          "can",
-          "what",
-          "how",
-          "cho",
-          "cua",
-          "bao",
-          "nhieu",
-          "xin",
-          "minh",
-          "duoc",
-          "voi",
-        ].includes(t),
-    )
-    .slice(0, 36);
-  // Tìm từ khóa song song với embedding vì hai nhánh không phụ thuộc kết quả của nhau.
-  const lexicalSearch = terms.length
-    ? rows<{ id: string }>(
-        `SELECT id FROM chunks_fts WHERE chunks_fts MATCH ? ORDER BY bm25(chunks_fts) LIMIT 100`,
-        terms.map((t) => `"${t}"`).join(" OR "),
-      )
-    : Promise.resolve([]);
-  const semanticSearch = process.env.RAG_LEXICAL_ONLY === "true"
-    ? Promise.resolve([])
-    : queryVectors
-        .get(question, async () => (await embedTexts([question], "query"))[0])
-        .then(async (queryVector) =>
-          (await vectors()).query({
-            indexName: vectorIndex,
-            queryVector,
-            topK: 100,
-            filter: { revisionId: { $in: active } },
-          }),
-        );
-  const [lexical, semantic] = await Promise.all([lexicalSearch, semanticSearch.catch(() => [])]);
-  // Cộng điểm theo thứ hạng; hai bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
-  const scores = new Map<string, number>();
-  lexical.forEach((r, i) => scores.set(r.id, 1 / (40 + i)));
-  // Chỉ cộng điểm cho kết quả vector đạt ngưỡng tối thiểu; điểm này không phải xác suất đúng.
-  semantic.forEach((r, i) => {
-    if (r.score >= 0.66)
-      scores.set(r.id, (scores.get(r.id) || 0) + 1 / (40 + i));
-  });
-  const semanticScores = new Map(semantic.map((r) => [r.id, r.score]));
-  const candidates: Evidence[] = [];
-  // Ghép điểm hai cách tìm, rồi đọc lại các đoạn thuộc phiên bản đang hoạt động.
-  const matchedIds = [...scores.keys()];
-  const matched = matchedIds.length
-    ? await rows<ChunkRow>(
-        `${select} AND c.id IN (${matchedIds.map(() => "?").join(",")})`,
-        ...matchedIds,
-      )
-    : [];
-  const byId = new Map(matched.map((c) => [c.id, c]));
+  const terms = searchTerms(query);
   // Khi người hỏi ghi nguyên tên nguồn, giữ vài đoạn từ nguồn đó dù tìm toàn kho bị lấn bởi tài liệu dài.
   const normalizedQuestion = ` ${titleWords(question)} `;
   const named = activeRows.map((source) => ({
@@ -333,11 +393,56 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       .sort((a, b) => b.length - a.length)[0],
   })).filter((source) => source.name).sort((a, b) => b.name.length - a.name.length).slice(0, 2);
   const namedRevisions = new Set(named.map((source) => source.revision));
+  const lexicalSearch = lexicalCandidates(terms, active, 100, "lexical_sql");
+  const namedFacets = named.length === 1 ? normalize(question).split(/[?;]+/)
+    .map(part => documentEvidenceWords(titleWords(part).replace(named[0].name, "")).trim())
+    .filter(part => searchTerms(part).length >= 3).slice(0, 3) : [];
+  const scopedSearch = Promise.all(namedFacets.map(facet =>
+    lexicalCandidates(searchTerms(facet), [named[0].revision], 25, "named_facets_sql")));
+  const semanticSearch = process.env.RAG_LEXICAL_ONLY === "true"
+    ? Promise.resolve([])
+    : queryVectors
+        .get(question.trim().replace(/\s+/g, " "), async () =>
+          timeChatStage("search", "query_embedding", async () => (await embedTexts([question], "query"))[0]),
+        )
+        .then(queryVector => timeChatStage("search", "dense_index", async () =>
+          (await vectors()).query({
+            indexName: vectorIndex,
+            queryVector,
+            topK: 100,
+            filter: { revisionId: { $in: active } },
+          }),
+        ));
+  const [lexical, semantic, scoped] = await Promise.all([lexicalSearch, semanticSearch.catch(() => []), scopedSearch]);
+  // Cộng điểm theo thứ hạng; hai bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
+  const scores = new Map<string, number>();
+  lexical.forEach((r, i) => scores.set(r.id, 1 / (40 + i)));
+  // Chỉ cộng điểm cho kết quả vector đạt ngưỡng tối thiểu; điểm này không phải xác suất đúng.
+  semantic.forEach((r, i) => {
+    if (r.score >= 0.66)
+      scores.set(r.id, (scores.get(r.id) || 0) + 1 / (40 + i));
+  });
+  for (const shortlist of scoped)
+    shortlist.forEach(({ id }, i) => scores.set(id, Math.max(scores.get(id) || 0, 1 / (70 + i))));
+  const semanticScores = new Map(semantic.map((r) => [r.id, r.score]));
+  const candidates: Evidence[] = [];
+  // Ghép điểm hai cách tìm, rồi đọc lại các đoạn thuộc phiên bản đang hoạt động.
+  const matchedIds = [...scores.keys()];
+  const matched = matchedIds.length
+    ? await timeChatStage("search", "candidate_sql", () => rows<ChunkRow>(
+        `${select} AND c.id IN (${matchedIds.map(() => "?").join(",")})`,
+        ...matchedIds,
+      ))
+    : [];
+  const byId = new Map(matched.map((c) => [c.id, c]));
   const sectionHint = question.split(" — ").slice(1).join(" — ").trim();
+  const article = normalize(question).match(/\b(?:dieu|article)\s+(\d+)\b/)?.[1];
+  const pageMention = normalize(question).match(/\b(?:trang|page)\s+(\d{1,4})\b/);
+  const requestedPage = pageMention ? Number(pageMention[1]) : 0;
   const namedChunks = await Promise.all(named.map(({ revision }) =>
     rows<ChunkRow>(
-      `${select} AND c.revision_id=? ORDER BY CASE WHEN c.section=? THEN 0 ELSE 1 END,c.page,c.rowid LIMIT 5`,
-      revision, sectionHint,
+      `${select} AND c.revision_id=? ORDER BY CASE WHEN c.page<=? AND c.page_end>=? THEN 0 WHEN c.section=? OR c.section LIKE ? THEN 1 ELSE 2 END,c.page,c.rowid LIMIT 5`,
+      revision, requestedPage, requestedPage, sectionHint, article ? `Điều ${article}.%` : "",
     ),
   ));
   for (const chunks of namedChunks) {
@@ -349,10 +454,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
   // Tìm riêng dòng có mã ngành chính xác để không bỏ sót khi dòng nằm ngoài top 100.
   // Câu hỏi diễn đạt lại vẫn có thể tìm được mã nếu dữ liệu nguồn thực sự chứa mã đó.
   if (tuitionQuestion(question) && majorCodes.length) {
-    const exact = await rows<ChunkRow>(
-      `${select} AND (${majorCodes.map(() => "c.text LIKE ?").join(" OR ")})`,
-      ...majorCodes.map((code) => `%| ${code.toUpperCase()} |%`),
-    );
+    const exact = await exactTuitionRows(majorCodes);
     for (const c of exact) {
       byId.set(c.id, c);
       scores.set(c.id, (scores.get(c.id) || 0) + 0.2);
@@ -363,6 +465,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
     const c = byId.get(chunkId);
     if (!c || !usable(c, question) || !matchesCapstone(question, c.title, c.text)) continue;
     const namedSource = namedRevisions.has(c.revision_id);
+    const namedPage = namedSource && c.page <= requestedPage && c.page_end >= requestedPage;
     if (
       tuitionQuestion(question) &&
       cohorts.length &&
@@ -406,16 +509,14 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       scope: c.scope + (c.effective_from && c.effective_until ? "" : " [Chưa xác minh đầy đủ thời hạn hiệu lực; không khẳng định đang có hiệu lực.]"),
       ...(c.source_url ? { url: c.source_url } : {}),
       mime: c.mime,
-      score: score + exactBoost + (namedSource ? 0.06 : 0)
+      namedDocument: namedSource,
+      score: score + exactBoost + (!isTableExcerpt(c.text) && !namedPage ? Math.min(0.02, webRelevance(c.text, question) * 0.0008) : 0) + (namedPage ? 0.14 : namedSource ? 0.06 : 0)
         + (lexicalHits >= 2 && c.mime === "application/pdf" ? 0.004 : 0)
         + (sourceValidityAt(validity(c), today) === "current" ? 0.006 : 0),
       ...validity(c),
     });
   }
   // Nếu người dùng nêu số điều, ưu tiên đoạn thuộc đúng điều đó trong tập đã tìm được.
-  const article = normalize(question).match(
-    /\b(?:dieu|article)\s+(\d+)\b/,
-  )?.[1];
   if (article) {
     for (const candidate of candidates)
       if (new RegExp(`^dieu ${article}\\.`).test(normalize(candidate.section)))
@@ -435,7 +536,18 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
     if (!old || old < c.issued_on) newest.set(c.scope_key, c.issued_on);
   }
   const preferred = candidates.filter(c => !c.scopeKey || !c.issuedOn || !c.effectiveFrom || !c.effectiveUntil || !newest.has(c.scopeKey) || c.issuedOn === newest.get(c.scopeKey));
-  const chosen = preferRecentWithinScope(preferred).slice(0, 10);
+  const sorted = preferRecentWithinScope(preferred);
+  const facets = namedFacets.length > 1 && !requestedPage && !article && !tuitionQuestion(question)
+    ? namedFacets.flatMap((facet, index) => {
+        const ids = new Set(scoped[index].map(item => item.id));
+        const ranked = sorted.filter(item => ids.has(item.chunkId) && !isTableExcerpt(item.text))
+          .map(item => ({ item, score: webRelevance(documentEvidenceWords(item.text), facet) }))
+          .filter(item => item.score >= 5)
+          .sort((a, b) => b.score - a.score);
+        return ranked.length ? [ranked[0].item] : [];
+      })
+    : [];
+  const chosen = [...new Map([...facets, ...sorted].map(item => [item.chunkId, item])).values()].slice(0, 10);
   // Bổ sung đoạn tiếp theo khi điều khoản vắt qua trang; chỉ lấy từ cùng phiên bản đang công bố.
   const anchors = chosen.filter((item) => item.section && !isTableExcerpt(item.text));
   const continuations = anchors.length
@@ -479,43 +591,13 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
         text: continuation.text,
       });
   }
-  // Include binding transition provisions alongside the general regulation.
-  if (chosen.some((c) => c.title === "Quy chế đào tạo trình độ đại học")) {
-    const transition = (
-      await rows<ChunkRow>(
-        `${select} AND d.title='Quy chế đào tạo trình độ đại học' AND c.page>=23 ORDER BY c.page,c.id`,
-      )
-    ).filter(c => usable(c, question)).filter((c) =>
-      /Điều 27|áp dụng đối với khóa|khóa tuyển sinh|chuyển tiếp/.test(c.text),
-    );
-    for (const c of transition.slice(0, 2))
-      if (!chosen.some((x) => x.chunkId === c.id))
-        chosen.push({
-          id: "",
-          chunkId: c.id,
-          documentId: c.document_id,
-          revisionId: c.revision_id,
-          title: c.title,
-          version: c.version,
-          page: c.page,
-          pageEnd: c.page_end,
-          section: c.section,
-          text: c.text,
-          scope: c.scope + (c.effective_from && c.effective_until ? "" : " [Chưa xác minh đầy đủ thời hạn hiệu lực; không khẳng định đang có hiệu lực.]"),
-          ...validity(c),
-          score: 0,
-        });
-  }
-  const revisionIds = [...new Set(chosen.map((item) => item.revisionId))];
-  if (!revisionIds.length) return [];
-  const pageRows = await rows<{ id: string; pages_json: string | null }>(
-    `SELECT id, pages_json FROM revisions WHERE id IN (${revisionIds.map(() => "?").join(",")})`,
-    ...revisionIds,
-  );
-  const parents = new Map<string, SourcePage[]>(
-    pageRows.map((revision) => [revision.id, JSON.parse(revision.pages_json || "[]")]),
-  );
-  return withPageContext(chosen, parents).map((c, i) => ({
+  const parents = await timeChatStage("search", "parent_pages_sql", () => documentPages(
+    chosen.filter(item => !isTableExcerpt(item.text)).map(item => ({
+      revisionId: item.revisionId, first: article ? Math.max(1, item.page - 1) : item.page,
+      last: article ? item.pageEnd + 3 : item.pageEnd,
+    })),
+  ));
+  return withPageContext(chosen, parents, article).map((c, i) => ({
     ...c,
     id: `S${i + 1}`,
   }));

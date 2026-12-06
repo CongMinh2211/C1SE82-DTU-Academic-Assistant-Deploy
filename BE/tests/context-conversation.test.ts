@@ -285,3 +285,64 @@ test("lịch học kì viết tắt có đúng đợt và ngay lượt sau tra �
   assert.match(quickConversation("bạn tên gì?") ?? "", /Trợ lý học vụ DTU/);
   assert.equal(quickConversation("bạn tên gì? học phí kỳ này"), null);
 });
+
+test("a personal report and a bare course type can carry a later cohort without repeating the question", async () => {
+  const { rewriteAcademicFollowUp } = await import("../rag/context");
+  const history = [
+    { role: "user" as const, content: "tôi rớt 2 môn rồi" },
+    { role: "assistant" as const, content: "Môn bắt buộc hay tự chọn?" },
+    { role: "user" as const, content: "môn tự chọn á" },
+    { role: "assistant" as const, content: "Xem quy định về môn cùng nhóm." },
+  ];
+  const next = rewriteAcademicFollowUp("K28 công nghệ phần mềm", history);
+  assert.match(next ?? "", /rớt 2 môn.*tự chọn.*K28/);
+  assert.equal(rewriteAcademicFollowUp("lịch thi IELTS tháng 5", history), null);
+});
+
+test("colloquial requests route capability lookup and academic retake without requiring the model", async () => {
+  const { answerQuestion } = await import("../rag/answer");
+  assert.equal((await answerQuestion("ban lam dc gi", [], false)).reason, "capabilities");
+  const question = "tôi rớt 1 môn rồi";
+  const retake = await answerQuestion(question, [], false);
+  assert.equal(retake.status, "answered");
+  assert.match(retake.content, /Môn bạn vừa rớt là môn bắt buộc hay tự chọn\?/);
+  const elective = await answerQuestion("môn tự chọn á", [
+    { role: "user", content: question },
+    { role: "assistant", content: retake.content, status: retake.status, citations: retake.citations },
+  ], false);
+  assert.match(elective.content, /môn tương đương/);
+  assert.match(elective.citations[0].section, /Điều 12/);
+});
+
+test("a dated fee notice never falls through to another term's directory link", async () => {
+  const { portalAnswer } = await import("../rag/portal");
+  assert.equal(portalAnswer("Xem cách nộp học phí học kỳ 2 năm học 2025–2026"), null);
+  assert.equal(portalAnswer("xin link nộp học phí học kỳ hè"), null);
+  assert.ok(portalAnswer("Nộp học phí thế nào?"));
+});
+test("calculator respects parentheses and rejects incomplete or unsafe input", async () => {
+  const { calculateExpression } = await import("../rag/calculator");
+  assert.match(calculateExpression("(7 + 11) / (2 - 5)") ?? "", /= -6$/);
+  assert.equal(calculateExpression("(7 + 11 / 2"), undefined);
+  assert.equal(calculateExpression("2(4 + 5)"), undefined);
+  assert.equal(calculateExpression("6 / (2 - 2)"), undefined);
+});
+
+test("academic shorthand keeps the full Vietnamese noun phrase", async () => {
+  const { expandAcademicShorthand } = await import("../rag/academic-shorthand");
+  assert.equal(expandAcademicShorthand("đăng ký môn học ở trường"),"đăng ký học phần ở trường");
+  assert.equal(expandAcademicShorthand("dang ky mon hoc o truong"),"đăng ký học phần o truong");
+});
+
+test("graduation progress carries missed credits and language across course and programme details", async () => {
+  const { reviewedGraduationProgress } = await import("../rag/reviewed-dtu-answer");
+  const first = "Còn nợ mấy học phần, chưa đạt chuẩn đầu ra tiếng Anh, em xét tốt nghiệp đợt tới được không?";
+  const details = "K30 PSU, có môn bắt buộc và môn tự chọn";
+  const answer = reviewedGraduationProgress(details, [{ role: "user", content: first }]);
+  assert.equal(answer?.diagnostic?.kind, "partial");
+  assert.match(answer?.content || "", /K30 PSU/);
+  assert.match(answer?.content || "", /học lại đúng môn/);
+  assert.match(answer?.content || "", /chuẩn ngoại ngữ/);
+  assert.deepEqual(answer?.citations.map(c => c.page), [27, 11]);
+  assert.equal(reviewedGraduationProgress(details, [{ role: "user", content: first }, { role: "user", content: "Em hỏi lịch thi kỳ khác" }]), null);
+});

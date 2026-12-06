@@ -3,6 +3,9 @@ import { send } from "@vercel/queue";
 import { db, row, rows, now, audit } from "./db";
 import { extract, type Revision } from "./knowledge";
 import { chunkPages } from "./rag/parser";
+import { storeDocumentPages } from "./rag/document-pages";
+import { storeTuitionRows } from "./rag/tuition-index";
+import { storeScheduleIndex } from "./rag/schedule-index";
 import { embedTexts } from "./rag/embeddings";
 import { vectors, vectorIndex } from "./rag/vectors";
 
@@ -102,6 +105,9 @@ export async function cloudIndexStep(revisionId: string): Promise<boolean> {
             )
             .run(...batch.flatMap((c) => [c.id, c.searchText]));
         }
+        await storeDocumentPages(revision.id, pages);
+        await storeScheduleIndex(revision, pages);
+        await storeTuitionRows(revision, chunks);
         await db()
           .prepare("UPDATE revisions SET pages_json=?,chunk_count=? WHERE id=?")
           .run(JSON.stringify(pages), chunks.length, revisionId);

@@ -1,0 +1,3 @@
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS expected_answer TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS review_json TEXT;
+ALTER TABLE traces ADD COLUMN IF NOT EXISTS quality_json TEXT;

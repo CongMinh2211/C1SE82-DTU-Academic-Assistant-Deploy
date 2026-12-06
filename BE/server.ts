@@ -57,6 +57,12 @@ server.headersTimeout = 30000;
 server.listen(port, process.env.API_HOST || "127.0.0.1", () => {
   console.log(`Backend sẵn sàng tại cổng ${port}`);
   import("./quick-google").then((m) => m.ensureAuthTables()).catch(() => {});
+  if (process.env.RAILWAY_ENVIRONMENT_ID && process.env.DATABASE_URL) {
+    void import("./rag/backfill-document-indexes")
+      .then(({ backfillDocumentIndexes }) => backfillDocumentIndexes())
+      .then(outcome => console.info("document_index_backfill", JSON.stringify(outcome)))
+      .catch(error => console.error("document_index_backfill_failed", error instanceof Error ? error.name : "unknown"));
+  }
   if (process.env.IN_PROCESS_INDEX_WORKER === "true") {
     const tick = async () => {
       try { const { runNextJob } = await import("./knowledge"); await runNextJob(); }

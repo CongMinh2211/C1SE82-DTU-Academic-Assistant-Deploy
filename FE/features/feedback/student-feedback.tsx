@@ -15,7 +15,7 @@ export function StudentFeedback() {
   const t = (text: string) => studentPageText(language, text);
   const params = useSearchParams(),
     router = useRouter();
-  const [rating, setRating] = useState(0),
+  const [rating, setRating] = useState(() => params.get("rating") === "helpful" ? 5 : params.get("rating") === "unhelpful" ? 2 : 0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const feedbackId = params.get("feedback");
@@ -52,6 +52,7 @@ export function StudentFeedback() {
           rating,
           category: data.get("category"),
           content: data.get("content"),
+          expectedAnswer: data.get("expectedAnswer") ?? undefined,
         }),
       });
       router.push(`${routes.sent}?id=${result.id}`);
@@ -107,6 +108,10 @@ export function StudentFeedback() {
             <label className="field">
               <span>{t("Loại phản hồi")}</span>
               <Select name="category">
+                <option value="Hiểu sai ý định">Hiểu sai ý định</option>
+                <option value="Mất ngữ cảnh">Mất ngữ cảnh</option>
+                <option value="Trả lời chậm">Trả lời chậm</option>
+                <option value="Cách trình bày">Cách trình bày</option>
                 <option value="Nội dung câu trả lời">{t("Nội dung câu trả lời")}</option>
                 <option value="Nguồn trích dẫn">{t("Nguồn trích dẫn")}</option>
                 <option value="Thiếu thông tin">{t("Thiếu thông tin")}</option>
@@ -119,12 +124,17 @@ export function StudentFeedback() {
                 className="input"
                 name="content"
                 rows={6}
-                minLength={5}
+                minLength={rating >= 4 && messageId ? undefined : 5}
                 maxLength={3000}
-                required
+                required={!(rating >= 4 && messageId)}
                 placeholder={t("Mô tả điểm cần kiểm tra hoặc điều bạn thấy hữu ích…")}
               />
             </label>
+            {messageId && <label className="field">
+              <span>{t("Câu trả lời bạn mong muốn")}</span>
+              <textarea className="input" name="expectedAnswer" rows={3} maxLength={5000}
+                placeholder={t("Nêu ý còn thiếu hoặc nguồn bạn muốn đối chiếu, nếu có.")} />
+            </label>}
             {error && (
               <p className="form-error" role="alert">
                 {error}

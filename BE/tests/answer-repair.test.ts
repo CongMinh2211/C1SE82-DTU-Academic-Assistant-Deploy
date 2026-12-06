@@ -221,3 +221,15 @@ test("two applicable sources that disagree cannot justify a single asserted amou
       assert.match(reply.content, /200 đơn vị/);
     });
 });
+
+test("a missing-evidence draft can show an original published excerpt without verifying its prose", async () => {
+  const published = { ...evidence[0], mime: "application/pdf", scope: "Phiên bản đã công bố" };
+  await withProvider([{ status: "insufficient", claims: [], followUp: "Fake contact 999" }], async calls => {
+    const result = await groundAnswer("Mức thử nghiệm bao nhiêu?", [], [published]);
+    assert.equal(calls(), 1);
+    assert.equal(result.status, "insufficient");
+    assert.match(result.content, /100 đơn vị/);
+    assert.doesNotMatch(result.content, /999/);
+    assert.equal(result.citations[0].quote, published.text);
+  });
+});

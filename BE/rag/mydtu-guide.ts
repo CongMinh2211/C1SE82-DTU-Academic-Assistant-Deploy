@@ -28,7 +28,7 @@ export function guidePage(question: string) {
   }
   // Ba thao tác này thường được gọi tên trực tiếp, không nhất thiết kèm tên myDTU.
   const how =
-    /\b(?:cach|huong dan|the nao|lam sao|o dau|nhu the nao|lam gi|sao|truy cap)\b/.test(
+    /\b(?:cach|huong dan|the nao|lam sao|o dau|nhu the nao|lam gi|sao|truy cap|menu nao|muc nao)\b/.test(
       q,
     ) ||
     /^(?:khai bao ngoai tru|dang ky ngoai tru|danh gia giang vien|khao sat giang vien|danh gia ren luyen|cham ren luyen)[?.! ]*$/.test(
@@ -94,6 +94,10 @@ export async function mydtuGuideAnswer(
   // Nếu câu hỏi không thuộc các mục đã đối chiếu, để đường truy xuất tổng quát xử lý.
   const target = guidePage(question);
   if (!target) return null;
+  const key = normalize(question);
+  const explicitlyHistorical = /\b2021\b/.test(key) && /\bmy ?dtu\b/.test(key);
+  // A guide without an effective period supports its own contents, not a promised current procedure.
+  if (!explicitlyHistorical && /\b(?:hien nay|moi nhat|hien tai|today|current|latest|20(?!21)\d{2})\b/.test(key)) return null;
   // Tìm đoạn thuộc đúng trang và phiên bản PDF đang công bố, không dùng bản nháp.
   const source = await row<{
     id: string;
@@ -112,7 +116,8 @@ export async function mydtuGuideAnswer(
     "Hướng dẫn sử dụng myDTU cho sinh viên - 2021",
     target.page,
   );
-  if (!source || !currentlyUsable(source) || !(await isPreferredSource(source, question))) return null;
+  if (!source || !currentlyUsable(source)) return null;
+  if (!explicitlyHistorical && source.scope_key && !(await isPreferredSource(source, question))) return null;
   // Tạo trích dẫn để giao diện mở đúng trang tài liệu gốc.
   const refs = [
     {

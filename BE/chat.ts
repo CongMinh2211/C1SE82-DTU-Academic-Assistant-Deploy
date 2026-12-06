@@ -1,5 +1,5 @@
 // Mục đích file: Xử lý một lượt chat: xác thực, lưu hội thoại, gọi tra cứu và lưu kết quả cùng trích dẫn.
-import { notifyChatFinished } from "./chat-events";
+import { notifyChatFinished, notifyChatProgress } from "./chat-events";
 import { z } from "zod";
 import { db, row, rows, now, id } from "./db";
 import { HttpError, jsonBody, rateLimit, sameOrigin, session } from "./http";
@@ -8,7 +8,7 @@ import type { Message } from "@/lib/contracts";
 import { attachBankDetails } from "./rag/fee-bank-details";
 import { modelDeadline } from "./rag/model";
 import { isEnglish } from "./rag/dialogue";
-import { withChatTiming } from "./rag/chat-timing";
+import { qualitySnapshot, withChatTiming } from "./rag/chat-timing";
 import { diagnoseAnswer, traceDiagnostic, traceWithDiagnostic } from "./answer-diagnostic";
 type StoredMessage = Omit<Message, "citations"> & {
   citations_json: string;
@@ -153,6 +153,7 @@ export async function chat(request: Request) {
   const background = input.background && !process.env.VERCEL;
   const clientSignal = background ? undefined : request.signal;
   const finish = () => withChatTiming(input.requestId, async (timing) => {
+    notifyChatProgress(input.requestId, "understanding");
     const started = Date.now();
     const budgetMs = previous.length > 12 || input.question.length > 200 ? 44000 : 35000;
     const deadline = modelDeadline(budgetMs, clientSignal);
@@ -193,6 +194,7 @@ export async function chat(request: Request) {
         clientSignal,
         budgetMs - (Date.now() - started),
       )).text;
+      notifyChatProgress(input.requestId, "saving");
       const qualityNote = answer.review
         ? `;review:${JSON.stringify({
             attempt: answer.review.attempt,
@@ -218,7 +220,7 @@ export async function chat(request: Request) {
           );
         await db()
           .prepare(
-            "UPDATE traces SET status=?,retrieval_json=?,model=?,latency_ms=?,reason=? WHERE id=?",
+            "UPDATE traces SET status=?,retrieval_json=?,model=?,latency_ms=?,reason=?,quality_json=? WHERE id=?",
           )
           .run(
             answer.status,
@@ -230,6 +232,7 @@ export async function chat(request: Request) {
                 : "ai-provider",
             Date.now() - started,
             traceWithDiagnostic(`${answer.reason};web:${answer.webStatus};coverage:${answer.webCoverage || "none"}${qualityNote}${answer.validationErrors?.length ? `;validation:${answer.validationErrors.join(",")}` : ""}`, diagnostic),
+            JSON.stringify(qualitySnapshot(timing, { citations: answer.citations.length, verified: !!answer.review?.complete })),
             traceId,
           );
         await db()
@@ -251,16 +254,17 @@ export async function chat(request: Request) {
         );
       await db()
         .prepare(
-          "UPDATE traces SET status='error',reason=?,latency_ms=? WHERE id=?",
+          "UPDATE traces SET status='error',reason=?,latency_ms=?,quality_json=? WHERE id=?",
         )
         .run(
           traceWithDiagnostic(timing.reason, { kind: "processing_failed" }),
           Date.now() - started,
+          JSON.stringify(qualitySnapshot(timing)),
           traceId,
         );
       return await conversationDetail(conversationId, user.id);
     }
-  });
+  }, stage => notifyChatProgress(input.requestId, stage));
   const run = finish().finally(() => notifyChatFinished(input.requestId));
   if (!background) return run;
   void run.catch(() => console.error("background_chat_persistence_failed"));

@@ -42,5 +42,101 @@
     "section": "CMU-IS 451",
     "quote": "Course Number: CMU-IS 451. Number of Credit Hours: 3 Credits.",
     "scope": "Chương trình Hệ thống Thông tin Quản lý chuẩn CMU."
+  },
+  "softwareArchitecture": {
+    "label": "Software Architecture and Design",
+    "url": "https://is.duytan.edu.vn/en/programs/software-engineering/course-description-bachelor-degree-in-software-engineering/software-engineering-courses-core-description-s5x",
+    "title": "Mô tả học phần cốt lõi ngành Kỹ thuật Phần mềm DTU",
+    "section": "CMU-SE 403",
+    "quote": "how to design and do documentation, how to create architecture, how to evaluate the architecture",
+    "scope": "Kỹ thuật Phần mềm chuẩn CMU",
+    "catalog": {
+      "name": "Software Architecture and Design",
+      "program": "Kỹ thuật Phần mềm chuẩn CMU",
+      "code": "CMU-SE 403",
+      "credits": 4,
+      "prerequisite": "CMU-CS 311, CMU-SE 214",
+      "description": "Học cách thiết kế, lập tài liệu và đánh giá kiến trúc phần mềm, đồng thời tìm hiểu vai trò của kiến trúc trong quá trình phát triển hệ thống.",
+      "url": "https://is.duytan.edu.vn/en/programs/software-engineering/course-description-bachelor-degree-in-software-engineering/software-engineering-courses-core-description-s5x",
+      "excerpt": "how to design and do documentation, how to create architecture, how to evaluate the architecture",
+      "topics": [
+        {
+          "title": "Vai trò và mục tiêu của kiến trúc",
+          "practice": "Chọn một ứng dụng quen thuộc, xác định yêu cầu chính và giải thích quyết định kiến trúc nào giúp đáp ứng yêu cầu đó."
+        },
+        {
+          "title": "Thiết kế và tài liệu kiến trúc",
+          "practice": "Vẽ sơ đồ thành phần cho ứng dụng đã chọn. Viết ngắn trách nhiệm, giao diện và lý do chọn cách phân chia."
+        },
+        {
+          "title": "Đánh giá kiến trúc",
+          "practice": "Đặt hai phương án cạnh nhau và so sánh theo khả năng bảo trì, hiệu năng hoặc độ tin cậy. Giải thích đánh đổi."
+        }
+      ]
+    }
+  },
+  "requirementsEngineering": {
+    "label": "Requirements Engineering",
+    "url": "https://is.duytan.edu.vn/en/programs/software-engineering/course-description-bachelor-degree-in-software-engineering/software-engineering-courses-core-description-s5x",
+    "title": "Mô tả học phần cốt lõi ngành Kỹ thuật Phần mềm DTU",
+    "section": "CMU-SE 214",
+    "quote": "elicitation, analysis, specification, documentation, validation, verification",
+    "scope": "Kỹ thuật Phần mềm chuẩn CMU",
+    "catalog": {
+      "name": "Requirements Engineering",
+      "program": "Kỹ thuật Phần mềm chuẩn CMU",
+      "code": "CMU-SE 214",
+      "credits": 3,
+      "prerequisite": "Đã đạt trình độ năm hai trở lên",
+      "description": "Học cách thu thập, phân tích, đặc tả, kiểm tra và quản lý thay đổi yêu cầu phần mềm.",
+      "url": "https://is.duytan.edu.vn/en/programs/software-engineering/course-description-bachelor-degree-in-software-engineering/software-engineering-courses-core-description-s5x",
+      "excerpt": "elicitation, analysis, specification, documentation, validation, verification",
+      "topics": [
+        {
+          "title": "Thu thập và phân tích yêu cầu",
+          "practice": "Chọn một ứng dụng sinh viên và viết năm câu hỏi phỏng vấn. Phân nhóm những yêu cầu thu được."
+        },
+        {
+          "title": "Đặc tả và xác nhận yêu cầu",
+          "practice": "Viết một đặc tả ngắn cùng tiêu chí chấp nhận. Nhờ người khác thử tìm chỗ mơ hồ."
+        },
+        {
+          "title": "Quản lý thay đổi yêu cầu",
+          "practice": "Chọn một yêu cầu thay đổi, liệt kê phần bị ảnh hưởng và cập nhật tiêu chí kiểm tra."
+        }
+      ]
+    }
+  },
+  "softwareTesting": {
+    "label": "Software Testing",
+    "url": "https://is.duytan.edu.vn/en/programs/software-engineering/course-description-bachelor-degree-in-software-engineering/software-engineering-courses-core-description-s5x",
+    "title": "Mô tả học phần cốt lõi ngành Kỹ thuật Phần mềm DTU",
+    "section": "CMU-SE 303",
+    "quote": "practical software testing goals",
+    "scope": "Kỹ thuật Phần mềm chuẩn CMU",
+    "catalog": {
+      "name": "Software Testing",
+      "program": "Kỹ thuật Phần mềm chuẩn CMU",
+      "code": "CMU-SE 303",
+      "credits": 3,
+      "prerequisite": "CMU-CS 303",
+      "description": "Tìm hiểu mục tiêu, cách tiếp cận và công cụ kiểm thử qua các giai đoạn của vòng đời kiểm thử phần mềm.",
+      "url": "https://is.duytan.edu.vn/en/programs/software-engineering/course-description-bachelor-degree-in-software-engineering/software-engineering-courses-core-description-s5x",
+      "excerpt": "practical software testing goals",
+      "topics": [
+        {
+          "title": "Mục tiêu kiểm thử và ca kiểm thử",
+          "practice": "Chọn một tính năng nhỏ và viết các ca cho luồng chính, trường hợp biên và đầu vào sai."
+        },
+        {
+          "title": "Thực hành kiểm thử bằng công cụ",
+          "practice": "Chạy bộ ca thử với một công cụ mã nguồn mở phù hợp. Ghi lại kết quả kỳ vọng và kết quả thực tế."
+        },
+        {
+          "title": "Phân tích kết quả",
+          "practice": "Viết báo cáo lỗi có bước tái hiện và chọn các ca ưu tiên để kiểm thử hồi quy."
+        }
+      ]
+    }
   }
 }

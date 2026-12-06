@@ -22,6 +22,7 @@ export type Citation = {
   assessment?: string;
   discoveredBy?: string;
 };
+export type ChatStage = "understanding" | "searching" | "drafting" | "verifying" | "saving";
 export type Message = {
   id: string;
   role: "user" | "assistant";
@@ -71,6 +72,7 @@ export type JobRecord = {
   created_at: string;
 };
 export type FaqRecord = {
+  from_feedback?: number;
   id: string;
   question: string;
   answer: string;
@@ -98,4 +100,7 @@ export type FeedbackRecord = {
   question?: string;
   answer_content?: string;
   answer_citations?: string;
+  expected_answer?: string | null;
+  review_json?: string | null;
+  quality_trace?: import("./chat-quality").ChatQualityTrace | null;
 };

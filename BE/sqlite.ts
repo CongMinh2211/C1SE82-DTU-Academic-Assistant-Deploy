@@ -82,12 +82,43 @@ export function db() {
       UNIQUE(document_id, version)
     );
     -- Lưu các đoạn nội dung trích từ tài liệu kèm trang và mục để tìm kiếm, tạo câu trả lời và trích dẫn nguồn.
+    CREATE TABLE IF NOT EXISTS document_pages (
+      revision_id TEXT NOT NULL REFERENCES revisions(id) ON DELETE CASCADE,
+      page INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      ocr INTEGER NOT NULL CHECK (ocr IN (0,1)),
+      PRIMARY KEY (revision_id,page)
+    );
+    CREATE TABLE IF NOT EXISTS exam_schedule_indexes (
+      revision_id TEXT PRIMARY KEY REFERENCES revisions(id) ON DELETE CASCADE,
+      complete INTEGER NOT NULL CHECK (complete IN (0,1)),
+      page_count INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS exam_schedule_rows (
+      revision_id TEXT NOT NULL REFERENCES exam_schedule_indexes(revision_id) ON DELETE CASCADE,
+      row_number INTEGER NOT NULL,
+      course TEXT NOT NULL,
+      entry_json TEXT NOT NULL,
+      PRIMARY KEY (revision_id,row_number)
+    );
+    CREATE INDEX IF NOT EXISTS exam_schedule_exact ON exam_schedule_rows(course,revision_id);
     CREATE TABLE IF NOT EXISTS chunks (
       id TEXT PRIMARY KEY, revision_id TEXT NOT NULL REFERENCES revisions(id),
       document_id TEXT NOT NULL REFERENCES documents(id), page INTEGER NOT NULL,
       page_end INTEGER NOT NULL, section TEXT NOT NULL, text TEXT NOT NULL,
       search_text TEXT NOT NULL, metadata_json TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS tuition_table_rows (
+      chunk_id TEXT PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+      revision_id TEXT NOT NULL REFERENCES revisions(id) ON DELETE CASCADE,
+      major_code TEXT NOT NULL,
+      major_name TEXT NOT NULL,
+      credit_amount TEXT NOT NULL,
+      semester_amount TEXT NOT NULL,
+      notes TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS tuition_table_exact ON tuition_table_rows(major_code,revision_id);
+    CREATE INDEX IF NOT EXISTS tuition_table_revision ON tuition_table_rows(revision_id);
     CREATE INDEX IF NOT EXISTS chunks_revision ON chunks(revision_id);
     -- Lưu chỉ mục tìm kiếm toàn văn cho nội dung đoạn tài liệu; cấu trúc SQLite và PostgreSQL khác nhau.
     CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(id UNINDEXED, text, tokenize='unicode61 remove_diacritics 2');
@@ -151,6 +182,15 @@ export function db() {
     -- Lưu khóa phiên xử lý chat và hạn khóa theo người dùng để điều phối yêu cầu đồng thời.
     CREATE TABLE IF NOT EXISTS chat_leases (user_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
   `);
+  for (const [table, columns] of [
+    ["feedback", ["expected_answer", "review_json"]],
+    ["traces", ["quality_json"]],
+  ] as const) {
+    const existing = connection.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    for (const column of columns) {
+      if (!existing.some(item => item.name === column)) connection.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+    }
+  }
   // Nâng cấp CSDL local cũ: bổ sung nguồn cho phiên bản và sao chép URL từ tài liệu cha nếu thiếu.
   const revisionColumns = connection
     .prepare("PRAGMA table_info(revisions)")

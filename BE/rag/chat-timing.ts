@@ -1,20 +1,24 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
+import type { ChatQualityTrace } from "@/lib/chat-quality";
+import type { ChatStage } from "@/lib/contracts";
+
 type Stage = "search" | "ai" | "verify";
 type Span = { stage: Stage; step: string; offsetMs: number; ms: number; failed: boolean; error?: string };
-type Timing = { started: number; spans: Span[]; reason?: string };
+type Usage = { provider: string; model: string; inputTokens: number | null; outputTokens: number | null };
+type Timing = { started: number; spans: Span[]; usage: Usage[]; reason?: string; quality?: Pick<ChatQualityTrace, "routing" | "correction">; onStage?: (stage: ChatStage) => void };
 
 const activeTiming = new AsyncLocalStorage<Timing>();
 const milliseconds = (value: number) => Math.round(value * 1000) / 1000;
 
-export async function withChatTiming<T>(requestId: string, run: (timing: Timing) => Promise<T>): Promise<T> {
-  const timing: Timing = { started: performance.now(), spans: [] };
+export async function withChatTiming<T>(requestId: string, run: (timing: Timing) => Promise<T>, onStage?: Timing["onStage"]): Promise<T> {
+  const timing: Timing = { started: performance.now(), spans: [], usage: [], onStage };
   try {
     return await activeTiming.run(timing, () => run(timing));
   } finally {
     console.info("chat_stage_timing", JSON.stringify({
       requestId, reason: timing.reason ?? "interrupted",
-      totalMs: milliseconds(performance.now() - timing.started), spans: timing.spans,
+      totalMs: milliseconds(performance.now() - timing.started), spans: timing.spans, usage: timing.usage,
     }));
   }
 }
@@ -22,6 +26,7 @@ export async function withChatTiming<T>(requestId: string, run: (timing: Timing)
 export async function timeChatStage<T>(stage: Stage, step: string, run: () => Promise<T>): Promise<T> {
   const timing = activeTiming.getStore();
   if (!timing) return run();
+  timing.onStage?.(stage === "search" ? "searching" : stage === "verify" ? "verifying" : /^(?:plan|replan):/.test(step) ? "understanding" : "drafting");
   const start = performance.now();
   let failed = true;
   let error: string | undefined;
@@ -38,6 +43,34 @@ export async function timeChatStage<T>(stage: Stage, step: string, run: () => Pr
       ms: milliseconds(performance.now() - start), failed, error,
     });
   }
+}
+
+// Track actual provider-reported tokens. Missing usage is not zero-cost.
+export function recordModelUsage(provider: string, model: string, value: unknown) {
+  const usage = value as Record<string, unknown> | undefined;
+  const count = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
+  activeTiming.getStore()?.usage.push({
+    provider,
+    model: model.replace(/^custom\//, ""),
+    inputTokens: count(usage?.inputTokens ?? usage?.promptTokens ?? usage?.prompt_tokens),
+    outputTokens: count(usage?.outputTokens ?? usage?.completionTokens ?? usage?.completion_tokens),
+  });
+}
+
+export function recordChatQuality(patch: Pick<ChatQualityTrace, "routing" | "correction">) {
+  const timing = activeTiming.getStore();
+  if (timing) timing.quality = { ...timing.quality, ...patch };
+}
+
+export function qualitySnapshot(timing: Timing, result?: { citations: number; verified: boolean }): ChatQualityTrace {
+  const reason = timing.reason || "";
+  const failedSteps = timing.spans.filter(span => span.failed);
+  const suspectedStage =
+    reason.includes("provider") || failedSteps.some(span => /^(?:timeout|http_429|http_502|http_503)$/.test(span.error ?? "")) ? "provider" :
+    /grounding|unverified|invalid_evidence/.test(reason) ? "verification" :
+    /source_missing|no_evidence|insufficient/.test(reason) && !result?.verified ? "retrieval" :
+    reason.includes("dialogue_rejected") ? "generation" : undefined;
+  return { ...timing.quality, spans: timing.spans.slice(0, 40), usage: timing.usage.slice(0, 30), ...result, suspectedStage };
 }
 
 function errorLabel(cause: unknown): string {

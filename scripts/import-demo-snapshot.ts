@@ -52,7 +52,7 @@ try {
   }
   if (db.pragma('integrity_check',{simple:true}) !== 'ok') throw new Error('Snapshot SQLite không toàn vẹn');
   await (await getMigrations({...getAuth().options,database:pool})).runMigrations();
-  for (const file of ['001_cloud.sql','002_shared_conversations.sql','002_user_language_preferences.sql','003_revision_validity.sql','004_crawl_schedules.sql','005_feedback_notifications.sql']) await pool.query(await readFile('migrations/'+file,'utf8'));
+  for (const file of ['001_cloud.sql','002_shared_conversations.sql','002_user_language_preferences.sql','003_revision_validity.sql','004_crawl_schedules.sql','005_feedback_notifications.sql','006_chat_quality.sql']) await pool.query(await readFile('migrations/'+file,'utf8'));
   vector = new PgVector({id:'demo-import',connectionString,max:1});
   await vector.createIndex({indexName:'academic_e5_v1',dimension:384,metric:'cosine'});
   const sourceFiles=await readdir(path.join(base,'sources'));

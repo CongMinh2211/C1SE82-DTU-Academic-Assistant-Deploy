@@ -40,7 +40,11 @@ const server = createServer(async (req,res) => {
   let input: Payload = {};
   try { input = JSON.parse(content); } catch { /* the test will fail on unexpected protocol */ }
   let out: unknown;
-  if (input.ALL_EVIDENCE) {
+  if (input.question === "Bạn lấy thông tin ở hai tài liệu nào trong phần so sánh?") {
+    planCalls++;
+    out={mode:"sources",relation:"continue",tool:"dialogue",reply:"",sourceTurn:2,
+      context:{topic:"QA",cohort:"",major:"",program:"",academicYear:""},resolvedQuestion:input.question,searchQueries:[]};
+  } else if (input.ALL_EVIDENCE) {
     out = {complete:true,followUpSafe:true,checks:input.claims?.map((_,index)=>({index,supported:true,reason:"Matches the fixture."}))};
   } else if (input.EVIDENCE) {
     out = {status:"answered",claims:input.EVIDENCE.map(e=>({text:e.text,evidence:[{sourceId:e.id}]})),followUp:""};
@@ -95,4 +99,100 @@ test("a curriculum comparison cites each course and declines unsupported criteri
   assert.match(answer!.content, /tiên quyết là CMU-SE 450[\s\S]*\[2\]/);
   assert.equal(courseComparison(question + " về lệ phí và hạn đăng ký"), undefined);
   assert.equal(courseComparison("So sánh Capstone 1 và Capstone 2 của ngành kiến trúc"), undefined);
+});
+
+test("follow-up source requests copy saved revision and quote without retrieving or guessing", async () => {
+  const cited = await answerQuestion("So sánh K37 và K38", turns, false, AbortSignal.timeout(15000), true);
+  const history: Turn[] = [
+    { role: "user", content: "So sánh K37 và K38" },
+    { role: "assistant", content: cited.content, status: cited.status, citations: cited.citations },
+    { role: "user", content: "Bạn tên gì?" },
+    { role: "assistant", content: "Mình là Trợ lý học vụ DTU.", status: "conversation" },
+  ];
+  const same = await answerQuestion("nguồn đâu?", history.slice(0, 2), false);
+  assert.deepEqual(same.citations, cited.citations);
+  assert.equal(same.reason, "prior_answer_sources");
+  const without = await answerQuestion("nguồn đâu?", history, false);
+  assert.deepEqual(without.citations, []);
+  const selected = await answerQuestion("Bạn lấy thông tin ở hai tài liệu nào trong phần so sánh?", history, false);
+  assert.deepEqual(selected.citations, cited.citations);
+  assert.equal(selected.reason, "prior_answer_sources");
+});
+
+test("provider failover skips a repeatedly unavailable gateway and continues with a healthy one", async () => {
+  const { withAcademicProvider, modelDeadline } = await import("../rag/model");
+  const providers = ["qa-slow", "qa-fallback"].map(id => ({
+    id,
+    model: { id: "custom/eval" as const, apiKey: "fixture", url: "http://127.0.0.1", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 1000 } },
+  }));
+  const visits: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const result = await withAcademicProvider("ai", "qa", modelDeadline(2000), async provider => {
+      visits.push(provider.id);
+      if (provider.id === "qa-slow") throw Object.assign(new Error("Unavailable"), { statusCode: 503 });
+      return "verified transport";
+    }, providers);
+    assert.equal(result, "verified transport");
+  }
+  assert.deepEqual(visits, ["qa-slow", "qa-fallback", "qa-slow", "qa-fallback", "qa-fallback"]);
+});
+
+test("same entity changes from exam to curriculum, to study, and to a plan revision", async () => {
+  const history: Turn[] = [
+    { role: "user", content: "Tôi muốn tra lịch thi" },
+    { role: "assistant", content: "Bạn gửi mã học phần nhé.", status: "clarification" },
+    { role: "user", content: "CMU-SE 403 QIS" },
+    { role: "assistant", content: "Bạn muốn tra học kỳ nào?", status: "clarification" },
+  ];
+  const before = planCalls;
+  const outline = await answerQuestion("môn đó học về gì vậy", history, false);
+  assert.equal(outline.reason, "course_catalog");
+  assert.match(outline.content, /đánh giá kiến trúc/);
+  assert.equal(outline.citations[0].section, "CMU-SE 403");
+  history.push({ role: "user", content: "môn đó học về gì vậy" },
+    { role: "assistant", content: outline.content, status: "answered", citations: outline.citations });
+
+  const study = await answerQuestion("lập kế hoạch ôn thi môn đó trong 3 ngày đi", history, false);
+  assert.equal(study.reason, "course_revision_plan");
+  assert.deepEqual(study.citations, outline.citations);
+  assert.equal((study.content.match(/\*\*Ngày \d+/g) || []).length, 3);
+  history.push({ role: "user", content: "lập kế hoạch ôn thi môn đó trong 3 ngày đi" },
+    { role: "assistant", content: study.content, status: "answered", citations: study.citations });
+  const revised = await answerQuestion("đổi thành 2 ngày, mỗi ngày 45 phút", history, false);
+  assert.match(revised.content, /45 phút mỗi ngày/);
+  assert.equal((revised.content.match(/\*\*Ngày \d+/g) || []).length, 2);
+  assert.equal(planCalls, before);
+  assert.equal((await answerQuestion("nguồn đâu", history, false)).citations[0].section, "CMU-SE 403");
+  assert.equal((await answerQuestion("Học phí xem ở đâu?", history, false)).reason, "official_tuition_navigation");
+});
+
+test("the catalog tool generalizes and never reuses another course after a topic change", async () => {
+  const { courseTask } = await import("../rag/course-comparison");
+  const description = courseTask("CMU-SE214 gồm các nội dung gì?", []);
+  assert.equal(description?.citations[0].section, "CMU-SE 214");
+  assert.match(description?.content ?? "", /đặc tả/);
+  const shortPlan = courseTask("Cho em lịch ôn môn đó 2 ngày", [{ role: "user", content: "CMU-SE214 gồm các nội dung gì?" }]);
+  assert.equal(shortPlan?.reason, "course_revision_plan");
+  const history: Turn[] = [
+    { role: "user", content: "cho biết nội dung CMU-SE 214" },
+    { role: "assistant", content: description!.content, status: "answered", citations: description!.citations },
+    { role: "user", content: "Mình cần đóng học phí" },
+    { role: "assistant", content: "Bạn có thể xem MyDTU.", status: "answered", citations: [] },
+  ];
+  assert.equal(courseTask("môn đó học gì", history), undefined);
+  assert.equal(courseTask("học phần CMU-SE 401 học gì", history), undefined);
+  assert.equal(courseTask("CMU-SE 214 thi phòng nào và học gì", history), undefined);
+});
+
+test("an explicit event year does not use a published date from a different year", async () => {
+  publish("Lịch bảo vệ đồ án ngành thử nghiệm 2028", "Sinh viên bảo vệ đồ án vào 15/06/2028.");
+  const previous = planCalls;
+  const answer = await answerQuestion("Năm 2032 bảo vệ đồ án ngành thử nghiệm vào hôm nào?", [], false);
+  assert.equal(answer.status, "insufficient");
+  assert.equal(answer.diagnostic?.kind, "source_missing");
+  assert.match(answer.content, /2032/);
+  assert.doesNotMatch(answer.content, /15\/06|2028/);
+  assert.equal(planCalls, previous);
 });

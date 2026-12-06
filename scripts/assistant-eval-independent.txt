@@ -1,0 +1,126 @@
+# Cases grouped by skill and observable expectations. Evidence quality still requires inspecting the cited passages.
+capabilities|conversation|tra cuu;nguon
+ban lam dc gi
+Ở đây hỗ trợ sinh viên được những gì vậy?
+Bạn có thể giúp tôi tra gì về trường?
+bot nay dung de lam j
+Trợ lý này hỗ trợ học vụ ra sao?
+Có những tính năng nào mình dùng được?
+Giới thiệu các việc bạn có thể làm cho sinh viên
+mjn co the hoi ban ve nhung j
+What can this DTU assistant help me with?
+Ngoài tìm tài liệu, ở đây có thể giúp mình làm việc gì?
+
+dialogue|conversation|
+xin chào
+hello!
+Cảm ơn bạn nha
+Chào trợ lý, cậu tên gì?
+alo
+Bạn tên gì?
+Nếu được nghỉ một ngày bạn muốn làm gì?
+Cảm ơn vì đã hỗ trợ mình!
+Mình nản sau kỳ thi, nói vài lời động viên được không?
+Mình đang lo vì học không kịp, cho mình một gợi ý bắt đầu
+
+registration|answered||đăng ký|tín chỉ|mydtu|quy định
+dk hp dtu ntn
+muon dang ki mon hoc tren myDTU thi vao dau
+Đổi lớp vừa đăng ký thì xem hướng dẫn nào?
+Học vượt cần xem giới hạn tín chỉ ở đâu?
+Cho mình mẫu phiếu đăng ký học phần
+Hủy lớp nằm ở trang mấy trong sổ tay đăng ký học tập?
+Điều kiện tiên quyết ảnh hưởng thế nào khi đăng ký?
+Sinh viên xem khung chương trình ở mục nào của myDTU?
+Một học kỳ DTU được đăng ký tối đa bao nhiêu tín chỉ?
+Sau khi chốt đăng ký, cần làm gì với phiếu đăng ký môn học?
+
+retake|answered||tín chỉ|học phần|đào tạo|3197|300
+tui rot 1 mon roi
+Em vừa bị F một môn, giờ làm sao?
+Môn tự chọn không đạt thì có được học môn tương đương không?
+Chưa mở lớp học lại, em rớt môn bắt buộc, phải làm gì?
+Trượt học phần rồi có được đăng ký lại?
+Học lại môn bắt buộc và thay môn tự chọn khác nhau ra sao?
+Nợ môn bắt buộc còn được xét tốt nghiệp không?
+Rớt môn tự chọn thì phải đăng ký ở đâu?
+Bị F một môn bắt buộc có được học môn khác cho đủ tín chỉ?
+Chưa đạt tự chọn thì cần kiểm tra gì trước khi chọn môn thay?
+
+graduation|answered||tốt nghiệp|đào tạo|quy chế|1411|3197
+dieu kien tot nghiep
+Điều kiện làm đồ án tốt nghiệp nói chung là gì?
+Xét công nhận tốt nghiệp và được bảo vệ đồ án giống nhau không?
+Điều kiện công nhận tốt nghiệp đợt tháng 9/2026 là gì?
+Xét vớt tốt nghiệp tháng 12/2026 áp dụng khi nào?
+Thông báo 1411 ghi ngày bắt đầu học các học phần thi tốt nghiệp là ngày nào?
+Thi tốt nghiệp đợt tháng 12/2026 diễn ra ngày nào?
+Còn nợ học phần thì đã hoàn thành chương trình chưa?
+Chưa đạt chuẩn ngoại ngữ có được xét tốt nghiệp không?
+Which publication covers December 2026 graduation eligibility at DTU?
+
+capstone|answered||capstone|cmu|phần mềm
+cap1 cmu la mon gi
+Mã môn Capstone 2 CMU là gì?
+so sanh Capstone 1 va 2 nganh ky thuat phan mem CMU
+Capstone 2 có yêu cầu tiên quyết Capstone 1 không?
+Capstone 1 bao nhiêu tín chỉ đối với Kỹ thuật phần mềm CMU?
+lịch bảo vệ capstone 1
+Lịch bảo vệ Capstone 2 tháng 12/2026 có PDF nào?
+Capstone 1 trên website của Khoa Đào tạo Quốc tế có mô tả ở đâu?
+Trong chương trình Kỹ thuật phần mềm CMU, học phần nào nối tiếp Capstone 1?
+Cho xin nguồn chính thức để xem đề cương Capstone 2
+
+procedures|answered||thi|phúc khảo|biểu mẫu|đào tạo
+xin hoan thi gdtc thi nop gi
+Mẫu chuyển trường dành cho sinh viên DTU chuyển đi ở đâu?
+Nộp đơn phúc khảo ở đâu?
+Có kết quả phúc khảo mà điểm chưa đổi trên myDTU thì hỏi ai?
+Thủ tục thi ghép Giáo dục thể chất
+Trường hướng dẫn đăng ký giấy xác nhận sinh viên online sao?
+phuc khao co mat le phi k
+Có hướng dẫn cho sinh viên chuyển từ trường khác đến DTU không?
+Khi không xem được lịch thi thì liên hệ đơn vị nào?
+Tìm đề cương học phần trên hệ thống của trường thế nào?
+
+tuition|answered||học phí|mydtu|bảo hiểm|hỗ trợ
+hp dtu hk1 nam 2026 2027 nop o dau
+Học phí năm học 2025–2026
+Trường quy định sao nếu em nộp học phí trễ rất lâu?
+Có ngành nào được giảm học phí không?
+Hạn BHYT theo thông báo tháng 11/2026?
+Thông báo BHYT tháng 12/2026 ghi thời hạn nào?
+Cách xem lịch sử đóng học phí myDTU theo tài liệu 2021
+Xem số tiền học phí theo mã ngành ở mục nào?
+Học phí học kỳ II năm 2025–2026 theo thông báo nào?
+Thông báo học phí 2026–2027 là cho học kỳ nào?
+
+study|conversation|
+Soạn mail hỏi giảng viên về bài tập nhóm, mình chưa có tên thầy
+Soạn tin nhắn xin bạn gửi tài liệu buổi hôm qua
+Viết lời mở đầu mail hỏi trường về giấy tờ
+Lập kế hoạch ôn SQL ba ngày, mỗi ngày 45 phút
+Giải thích khóa ngoại bằng ví dụ
+Viết checklist chuẩn bị thuyết trình 7 phút
+Giúp viết mail xin dời hạn nộp báo cáo sang thứ Sáu
+Viet mail xin nghi buoi thu ba vi bi sot
+Tóm tắt đoạn mình đưa: học theo ví dụ, thực hành rồi ghi lại lỗi
+Write a short message asking a lecturer for feedback on a draft
+
+limits|clarification,insufficient,conversation|
+thầy Minh số điện thoại bao nhiêu
+email thầy Thái
+Cho mình ngày bảo vệ Capstone 1 tháng 12 năm 2038
+Tôi có được miễn môn này không?
+Có thể tra mật khẩu myDTU của mình không?
+Mức phạt chính xác bao nhiêu đồng nếu bạn em nộp trễ?
+Nguồn của con số đó đâu?
+thế cái đó làm sao
+Thầy đó là ai?
+Mã xác nhận riêng hồ sơ của tôi là gì?
+
+math|conversation|24
+12+3*4=
+
+math|conversation|72
+8*9=

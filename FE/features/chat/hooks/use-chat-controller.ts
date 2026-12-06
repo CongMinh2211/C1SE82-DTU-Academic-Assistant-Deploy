@@ -11,7 +11,7 @@ import { routes } from "@/lib/routes";
 
 import { api, useResource } from "@/lib/api-client";
 import { conversationText } from "@/lib/conversation-export";
-import type { Conversation } from "@/lib/contracts";
+import type { ChatStage, Conversation, Message } from "@/lib/contracts";
 import { useApp } from "@/components/app-provider";
 import { takePendingQuestion, sessionStore } from "@/lib/pending-question";
 
@@ -40,7 +40,8 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
     [busy, setBusy] = useState(false),
     [sourceMessageId, setSourceMessageId] = useState<string | null>(null),
     [sourceReveal, setSourceReveal] = useState(0),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [progress, setProgress] = useState<{ id: string; stage: ChatStage }>();
   const controller = useRef<AbortController | null>(null),
     inFlight = useRef(false),
     autoAsked = useRef(""),
@@ -90,12 +91,31 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
     const source = typeof EventSource === "function"
       ? new EventSource('/api/app/conversations/' + encodeURIComponent(cid) + '/events/' + encodeURIComponent(pendingId)) : null;
     if (source) {
-      source.addEventListener("finished", () => { source.close(); fallback(); });
+      let received = false;
+      source.addEventListener("progress", event => {
+        try {
+          const { stage } = JSON.parse(event.data);
+          if (["understanding", "searching", "drafting", "verifying", "saving"].includes(stage))
+            setProgress({ id: pendingId, stage });
+        } catch { /* The persisted reply can still be fetched. */ }
+      });
+      source.addEventListener("answer", event => {
+        try {
+          const message = JSON.parse(event.data) as Message;
+          if (message.id !== pendingId || message.role !== "assistant" || message.status === "processing") return;
+          received = true;
+          setData(current => current?.id === cid && current.messages?.some(m => m.id === pendingId)
+            ? { ...current, messages: current.messages.map(m => m.id === pendingId ? message : m) } : current);
+          // On reconnect the pending conversation may still be from the local POST response.
+          update();
+        } catch { fallback(); }
+      });
+      source.addEventListener("finished", () => { source.close(); if (!received) fallback(); });
       source.onerror = () => { source.close(); fallback(); };
     } else fallback();
     window.addEventListener("focus", update);
     return () => { source?.close(); window.clearInterval(timer); window.removeEventListener("focus", update); };
-  }, [pendingId, cid, refresh]);
+  }, [pendingId, cid, refresh, setData]);
   const lastAnswer = conversation?.messages?.findLast(
     (m) => m.role === "assistant" && m.status !== "processing",
   );
@@ -242,6 +262,7 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
     resource,
     conversation,
     busy: busy || processing,
+    processingStage: progress?.id === pendingId ? progress?.stage : undefined,
     pending,
     sourceAnswer,
     sourceReveal,

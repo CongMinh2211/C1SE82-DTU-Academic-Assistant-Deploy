@@ -31,21 +31,20 @@ export async function extractDocx(bytes: Buffer, allowEmpty = false): Promise<st
     });
   });
   const python = process.env.MARKITDOWN_PYTHON;
-  const text = python
-    ? await new Promise<string>((resolve, reject) => {
-        // Chỉ truyền byte DOCX đã kiểm tra qua stdin.
+  const markdown = python
+    ? await new Promise<string | undefined>((resolve) => {
+        // The optional converter receives only bytes from the validated DOCX.
         const child = execFile(
           python,
           ["-X", "utf8", "-m", "markitdown", "-x", ".docx", "-m", docxMime],
           { timeout: 30000, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
-          (error, stdout) => {
-            if (error) reject(new Error("Không thể chuyển văn bản Word sang Markdown."));
-            else resolve(stdout.trim());
-          },
+          (error, stdout) => resolve(error ? undefined : stdout.trim()),
         );
         child.stdin?.on("error", () => {});
         child.stdin?.end(bytes);
       })
+    : undefined;
+  const text = markdown && markdown.length >= 25 ? markdown
     : (await (await import("mammoth")).extractRawText({ buffer: bytes })).value.trim();
   if ((!allowEmpty && text.length < 25) || text.length > 2_000_000)
     throw new Error("DOCX không có đủ văn bản hoặc vượt giới hạn xử lý.");

@@ -5,7 +5,7 @@ import { FaqSourcePicker } from "@/features/faqs/components/source-picker";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, useResource } from "@/lib/api-client";
-import type { DocumentRecord, FaqRecord } from "@/lib/contracts";
+import type { DocumentRecord, FaqRecord, FeedbackRecord } from "@/lib/contracts";
 import { routes } from "@/lib/routes";
 import { useApp } from "@/components/app-provider";
 import { topics, ResourceState } from "@/components/live-shared";
@@ -23,10 +23,12 @@ export function FaqEditor() {
   // Khi có ID thì tải FAQ hiện tại; đồng thời lấy tài liệu để chọn nguồn.
   const params = useSearchParams(),
     faqId = params.get("id"),
+    feedbackId = params.get("feedback"),
     router = useRouter(),
     { notify, showModal } = useApp();
   const faqs = useResource<FaqRecord[]>(faqId ? "admin/faqs" : null),
     docs = useResource<DocumentRecord[]>("admin/documents");
+  const feedback = useResource<FeedbackRecord>(feedbackId ? "admin/feedback/" + encodeURIComponent(feedbackId) : null);
   const [revision, setRevision] = useState<string | null>(null),
     [source, setSource] = useState<string | null>(null),
     [sourceSearch, setSourceSearch] = useState(""),
@@ -62,6 +64,8 @@ export function FaqEditor() {
         method: "POST",
         body: JSON.stringify({
           ...(faqId ? { id: faqId } : {}),
+          ...(feedbackId ? { fromFeedback: feedbackId } : {}),
+          checkedSource: f.get("checkedSource") === "on",
           question: f.get("question"),
           answer: f.get("answer"),
           topic: f.get("topic"),
@@ -128,6 +132,15 @@ export function FaqEditor() {
           <ButtonLink href={routes.adminFaq}>Về danh sách FAQ</ButtonLink>
         }
       />
+      {feedbackId && <Card>
+        <h2>Phản hồi cần đối chiếu</h2>
+        <ResourceState {...feedback} retry={feedback.refresh} />
+        {feedback.data && <>
+          <p>{feedback.data.question}</p>
+          <p className="muted">{feedback.data.expected_answer || feedback.data.resolution}</p>
+          <p>Viết lại câu hỏi và câu trả lời đã kiểm tra. Bỏ tên, mã sinh viên và dữ kiện nhận diện cá nhân trước khi xuất bản.</p>
+        </>}
+      </Card>}
       <div className="two-columns">
         <Card>
           <form
@@ -177,6 +190,8 @@ export function FaqEditor() {
                 {error}
               </p>
             )}
+            {(feedbackId || current?.from_feedback) &&
+              <label className="row"><input type="checkbox" name="checkedSource" /> Đã đối chiếu đoạn nguồn, phạm vi áp dụng và bỏ thông tin cá nhân.</label>}
             <div className="row faq-editor-actions">
               <Button
                 type="submit"

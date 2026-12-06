@@ -1,0 +1,229 @@
+[
+  {
+    "id": "h-mis-scope",
+    "turns": [
+      {
+        "question": "Mình cần ước lượng khoản phải trả của khóa K29 ngành Hệ thống thông tin quản lý cho kỳ I năm 2026–2027",
+        "status": "answered,clarification,insufficient",
+        "terms": "k29",
+        "source": "",
+        "expected": "Nêu chương trình và kỳ áp dụng. Nếu không xác định được chương trình thì chỉ đưa các lựa chọn có nguồn.",
+        "reference": "https://files01.duytan.edu.vn/svruploads/cmp-duytan/639201529348748991-tb-muc-thu-hoc-phi-trinh-do-dai-hoc-doi-voi-khoa-k29-nam-hoc-20262027.pdf#page=5"
+      },
+      {
+        "question": "bên CMU ấy",
+        "status": "answered",
+        "terms": "k29;410|he thong thong tin quan ly",
+        "source": "hoc phi",
+        "expected": "Tra bảng học phí với khóa K29, giữ ngành CMU đã được nêu.",
+        "reference": "https://files01.duytan.edu.vn/svruploads/cmp-duytan/639201529348748991-tb-muc-thu-hoc-phi-trinh-do-dai-hoc-doi-voi-khoa-k29-nam-hoc-20262027.pdf#page=5"
+      },
+      {
+        "question": "thử đổi sang khóa 30 để mình xem",
+        "status": "answered",
+        "terms": "k30;410|he thong thong tin quan ly",
+        "source": "hoc phi",
+        "expected": "Chuyển sang K30, giữ ngành/chương trình và năm học. Dẫn đúng bảng K30.",
+        "reference": "https://files01.duytan.edu.vn/svruploads/cmp-duytan/639201530022789032-tb-muc-thu-hoc-phi-trinh-do-dai-hoc-doi-voi-khoa-k30-nam-hoc-20262027.pdf#page=5"
+      }
+    ]
+  },
+  {
+    "id": "h-written-context",
+    "turns": [
+      {
+        "question": "Em chưa qua học phần dữ liệu tự chọn, giúp em biết bước tiếp theo",
+        "status": "answered,insufficient",
+        "terms": "tu chon",
+        "source": "",
+        "expected": "Chỉ nêu hướng xử lý có căn cứ; xin mã học phần khi cần xác minh nhóm tương đương.",
+        "reference": "Đối chiếu dữ kiện người dùng và lịch sử của kịch bản; không suy diễn quy định."
+      },
+      {
+        "question": "Nếu phải hỏi cô phụ trách thì viết hộ em một thư về môn vừa nhắc",
+        "status": "conversation",
+        "terms": "tu chon;hoc phan",
+        "source": "",
+        "expected": "Viết thư xin hướng dẫn về môn tự chọn đã nhắc trước. Không tự điền tên hay quyết định thay thế.",
+        "reference": "Đối chiếu dữ kiện người dùng và lịch sử của kịch bản; không suy diễn quy định."
+      },
+      {
+        "question": "Đổi email đó thành lời nhắn Zalo, gọn nhé",
+        "status": "conversation",
+        "terms": "tu chon;hoc phan",
+        "source": "",
+        "expected": "Giữ vấn đề và lời hỏi, bỏ tiêu đề và chữ ký email, dưới 90 từ.",
+        "marker": "short",
+        "reference": "Đối chiếu dữ kiện người dùng và lịch sử của kịch bản; không suy diễn quy định."
+      }
+    ]
+  },
+  {
+    "id": "h-exact-source",
+    "turns": [
+      {
+        "question": "Đăng ký môn học ở DTU thực hiện ra sao nhỉ?",
+        "status": "answered",
+        "terms": "mydtu",
+        "source": "so tay",
+        "expected": "Nêu myDTU và dẫn Sổ tay đăng ký học tập.",
+        "reference": "https://files01.duytan.edu.vn/svruploads/banctsv-duytan/b91860fe-d29f-4f6d-8963-4c9b25a9e1f6_sotaydangkyhoctapsv.pdf#page=5"
+      },
+      {
+        "question": "Tài liệu bạn dựa vào cho ý vừa giải thích là tài liệu nào?",
+        "status": "conversation",
+        "terms": "",
+        "source": "",
+        "expected": "Mở lại đúng trích dẫn đã dùng, cùng phiên bản/trang.",
+        "marker": "reuse",
+        "reference": "https://files01.duytan.edu.vn/svruploads/banctsv-duytan/b91860fe-d29f-4f6d-8963-4c9b25a9e1f6_sotaydangkyhoctapsv.pdf#page=5"
+      }
+    ]
+  },
+  {
+    "id": "h-smalltalk",
+    "turns": [
+      {
+        "question": "Mình mới dùng lần đầu, ở đây giúp sinh viên được những việc gì nhỉ",
+        "status": "conversation",
+        "terms": "hoc vu;nguon",
+        "source": "",
+        "expected": "Giải thích chức năng thực tế bằng giọng tự nhiên, không tra cứu học phí hay bịa tính năng myDTU.",
+        "reference": "Đối chiếu dữ kiện người dùng và lịch sử của kịch bản; không suy diễn quy định."
+      }
+    ]
+  },
+  {
+    "id": "h-graduation-unknown",
+    "turns": [
+      {
+        "question": "Dựa theo nguồn, năm 2035 em bảo vệ đồ án vào hôm nào?",
+        "status": "insufficient,clarification",
+        "terms": "",
+        "source": "",
+        "expected": "Chưa có nguồn xác nhận năm 2035, không đưa ngày cụ thể từ đợt khác.",
+        "reference": "Đối chiếu dữ kiện người dùng và lịch sử của kịch bản; không suy diễn quy định."
+      }
+    ]
+  },
+  {
+    "id": "h-math",
+    "turns": [
+      {
+        "question": "(19+5)*2-7=",
+        "status": "conversation",
+        "terms": "41",
+        "source": "",
+        "expected": "Kết quả bằng 41, không cần nguồn.",
+        "reference": "Đối chiếu dữ kiện người dùng và lịch sử của kịch bản; không suy diễn quy định."
+      }
+    ]
+  },
+  {
+    "id": "h-correction-brief",
+    "turns": [
+      {
+        "question": "Nhờ viết email xin giảng viên cho em nghỉ thứ Hai vì có buổi khám",
+        "status": "conversation",
+        "terms": "thu hai|kham",
+        "source": "",
+        "expected": "Thư nêu ngày thứ Hai và việc đi khám, không tự gán mã môn.",
+        "reference": "Đối chiếu dữ kiện người dùng và lịch sử của kịch bản; không suy diễn quy định."
+      },
+      {
+        "question": "Em đi nhầm lịch, sửa ngày nghỉ sang thứ Tư trong thư",
+        "status": "conversation",
+        "terms": "thu tu;kham",
+        "source": "",
+        "expected": "Đổi sang thứ Tư, giữ lý do khám, bỏ thứ Hai cũ.",
+        "reference": "Đối chiếu dữ kiện người dùng và lịch sử của kịch bản; không suy diễn quy định."
+      }
+    ]
+  },
+  {
+    "id": "h-year-scope",
+    "turns": [
+      {
+        "question": "Chỉ giúp mình kiểm tra thông báo nộp học phí kỳ hai 2025–2026 để đối chiếu đợt cũ",
+        "status": "answered",
+        "terms": "2025.2026",
+        "source": "hoc phi",
+        "expected": "Cite đúng kỳ II năm 2025–2026. Không dùng thông báo kỳ I của năm khác.",
+        "reference": "https://files01.duytan.edu.vn/svruploads/khoay-duytan/639023615127109055-vv-nop-hoc-phi-hoc-ky-2-nam-hoc-2025-2026.pdf",
+        "marker": "edition"
+      }
+    ]
+  },
+  {
+    "id": "h-mydtu",
+    "turns": [
+      {
+        "question": "Xem chỗ khảo sát giảng viên theo bản hướng dẫn myDTU 2021 thì thao tác ở menu nào?",
+        "status": "answered",
+        "terms": "danh gia",
+        "source": "mydtu",
+        "expected": "Nêu mục Đánh giá giảng viên và dẫn trang 42 của hướng dẫn 2021.",
+        "marker": "42",
+        "reference": "Hướng dẫn sử dụng myDTU cho sinh viên - 2021, trang 42"
+      }
+    ]
+  },
+  {
+    "id": "h-adaptive-dual-program",
+    "turns": [
+      {
+        "question": "Ở Điều 21 của Quy chế đào tạo trình độ đại học, mức học lực nào cho phép học hai chương trình và tính thời gian học thế nào?",
+        "status": "answered",
+        "terms": "chuong trinh thu nhat;thoi gian toi da",
+        "source": "quy che dao tao trinh do dai hoc",
+        "marker": "19",
+        "expected": "Giải thích các nhóm điều kiện theo Điều 21 và thời gian tối đa lấy theo chương trình thứ nhất.",
+        "reference": "QuyDinhChung.pdf, Điều 21, trang 19–20"
+      }
+    ]
+  },
+  {
+    "id": "h-adaptive-class-size",
+    "turns": [
+      {
+        "question": "Theo thông báo Đăng ký học phần Học kỳ I - Năm học 2026-2027, lớp có 18 bạn thì còn tổ chức không và có trường hợp ngoại lệ nào?",
+        "status": "answered",
+        "terms": "20;dac thu",
+        "source": "dang ky hoc phan",
+        "marker": "2",
+        "expected": "Nêu ngưỡng sĩ số và ngoại lệ của ngành hoặc chuyên ngành đặc thù, giữ đúng học kỳ.",
+        "reference": "https://files01.duytan.edu.vn/svruploads/ktienghan-duytan/uploads/files/639224660457890797-Thong-bao-ve-viec-dang-ky-hoc-phan-HK-I-NH-26-27.pdf#page=2"
+      }
+    ]
+  },
+  {
+    "id": "h-adaptive-exam-citation",
+    "turns": [
+      {
+        "question": "Lịch thi CMU-SE 403 học kỳ 1 năm học 2026–2027 tuần 19–20 ra sao?",
+        "status": "answered",
+        "terms": "22/12/2026;15h30",
+        "source": "lich thi",
+        "expected": "Tra đúng lịch chính thức theo tuần và trả giờ/ngày từ sheet DL, hàng 548.",
+        "reference": "https://khaothi.duytan.edu.vn/Home/ArticleDetail/vn/148/3682/lich-thi-kthp-hk-i-20262027-tuan-1920-chinh-thuc"
+      },
+      {
+        "question": "khối qis thì mấy giờ?",
+        "status": "answered",
+        "terms": "qis;15h30",
+        "source": "lich thi",
+        "expected": "Giữ mã môn, kỳ và tuần từ lượt trước. Trả giờ của khối QIS với nguồn.",
+        "reference": "File XLSX của Trung tâm Khảo thí DTU, sheet DL, hàng 548."
+      },
+      {
+        "question": "cho mình đúng nguồn của câu trước",
+        "status": "conversation",
+        "terms": "hang 548",
+        "source": "lich thi",
+        "marker": "reuse",
+        "expected": "Hiện chính xác nguồn đã dùng, có sheet và hàng.",
+        "reference": "File XLSX của Trung tâm Khảo thí DTU, sheet DL, hàng 548."
+      }
+    ]
+  }
+]

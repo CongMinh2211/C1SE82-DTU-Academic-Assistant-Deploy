@@ -209,3 +209,50 @@ test.after(async () => {
   await db().close();
   await rm(directory,{recursive:true,force:true});
 });
+
+test("feedback quality review, telemetry and source-linked example approval are separated by role", async () => {
+  const requestId = id();
+  const conversation = await postResource(request("chat", "POST", first.cookie, {
+    question: "xin chào", requestId, answerLanguage: "vi", useWeb: false,
+  })) as { id: string };
+  const message = await row<{ trace_id: string }>("SELECT trace_id FROM messages WHERE id=?", requestId);
+  const trace = await row<{ quality_json: string }>("SELECT quality_json FROM traces WHERE id=?", message!.trace_id);
+  assert.equal(JSON.parse(trace!.quality_json).citations, 0);
+  assert.ok(conversation.id);
+  await assert.rejects(getResource(request("admin/ai-quality")), status(403));
+  const input = { messageId: requestId, rating: 2, category: "Mất ngữ cảnh",
+    content: "Cần kiểm tra tình huống", expectedAnswer: "Ý kiến sinh viên chưa được duyệt" };
+  await assert.rejects(postResource(request("feedback", "POST", second.cookie, input)), status(404));
+  const { id: feedbackId } = await postResource(request("feedback", "POST", first.cookie, input)) as { id: string };
+  const review = { scores: { intent: "pass", context: "fail" }, failureStage: "memory" };
+  await assert.rejects(postResource(request("admin/feedback/" + feedbackId, "POST", first.cookie, { resolution: "Đã kiểm tra", review })), status(403));
+  await postResource(request("admin/feedback/" + feedbackId, "POST", admin.cookie, { resolution: "Đã xem lại câu hỏi", review }));
+  const record = await getResource(request("admin/feedback/" + feedbackId, "GET", admin.cookie)) as { expected_answer: string; quality_trace: unknown };
+  assert.equal(record.expected_answer, input.expectedAnswer);
+  assert.ok(record.quality_trace);
+  const dashboard = await getResource(request("admin/ai-quality", "GET", admin.cookie)) as import("@/lib/chat-quality").QualitySummary;
+  assert.deepEqual(dashboard.axis.context, { pass: 0, total: 1 });
+  assert.deepEqual(dashboard.failureStages, [{ stage: "memory", count: 1 }]);
+  assert.ok(dashboard.measured >= 1);
+  assert.equal(dashboard.estimatedUsd, null);
+  const document = id(), revision = id(), chunk = id(), nowTime = now();
+  await db().prepare("INSERT INTO documents(id,title,topic,source_kind,active_revision,created_at,updated_at) VALUES(?,?,?,'upload',?,?,?)")
+    .run(document,"Nguồn học vụ kiểm thử","Học vụ",revision,nowTime,nowTime);
+  await db().prepare("INSERT INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,status,created_at) VALUES(?,?,1,?,'test.pdf','application/pdf','Nguồn học vụ kiểm thử','Nguồn fixture','published',?)")
+    .run(revision,document,revision,nowTime);
+  await db().prepare("INSERT INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES(?,?,?,2,2,'Mục thử','Đọc phần mô tả học phần.','doc phan mo ta','{}')")
+    .run(chunk,revision,document);
+  const approved = { fromFeedback: feedbackId, status: "draft", question: "Phần mô tả ở đâu?",
+    answer: "Xem phần mô tả học phần trong tài liệu.", topic: "Học vụ", sourceChunk: chunk };
+  const { id: exampleId } = await postResource(request("admin/faqs", "POST", admin.cookie, approved)) as { id: string };
+  const { eligibleFaqs } = await import("../rag/faq-answer");
+  assert.ok(!(await eligibleFaqs()).some(entry => entry.id === exampleId));
+  const publish = { ...approved, id: exampleId, fromFeedback: undefined, status: "published" };
+  await assert.rejects(postResource(request("admin/faqs", "POST", admin.cookie, publish)), status(400));
+  await postResource(request("admin/faqs", "POST", admin.cookie, { ...publish, checkedSource: true }));
+  const example = (await eligibleFaqs()).find(entry => entry.id === exampleId);
+  assert.equal(example?.answer, approved.answer);
+  assert.doesNotMatch(example?.answer || "", /chưa được duyệt/);
+  await db().prepare("UPDATE documents SET active_revision=NULL WHERE id=?").run(document);
+  assert.ok(!(await eligibleFaqs()).some(entry => entry.id === exampleId));
+});

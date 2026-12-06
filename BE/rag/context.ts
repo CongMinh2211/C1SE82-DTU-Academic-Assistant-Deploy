@@ -224,12 +224,17 @@ export function faqExplanationQuestion(question: string, history: Turn[]) {
 
 // Chỉ lấy chủ đề từ câu sinh viên đã hỏi trong hội thoại hiện tại. Không dùng nội dung AI làm bằng chứng.
 export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
-  if (!followUpFacet.test(followUpKey(question)) && !previousAnswerIntent(question)) return null;
+  const facet = (text: string) => {
+    const key = followUpKey(text);
+    return followUpFacet.test(key) || /^(?:la )?(?:mon |hoc phan )?(?:tu chon|bat buoc)(?: a| nhe| nha)?$/.test(key) || /^(?:lop |khoa )?k\d{2}(?:\s+[\p{L} ]{2,65})?$/u.test(key) ||
+      /^(?:vay|the|con) (?:co|neu|thi)\b/.test(key) && key.split(/\s+/).length <= 14;
+  };
+  if (!facet(question) && !previousAnswerIntent(question)) return null;
   const users = history.filter(turn => turn.role === "user").map(turn => turn.content);
-  const anchor = users.findLastIndex(text => !followUpFacet.test(followUpKey(text)) &&
+  const anchor = users.findLastIndex(text => !facet(text) &&
     !chatOverview(text) && !previousAnswerIntent(text));
   if (anchor < 0 || (!topics(users[anchor]).length && !standaloneAcademicLookup(users[anchor], [])
-      && !/\b(?:hoan thi|thi ghep|bao luu|rut hoc phan|ren luyen|khoa luan|do an|capstone)\b/.test(normalize(users[anchor])))) return null;
-  const priorFacet = users.slice(anchor + 1).findLast(text => !chatOverview(text) && !previousAnswerIntent(text));
-  return [users[anchor], priorFacet, question].filter(Boolean).join(" — ");
+      && !/\b(?:hoan thi|thi ghep|bao luu|rut hoc phan|ren luyen|khoa luan|do an|capstone|(?:rot|truot|no) (?:\d+ )?(?:mon|hoc phan))\b/.test(normalize(users[anchor])))) return null;
+  const details = users.slice(anchor + 1).filter(facet).slice(-3);
+  return [users[anchor], ...details, question].join(" — ");
 }

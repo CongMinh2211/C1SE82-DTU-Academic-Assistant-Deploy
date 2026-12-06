@@ -148,3 +148,21 @@ test("a standalone reminder keeps its send date when only the reference changes"
   assert.doesNotMatch(newCourse, /5,5|6,25|01\/12\/2026|DP-141\.26/);
   assert.equal(gradeReviewEmailDraft("so don DP-142.26", [...history, { role: "user", content: "lịch học hôm nay" }]), null);
 });
+
+test("a compact draft can become a chat message without losing details in a provider outage", async () => {
+  const { shortenMessageDraft } = await import("../rag/email-context");
+  const old = {
+    role: "assistant" as const, status: "conversation",
+    content: "Tiêu đề: Hỏi về điểm\n\nKính gửi cô Hoa,\n\nEm xin hỏi về điểm học phần CS201 từ 6,5 lên 7,5.\n\nTrân trọng,\n[Họ tên]",
+  };
+  const compact = shortenMessageDraft("ngắn lại để gửi Zalo", [old]);
+  assert.match(compact ?? "", /Em chào cô Hoa[\s\S]*CS201.*6,5.*7,5/);
+  assert.doesNotMatch(compact ?? "", /Tiêu đề|Trân trọng/);
+  assert.equal(shortenMessageDraft("có quy định nào về điểm không?", [old]), undefined);
+});
+
+test("a writing draft cannot state an uncited university rule as confirmation", async () => {
+  const { reviewDialogue } = await import("../rag/intent");
+  const result = await reviewDialogue("Viết email xin hướng dẫn", "Theo hướng dẫn chung, trường cho phép đổi môn.", undefined, [], "study_support");
+  assert.equal(result.allowed,false);
+});

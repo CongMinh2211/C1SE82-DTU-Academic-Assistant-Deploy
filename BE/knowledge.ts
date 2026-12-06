@@ -8,6 +8,9 @@ import { readSource, writeSource } from "./source-storage";
 export { sourcePath } from "./source-storage";
 import { db, row, now, id, audit } from "./db";
 import { chunkPages, type SourcePage } from "./rag/parser";
+import { storeDocumentPages } from "./rag/document-pages";
+import { storeTuitionRows } from "./rag/tuition-index";
+import { storeScheduleIndex } from "./rag/schedule-index";
 import { embedTexts } from "./rag/embeddings";
 import { vectors, vectorIndex } from "./rag/vectors";
 import { HttpError } from "./http";
@@ -393,6 +396,9 @@ export async function runNextJob() {
           .prepare(`INSERT INTO chunks_fts(id,text) VALUES ${batch.map(() => "(?,?)").join(",")}`)
           .run(...batch.flatMap((c) => [c.id, c.searchText]));
       }
+      await storeDocumentPages(revision.id, pages);
+      await storeScheduleIndex(revision, pages);
+      await storeTuitionRows(revision, chunks);
       await db()
         .prepare(
           "UPDATE revisions SET pages_json=?,chunk_count=?,status='ready',error=NULL WHERE id=?",

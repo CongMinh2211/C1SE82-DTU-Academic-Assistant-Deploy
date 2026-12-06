@@ -101,9 +101,11 @@ export function Sources({
             </div>
             <strong>{c.title}</strong>
             <small>
-              {c.documentId === "web"
-                ? c.url && new URL(c.url).hostname.replace(/^www\./, "")
-                : `${copy.page} ${c.page}${c.pageEnd > c.page ? `–${c.pageEnd}` : ""}`}
+              {/ · Hàng \d+$/.test(c.section)
+                ? c.section
+                : c.documentId === "web"
+                  ? c.url && new URL(c.url).hostname.replace(/^www\./, "")
+                  : `${copy.page} ${c.page}${c.pageEnd > c.page ? `–${c.pageEnd}` : ""}`}
               {c.retrievedAt ? ` · ${dateText(c.retrievedAt)}` : ""}
             </small>
             <span>

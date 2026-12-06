@@ -3,6 +3,7 @@ import { normalize } from "./parser";
 import {
   questionCohorts,
   questionMajorCodes,
+  tuitionCatalogueEvidence,
   tuitionQuestion,
   type Evidence,
 } from "./retrieve";
@@ -80,10 +81,9 @@ export function tuitionCatalogueLookup(question: string, today: string): string 
   return null;
 }
 
-export function tuitionLookupSpec(question: string) {
+function tuitionRequestScope(question: string) {
   const q = normalize(question),
     cohorts = questionCohorts(question),
-    codes = questionMajorCodes(question),
     period = q
       .match(/20\d{2}\s*[-–/]\s*20\d{2}/)?.[0]
       .replace(/\s/g, "")
@@ -91,9 +91,7 @@ export function tuitionLookupSpec(question: string) {
   if (
     !tuitionQuestion(question) ||
     !cohorts.length ||
-    !codes.length ||
-    !period ||
-    cohorts.length * codes.length > 8
+    !period
   )
     return null;
   if (
@@ -113,8 +111,13 @@ export function tuitionLookupSpec(question: string) {
     )
   )
     return null;
-  return { cohorts, codes, period };
+  return { cohorts, period };
 }
+export function tuitionLookupSpec(question: string) {
+  const scope = tuitionRequestScope(question), codes = questionMajorCodes(question);
+  return scope && codes.length && scope.cohorts.length * codes.length <= 8 ? { ...scope, codes } : null;
+}
+
 export function tuitionTableAnswer(
   question: string,
   evidence: Evidence[],
@@ -195,4 +198,33 @@ export function tuitionTableAnswer(
     reason: "structured_tuition",
     webStatus: "not_needed",
   };
+}
+
+// Resolve a major from the applicable table itself; names and program variants may change by cohort.
+export async function namedTuitionAnswer(question: string, replyInEnglish: boolean) {
+  const scope = tuitionRequestScope(question);
+  if (!scope || scope.cohorts.length !== 1 || questionMajorCodes(question).length) return null;
+  const { cohorts, period } = scope;
+  const key = normalize(question);
+  const program = key.match(/\b(cmu|psu|pnu|vjj)\b/)?.[1];
+  const words = (value: string) => normalize(value).replace(/[^a-z0-9]+/g, " ").trim();
+  const prompt = " " + words(question) + " ";
+  const table = await tuitionCatalogueEvidence(period, cohorts[0], true);
+  const candidates = table.flatMap(source => {
+    const line = source.text.split("\n").find(text => /^\d+\s*\|/.test(text));
+    if (!line) return [];
+    const [, name, code] = line.split("|").map(part => part.trim());
+    if (!name || !code || !/^\d{3}(?:\s*\([a-z0-9]+\))?$/i.test(code)) return [];
+    const full = words(name.replace(/\([^()]*\)/g, " "));
+    const base = full.replace(/\b(?:(?:chuan|chuong trinh) )?(?:cmu|psu|pnu|vjj)\b/g, "").replace(/\s+/g, " ").trim();
+    if (!base || base.length < 5 || !prompt.includes(" " + base + " ")) return [];
+    const variant = normalize(code + " " + name).match(/\b(cmu|psu|pnu|vjj)\b/)?.[1];
+    if (program && variant !== program) return [];
+    return [{ source, code, length: base.length }];
+  });
+  const max = Math.max(0, ...candidates.map(candidate => candidate.length));
+  const matches = candidates.filter(candidate => candidate.length === max);
+  const codes = [...new Set(matches.map(candidate => candidate.code))];
+  // Ambiguous programmes and conflicting rates stay with the normal evidence path.
+  return codes.length === 1 ? tuitionTableAnswer(question + " mã " + codes[0], matches.map(candidate => candidate.source), replyInEnglish) : null;
 }

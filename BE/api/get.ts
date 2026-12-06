@@ -1,3 +1,5 @@
+import { parseQuality, qualityReport } from "@/server/chat-quality";
+import type { ChatQualityTrace } from "@/lib/chat-quality";
 import { notificationPreferences } from "@/server/notifications";
 import { exportConversations } from "@/server/privacy";
 import { mailConfig } from "@/server/mail";
@@ -57,13 +59,13 @@ export const getResource = async (request: Request) => {
     return feedbackContext(path[2], user.id);
   }
   if (path[0] === "feedback" && path[1] && !path[2]) {
-    const feedback = await row("SELECT * FROM feedback WHERE id=? AND user_id=?", path[1], user.id);
+    const feedback = await row("SELECT id,user_id,message_id,rating,category,content,status,resolution,resolved_by,created_at,resolved_at,expected_answer FROM feedback WHERE id=? AND user_id=?", path[1], user.id);
     if (!feedback) throw new HttpError(404, "Không tìm thấy góp ý.");
     return feedback;
   }
   if (path[0] === "feedback" && !path[1])
     return await rows(
-      "SELECT * FROM feedback WHERE user_id=? ORDER BY created_at DESC LIMIT 200",
+      "SELECT id,user_id,message_id,rating,category,content,status,resolution,resolved_by,created_at,resolved_at,expected_answer FROM feedback WHERE user_id=? ORDER BY created_at DESC LIMIT 200",
       user.id,
     );
   // Sinh viên chỉ nhận FAQ đã xuất bản có đoạn nguồn thuộc tài liệu còn hoạt động.
@@ -307,13 +309,32 @@ export const getResource = async (request: Request) => {
         "SELECT j.*,d.id document_id,d.title,d.active_revision,r.version,r.status revision_status FROM jobs j JOIN revisions r ON r.id=j.revision_id JOIN documents d ON d.id=r.document_id WHERE d.deleted_at IS NULL ORDER BY j.created_at DESC,j.id DESC LIMIT 100",
       );
     }
-    if (path[1] === "feedback")
-      return await rows(
-        `SELECT f.*,u.name user_name,m.content answer_content,m.citations_json answer_citations,(SELECT content FROM messages WHERE conversation_id=m.conversation_id AND role='user' AND created_at<=m.created_at ORDER BY created_at DESC,rowid DESC LIMIT 1) question FROM feedback f JOIN user u ON u.id=f.user_id LEFT JOIN messages m ON m.id=f.message_id ORDER BY f.created_at DESC LIMIT 200`,
+    if (path[1] === "ai-quality") {
+      const days = Number(new URL(request.url).searchParams.get("days") || 7);
+      if (![7,30,90].includes(days)) throw new HttpError(400, "Khoảng thời gian chưa hợp lệ.");
+      return qualityReport(days);
+    }
+    if (path[1] === "feedback") {
+      const feedback = await rows<{ quality_json: string | null }>(
+        `SELECT f.*,u.name user_name,m.content answer_content,m.citations_json answer_citations,t.quality_json,
+          (SELECT q.content FROM messages q WHERE q.conversation_id=m.conversation_id AND q.role='user'
+            AND (q.created_at<m.created_at OR (q.created_at=m.created_at AND q.rowid<m.rowid))
+            ORDER BY q.created_at DESC,q.rowid DESC LIMIT 1) question
+         FROM feedback f JOIN user u ON u.id=f.user_id
+         LEFT JOIN messages m ON m.id=f.message_id LEFT JOIN traces t ON t.id=m.trace_id
+         WHERE (COALESCE(?,f.id)=f.id) ORDER BY f.created_at DESC LIMIT 200`,
+        path[2] || null,
       );
+      const mapped = feedback.map(({quality_json,...record}) => ({ ...record, quality_trace: parseQuality<ChatQualityTrace>(quality_json) }));
+      if (path[2]) {
+        if (!mapped[0]) throw new HttpError(404, "Không tìm thấy phản hồi.");
+        return mapped[0];
+      }
+      return mapped;
+    }
     if (path[1] === "faqs")
       return await rows(
-        "SELECT f.*,r.title_snapshot source_title,c.page,c.revision_id source_revision,c.text source_quote,r.scope_snapshot source_scope,CASE WHEN d.active_revision=c.revision_id AND d.deleted_at IS NULL THEN 1 ELSE 0 END source_active FROM faqs f LEFT JOIN chunks c ON c.id=f.source_chunk LEFT JOIN revisions r ON r.id=c.revision_id LEFT JOIN documents d ON d.id=c.document_id ORDER BY f.updated_at DESC",
+        "SELECT f.*,CASE WHEN EXISTS (SELECT 1 FROM audit a WHERE a.entity_id=f.id AND a.action='faq.feedback_linked') THEN 1 ELSE 0 END from_feedback,r.title_snapshot source_title,c.page,c.revision_id source_revision,c.text source_quote,r.scope_snapshot source_scope,CASE WHEN d.active_revision=c.revision_id AND d.deleted_at IS NULL THEN 1 ELSE 0 END source_active FROM faqs f LEFT JOIN chunks c ON c.id=f.source_chunk LEFT JOIN revisions r ON r.id=c.revision_id LEFT JOIN documents d ON d.id=c.document_id ORDER BY f.updated_at DESC",
       );
     if (path[1] === "users")
       return adminUsersPage(new URL(request.url).searchParams);

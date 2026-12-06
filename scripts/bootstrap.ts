@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { getAuth } from "../BE/auth";
-import { db, row, rows, audit, now } from "../BE/db";
+import { audit, cloudDatabase, db, now, pool, row, rows } from "../BE/db";
 import { dataDir, requiredEnv } from "../BE/config";
 import { parseConsolidated } from "../BE/rag/parser";
 import {
@@ -11,6 +11,13 @@ import {
   runNextJob,
   publishRevision,
 } from "../BE/knowledge";
+if (cloudDatabase()) {
+  // Railway runs bootstrap before starting the server against its existing database.
+  for (const file of ["006_chat_quality.sql", "007_document_indexes.sql"]) {
+    const sql = await readFile(new URL(`../migrations/${file}`, import.meta.url), "utf8");
+    await pool().query(sql);
+  }
+}
 const auth = getAuth();
 const migrations = await getMigrations(auth.options);
 await migrations.runMigrations();

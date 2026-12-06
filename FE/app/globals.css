@@ -3040,6 +3040,10 @@ textarea:focus,
   align-self: flex-start;
   font-size: 11px;
 }
+.answer-text :is(p, ul, ol) { margin: 0 0 0.7em; }
+.answer-text :is(ul, ol) { padding-inline-start: 1.5em; }
+.answer-text table { border-collapse: collapse; width: 100%; }
+.answer-text :is(th, td) { border: 1px solid var(--border, #d9e3f0); padding: 0.4em 0.65em; text-align: start; }
 .answer-text {
   font-size: 14px;
   line-height: 1.9;

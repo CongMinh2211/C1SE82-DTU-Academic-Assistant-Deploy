@@ -9,6 +9,7 @@ export function ChatMessages({
   lastQuestion,
   busy,
   pending,
+  processingStage,
   setSourceMessageId,
   setSourceReveal,
   send,
@@ -22,6 +23,7 @@ export function ChatMessages({
   | "lastQuestion"
   | "busy"
   | "pending"
+  | "processingStage"
   | "setSourceMessageId"
   | "setSourceReveal"
   | "send"
@@ -46,6 +48,7 @@ export function ChatMessages({
           <AnswerBubble
             key={m.id}
             message={m}
+            processingStage={processingStage}
             documentOnly={documentOnly}
             question={conversation.messages?.slice(0, index).findLast((item) => item.role === "user")?.content || ""}
             onShowSources={() => {

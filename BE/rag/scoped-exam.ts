@@ -4,7 +4,8 @@ import { rows } from "../db";
 import { searchUniversityWeb } from "../web-search";
 import { sourceAssessment } from "../web-sources";
 import { normalize, type SourcePage } from "./parser";
-import { examQuery, examRowDetails, examScope } from "./exam-query";
+import { examQuery, examScope } from "./exam-query";
+import { indexedSchedules, officialSchedule, parseSchedule, type ExamEntry, type ScheduleIndex } from "./schedule-index";
 import { timeChatStage } from "./chat-timing";
 import type { Citation } from "@/lib/contracts";
 
@@ -13,76 +14,8 @@ type Schedule = {
   document_id: string; revision_id: string; title: string; scope: string; url: string;
   version: number; mime: string; scope_key?: string | null; issued_on?: string | null;
   pages: SourcePage[];
+  index?: ScheduleIndex;
 };
-type ExamEntry = NonNullable<ReturnType<typeof examRowDetails>> & {
-  course: string; groups: string[]; page: number; evidence: string;
-};
-const officialSchedule = /\b(?:lich thi|danh sach thi|exam schedule)\b/;
-
-function courseCode(value: string) {
-  return /^((?:[a-z]+-)*[a-z]+)\s*(\d{3})$/i.exec(value.trim())?.slice(1).join(" ").toUpperCase();
-}
-
-function tableFields(line: string) {
-  return line.trim().replace(/^\||\|$/g, "").split("|").map(cell => cell.trim());
-}
-
-function parseSchedule(pages: SourcePage[]) {
-  const entries: ExamEntry[] = [];
-  const complete = pages.length > 0 && pages.every((page, index) => page.page === index + 1);
-  let incomplete = !complete;
-  for (const page of pages) {
-    let headers: string[] = [];
-    let parsed = 0;
-    for (const line of page.text.split(/\r?\n/)) {
-      let fields: [string, string][] = [];
-      if (/^\[Sheet .+? \| Hàng \d+\]/.test(line)) {
-        fields = line.replace(/^\[Sheet .+? \| Hàng \d+\]\s*/, "").split(" | ").flatMap(part => {
-          const match = /^(.+?)\s*\([A-Z]+\d+\):\s*(.+)$/i.exec(part);
-          return match ? [[normalize(match[1]), match[2]]] : [];
-        });
-        if (!fields.some(([name, value]) => /^(ma mon|ma hoc phan|gio thi|khoi thi)$/.test(name)
-          || (name === "ngay thi" && /^\d/.test(value))
-          || (/^(stt|tt)$/.test(name) && /^\d+$/.test(value)))) continue;
-      } else if (line.includes("|")) {
-        const cells = tableFields(line);
-        const names = cells.map(normalize);
-        if (names.some(name => /^(ma mon|ma hoc phan)$/.test(name)) && names.some(name => /^(ngay thi|ngay)$/.test(name))) {
-          headers = names;
-          continue;
-        }
-        if (headers.length && !cells.every(cell => /^:?-+:?$/.test(cell))) {
-          if (cells.length !== headers.length) incomplete = true;
-          fields = headers.map((name, index) => [name, cells[index] || ""]);
-        }
-      }
-      if (!fields.length) {
-        if (headers.length && /\b\d{1,2}[/.-]\d{1,2}[/.-]20\d{2}\b/.test(line)) incomplete = true;
-        continue;
-      }
-      const values = new Map(fields);
-      const rawCode = values.get("ma mon") || values.get("ma hoc phan") || "";
-      if (/^(?:ma mon|ma hoc phan|ma hp)$/i.test(normalize(rawCode))) continue;
-      const course = courseCode(rawCode);
-      const details = examRowDetails(fields.map(([name, value], index) => {
-        const examField = name === "ngay" ? "ngay thi" : name === "gio" ? "gio thi" : name;
-        return `${examField} (A${index + 1}): ${value}`;
-      }).join(" | "));
-      if (!course || !details) {
-        incomplete = true;
-        continue;
-      }
-      const group = values.get("khoi thi") || values.get("lop thi") || values.get("lop") || values.get("khoi") || "";
-      const groups = (group.match(/\(([^)]+)\)/)?.[1] || group)
-        .toUpperCase().split(/[-,\s]+/).filter(value => /^[A-Z][A-Z0-9]*$/.test(value) && !["LOP", "KHỐI"].includes(value));
-      entries.push({ ...details, course, groups, page: page.page, evidence: line.trim() });
-      parsed++;
-    }
-    if (!parsed || page.ocr) incomplete = true;
-  }
-  return { entries, complete: !incomplete };
-}
-
 function inRequestedTerm(doc: Pick<Schedule, "title" | "scope" | "url">, query: Query) {
   if (!URL.canParse(doc.url) || sourceAssessment(doc.url).tier !== "official" || !officialSchedule.test(normalize(doc.title))
       || /\b(?:du kien|ban nhap)\b/.test(normalize(doc.title))) return false;
@@ -94,8 +27,8 @@ function citation(doc: Schedule, id: number, entry?: ExamEntry): Citation {
   return {
     id: String(id), chunkId: `${doc.revision_id}:exam:${entry?.page ?? 1}`, documentId: doc.document_id,
     revisionId: doc.revision_id, title: doc.title, version: doc.version, scope: doc.scope, url: doc.url,
-    sourceTier: "official", page: entry?.page ?? 1, pageEnd: entry?.page ?? Math.max(1, doc.pages.length),
-    section: "Lịch thi", quote: entry?.evidence || doc.title,
+    sourceTier: "official", page: entry?.page ?? 1, pageEnd: entry?.page ?? Math.max(1, doc.index?.pageCount ?? doc.pages.length),
+    section: entry?.sheet ? `${entry.sheet} · Hàng ${entry.row}` : "Lịch thi", quote: entry?.evidence || doc.title,
   };
 }
 
@@ -108,7 +41,7 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
   const docs = filtered.filter((doc, idx) => !doc.scope_key || !filtered.slice(0, idx).some(other =>
     other.scope_key === doc.scope_key && examScope(other.title + " " + other.scope).phase === examScope(doc.title + " " + doc.scope).phase
     && Boolean(other.issued_on && other.issued_on > (doc.issued_on ?? ""))));
-  const parsed = docs.map(doc => ({ doc, ...examScope(doc.title + " " + doc.scope), ...parseSchedule(doc.pages) }));
+  const parsed = docs.map(doc => ({ doc, ...examScope(doc.title + " " + doc.scope), ...(doc.index ?? parseSchedule(doc.pages)) }));
   const primary = parsed.filter(item => (!phase || item.phase === phase) && (!weeks || item.weeks === weeks));
   const checked = primary.filter(item => item.complete && (!group ||
     item.entries.filter(entry => entry.course === course).every(entry => entry.groups.length > 0)));
@@ -202,10 +135,13 @@ export async function scopedExamLookup(question: string, query: Query, useWeb: b
       WHERE d.deleted_at IS NULL AND r.status='published' AND r.source_url IS NOT NULL`);
     const eligible = active.filter(doc => inRequestedTerm(doc, query));
     if (!eligible.length) return [];
-    const stored = await rows<{ id: string; pages_json: string | null }>(
-      `SELECT id,pages_json FROM revisions WHERE id IN (${eligible.map(() => "?").join(",")})`, ...eligible.map(doc => doc.revision_id));
+    const indexes = await timeChatStage("search", "exact_exam_sql", () =>
+      indexedSchedules(eligible.map(doc => doc.revision_id), query.course));
+    const legacy = eligible.filter(doc => !indexes.has(doc.revision_id));
+    const stored = legacy.length ? await rows<{ id: string; pages_json: string | null }>(
+      `SELECT id,pages_json FROM revisions WHERE id IN (${legacy.map(() => "?").join(",")})`, ...legacy.map(doc => doc.revision_id)) : [];
     const pages = new Map(stored.map(row => [row.id, JSON.parse(row.pages_json || "[]") as SourcePage[]]));
-    return eligible.map(doc => ({ ...doc, pages: pages.get(doc.revision_id) || [] }));
+    return eligible.map(doc => ({ ...doc, index: indexes.get(doc.revision_id), pages: pages.get(doc.revision_id) || [] }));
   });
   const local = answerScopedExam(query, candidates);
   if (!useWeb || local.status === "answered" || !local.diagnostic?.missing ||

@@ -33,8 +33,9 @@ export function reviewedAcademicSources(question: string, key: string, today: st
     return cite(registrationHandbook, handbookTitle, handbookSection, handbookQuote, handbookScope,
       "Xem **trang 5** của Sổ tay đăng ký học tập, mục **Hướng dẫn đăng ký → Quy trình thực hiện → Bước 1**. Trong thời hạn đăng ký, bạn có thể hủy lớp hoặc bỏ môn trên myDTU với sự tư vấn của cố vấn học tập [1]. Sau đợt đăng ký, mục 7 cùng trang yêu cầu có sự đồng ý của cố vấn và các đơn vị liên quan trước khi thay đổi [1].", 5);
   }
+  const plainRequest = key.replace(/ (?:nhi|nhe|a|voi)$/, "").replace(/ thuc hien ra sao$/, " nhu the nao");
   if (reviewedIntent(question) === "registration" ||
-      /^(?:(?:cach|huong dan|quy trinh) )?dang ky (?:hoc phan|mon hoc)(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?(?: (?:ntn|nhu the nao|the nao|lam sao|sao))?$/.test(key)) {
+      /^(?:(?:cach|huong dan|quy trinh) )?dang ky (?:hoc phan|mon hoc)(?: (?:tai |o )?(?:dtu|dai hoc duy tan))?(?: (?:ntn|nhu the nao|the nao|lam sao|sao))?$/.test(plainRequest)) {
     const answer = cite(registrationHandbook, handbookTitle, handbookSection, handbookQuote, handbookScope,
       "Bạn đăng ký học phần trên **myDTU** trong đợt do trường thông báo [1].\n\n1. Đăng nhập [myDTU](https://mydtu.duytan.edu.vn) và chọn lớp phù hợp với chương trình, điều kiện tiên quyết và giới hạn tín chỉ.\n2. Khi đợt đăng ký kết thúc, điền Phiếu đăng ký môn học trong Sổ tay đăng ký học tập và gửi cố vấn học tập xem xét.\n3. Theo dõi lịch học và các thông báo trên myDTU. [1]", 5);
     return { ...answer, localizedContent: { vi: answer.content, ...registrationLocales } };

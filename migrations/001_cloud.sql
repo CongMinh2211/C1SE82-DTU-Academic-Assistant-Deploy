@@ -22,6 +22,26 @@ CREATE TABLE IF NOT EXISTS revisions (
       UNIQUE(document_id, version)
     );
 -- Lưu các đoạn nội dung trích từ tài liệu kèm trang và mục để tìm kiếm, tạo câu trả lời và trích dẫn nguồn.
+CREATE TABLE IF NOT EXISTS document_pages (
+  revision_id TEXT NOT NULL REFERENCES revisions(id) ON DELETE CASCADE,
+  page INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  ocr INTEGER NOT NULL CHECK (ocr IN (0,1)),
+  PRIMARY KEY (revision_id,page)
+);
+CREATE TABLE IF NOT EXISTS exam_schedule_indexes (
+  revision_id TEXT PRIMARY KEY REFERENCES revisions(id) ON DELETE CASCADE,
+  complete INTEGER NOT NULL CHECK (complete IN (0,1)),
+  page_count INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS exam_schedule_rows (
+  revision_id TEXT NOT NULL REFERENCES exam_schedule_indexes(revision_id) ON DELETE CASCADE,
+  row_number INTEGER NOT NULL,
+  course TEXT NOT NULL,
+  entry_json TEXT NOT NULL,
+  PRIMARY KEY (revision_id,row_number)
+);
+CREATE INDEX IF NOT EXISTS exam_schedule_exact ON exam_schedule_rows(course,revision_id);
 CREATE TABLE IF NOT EXISTS chunks (
       id TEXT PRIMARY KEY, revision_id TEXT NOT NULL REFERENCES revisions(id),
       document_id TEXT NOT NULL REFERENCES documents(id), page BIGINT NOT NULL,
@@ -36,6 +56,17 @@ CREATE TABLE IF NOT EXISTS jobs (
       error TEXT, lease_until BIGINT, started_at TEXT, finished_at TEXT,
       created_at TEXT NOT NULL
     );
+CREATE TABLE IF NOT EXISTS tuition_table_rows (
+  chunk_id TEXT PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+  revision_id TEXT NOT NULL REFERENCES revisions(id) ON DELETE CASCADE,
+  major_code TEXT NOT NULL,
+  major_name TEXT NOT NULL,
+  credit_amount TEXT NOT NULL,
+  semester_amount TEXT NOT NULL,
+  notes TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tuition_table_exact ON tuition_table_rows(major_code,revision_id);
+CREATE INDEX IF NOT EXISTS tuition_table_revision ON tuition_table_rows(revision_id);
 -- Lưu hội thoại của từng người dùng, tiêu đề, thời gian cập nhật và thời điểm chuyển vào thùng rác nếu có.
 CREATE TABLE IF NOT EXISTS conversations (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL,
@@ -126,3 +157,7 @@ CREATE TABLE IF NOT EXISTS feedback_email_queue (
   created_at TEXT NOT NULL, sent_at TEXT
 );
 CREATE INDEX IF NOT EXISTS feedback_email_due ON feedback_email_queue(status,next_attempt_at);
+
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS expected_answer TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS review_json TEXT;
+ALTER TABLE traces ADD COLUMN IF NOT EXISTS quality_json TEXT;

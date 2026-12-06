@@ -4,13 +4,14 @@ import Link from "next/link";
 import { studentCopy } from "@/lib/student-copy";
 import { studentPageText } from "@/lib/student-page-text";
 import { routes } from "@/lib/routes";
-import type { Message } from "@/lib/contracts";
+import type { ChatStage, Message } from "@/lib/contracts";
 import { useApp } from "@/components/app-provider";
 import { Status } from "@/components/live-shared";
 import { ProcessingElapsed, TypingDots } from "./waiting-answer";
 import { isGoogleMapsLink } from "@/lib/map-link";
 import { diagnosticLabel } from "@/lib/answer-diagnostic";
 import { Badge } from "@/components/ui";
+import { AnswerMarkdown } from "./answer-markdown";
 
 export function AnswerBubble({
   message,
@@ -18,6 +19,7 @@ export function AnswerBubble({
   onShowSources,
   onRetry,
   busy,
+  processingStage,
   documentOnly = false,
 }: {
   message: Message;
@@ -25,15 +27,23 @@ export function AnswerBubble({
   onShowSources: () => void;
   onRetry?: () => void;
   busy: boolean;
+  processingStage?: ChatStage;
   documentOnly?: boolean;
 }) {
   const { notify, language } = useApp();
   const t = (value: string) => studentPageText(language, value);
   if (message.status === "processing") {
+    const stages: Record<ChatStage, string> = {
+      understanding: "Đang hiểu câu hỏi",
+      searching: "Đang tìm nguồn",
+      drafting: "Đang soạn câu trả lời",
+      verifying: "Đang kiểm chứng",
+      saving: "Đang lưu câu trả lời",
+    };
     return (
       <div className="answer-bubble">
         <div className="answer-progress" role="status">
-          <Status value={message.status} language={language} />
+          {processingStage ? <span>{t(stages[processingStage])}</span> : <Status value={message.status} language={language} />}
           <TypingDots />
           <ProcessingElapsed startedAt={message.created_at} />
         </div>
@@ -56,7 +66,7 @@ export function AnswerBubble({
   // Tập ID cho phép xác định dấu [n] nào thực sự có nguồn trong câu trả lời.
   const cited = new Set(message.citations.map((c) => c.id));
   // Tách văn bản thành các đoạn thường, số trích dẫn và URL để xử lý từng loại.
-  const parts = message.content.split(/(```html\n[\s\S]*?\n```|\[\d+\]|https:\/\/[^\s<>]+)/g);
+
   return (
     <div
       className={`answer-bubble ${message.status === "insufficient" ? "fallback-answer" : ""}`}
@@ -72,9 +82,7 @@ export function AnswerBubble({
         )}
       </div>
       <div className="answer-text">
-        {parts.map((part, i) => {
-          if (part.startsWith("```html\n") && part.endsWith("\n```"))
-            return <pre className="answer-code" key={i}><code>{part.slice(8, -4)}</code></pre>;
+        <AnswerMarkdown content={message.content} inline={text => text.split(/(\[\d+\]|https:\/\/[^\s<>]+)/g).map((part, i) => {
           // Chỉ biến số trích dẫn có thật thành liên kết xem nguồn.
           const id = part.match(/^\[(\d+)\]$/)?.[1];
           // Bỏ dấu câu cuối URL khi kiểm tra; chỉ tạo link nếu URL thuộc nguồn đã trích.
@@ -96,7 +104,7 @@ export function AnswerBubble({
           ) : (
             part
           );
-        })}
+        })} />
       </div>
       {message.status === "insufficient" && !message.diagnostic && !documentOnly && !message.citations.length && (
         <div className="answer-text">
@@ -160,6 +168,10 @@ export function AnswerBubble({
             {t("Thử lại câu hỏi")}
           </button>
         )}
+        {message.status !== "error" && <>
+          <Link href={routes.feedback + "?message=" + encodeURIComponent(message.id) + "&rating=helpful"}>{t("Hữu ích")}</Link>
+          <Link href={routes.feedback + "?message=" + encodeURIComponent(message.id) + "&rating=unhelpful"}>{t("Chưa tốt")}</Link>
+        </>}
         <Link href={`${routes.feedback}?message=${message.id}`}>
           {t("Đánh giá / Góp ý")}
         </Link>

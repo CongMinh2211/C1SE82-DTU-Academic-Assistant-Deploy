@@ -1,5 +1,5 @@
 import type { Answer } from "./answer";
-import { examQuery, examRowDetails, examRowGroups, resolveExamQuestion } from "./exam-query";
+import { examQuery, examRowDetails, examRowGroups } from "./exam-query";
 import { scopedExamLookup } from "./scoped-exam";
 import { normalize } from "./parser";
 import { greetingReply, quickConversation } from "./intent";
@@ -22,7 +22,7 @@ import { creditScopeAnswer, reviewedCapstoneDefense, reviewedDtuAnswer, reviewed
 import { lecturerProfileAnswer } from "./lecturer-profile";
 import { missingQuestionDetail } from "./clarification";
 import { citationFromEvidence } from "./citations";
-import { retrieve, exactTuitionEvidence, tuitionCatalogueEvidence, type Evidence } from "./retrieve";
+import { exactExamEvidence, exactTuitionEvidence, tuitionCatalogueEvidence, type Evidence } from "./retrieve";
 
 export function capabilityAnswer(english: boolean, repairing: boolean): Answer {
   const vi = capabilitiesReply(false, repairing), en = capabilitiesReply(true, repairing);
@@ -41,9 +41,66 @@ export function knownStudyTask(question: string, history: Turn[]): Answer | unde
   };
 }
 
+export async function courseExamAnswer(examQuestion: string, web: boolean, signal?: AbortSignal): Promise<Answer> {
+  const english = isEnglish(examQuestion);
+  const query = examQuery(examQuestion)!;
+  if (query.semester || query.year || query.phase || query.weeks || query.elapsed)
+    return scopedExamLookup(examQuestion, query, web, signal);
+  const examEvidence = await exactExamEvidence(examQuestion, query);
+  if (examEvidence.length) {
+    const orderedEvidence = [...examEvidence].sort((a, b) =>
+      (b.issuedOn || "").localeCompare(a.issuedOn || "") || Number(!!b.url) - Number(!!a.url));
+    const source = orderedEvidence[0];
+    if (!query.group) {
+      const slots = new Map<string, { details: NonNullable<ReturnType<typeof examRowDetails>>; groups: string[]; evidence: Evidence }>();
+      for (const evidence of orderedEvidence) {
+        const details = examRowDetails(evidence.text);
+        const groups = examRowGroups(evidence.text);
+        const key = JSON.stringify([details, groups]);
+        if (details && groups.length && !slots.has(key)) slots.set(key, { details, groups, evidence });
+      }
+      const options = [...slots.values()];
+      const groups = options.flatMap(option => option.groups);
+      if (options.length > 1 && options.length <= 8 && new Set(groups).size === groups.length) {
+        return {
+          status: "answered", reason: "indexed_exam_schedule", webStatus: "not_needed",
+          content: [
+            `${query.course} · ${source.title}`,
+            ...options.map(({ details, groups }, i) => `• ${english ? "Groups" : "Khối"} ${groups.join(", ")} · ${details.time}, ${details.day} [${i + 1}]`),
+            english ? "Match the group in MyDTU to your own class." : "Đối chiếu khối của lớp bạn trên MyDTU để chọn đúng ca thi.",
+          ].join("\n\n"),
+          citations: options.map((option, i) => citationFromEvidence(option.evidence, String(i + 1))),
+          retrieval: options.map(({ evidence }) => ({ chunkId: evidence.chunkId, score: evidence.score })),
+        };
+      }
+      if (options.length > 1) return {
+        status: "clarification",
+        content: english ? `${query.course} has multiple listings. What is your group and semester?` : `${query.course} có nhiều lịch theo khối. Bạn thuộc khối nào và đang hỏi học kỳ nào?`,
+        citations: [citationFromEvidence(source, "1")], retrieval: [], reason: "exam_class_required", webStatus: "not_needed",
+      };
+    }
+    const details = examRowDetails(source.text);
+    const signature = JSON.stringify(details);
+    if (details && examEvidence.every(item => JSON.stringify(examRowDetails(item.text)) === signature)) {
+      const course = details.courseName ? `${query.course} · ${details.courseName}` : query.course;
+      const group = query.group ? (english ? `, group ${query.group}` : `, khối ${query.group}`) : "";
+      const rooms = details.room && (/\d\s*[-,–/]\s*\d/.test(details.room) || /\b\d{3}\s*,/.test(details.room))
+      ? english ? "Multiple rooms in the schedule; check your assigned room in MyDTU" : "Bảng ghi nhiều phòng cho ca này, bạn đối chiếu phòng được xếp trên MyDTU"
+      : details.room;
+    const place = [rooms, details.location].filter(Boolean).join(" · ");
+      return {
+        status: "answered", reason: "indexed_exam_schedule", webStatus: "not_needed",
+        content: `${course}${group}\n\n${english ? "Exam" : "Thi"}: ${details.time} · ${details.day}${place ? `\n${english ? "Location" : "Địa điểm"}: ${place}` : ""}. [1]\n\n${source.title}`,
+        citations: [citationFromEvidence(source, "1")],
+        retrieval: [{ chunkId: source.chunkId, score: source.score }],
+      };
+    }
+  }
+  return scopedExamLookup(examQuestion, query, web, signal);
+}
+
 export async function knownAnswer(question: string, history: Turn[], web: boolean, signal: AbortSignal | undefined,
-  accountName: string | undefined, gradeDraftHistory: Turn[],
-  groundAnswer: typeof import("./answer").groundAnswer): Promise<Answer | undefined> {
+  accountName: string | undefined, gradeDraftHistory: Turn[]): Promise<Answer | undefined> {
   const quickReply = quickConversation(question);
   if (quickReply) return {
     content: quickReply, status: "conversation", citations: [], retrieval: [],
@@ -81,63 +138,6 @@ export async function knownAnswer(question: string, history: Turn[], web: boolea
   if (gradeEmail) return gradeEmail;
   const study = knownStudyTask(question, history);
   if (study) return study;
-  // Giữ mã môn khi sinh viên bổ sung lớp ở lượt tiếp theo.
-  const examQuestion = resolveExamQuestion(question, history);
-  if (examQuestion) {
-    const query = examQuery(examQuestion)!;
-    if (query.semester || query.year || query.phase || query.weeks || query.elapsed)
-      return scopedExamLookup(examQuestion, query, web, signal);
-    const examEvidence = (await retrieve(examQuestion)).filter(e => e.score === 1);
-    if (examEvidence.length) {
-      const orderedEvidence = [...examEvidence].sort((a, b) =>
-        (b.issuedOn || "").localeCompare(a.issuedOn || "") || Number(!!b.url) - Number(!!a.url));
-      const source = orderedEvidence[0];
-      if (!query.group) {
-        const slots = new Map<string, { details: NonNullable<ReturnType<typeof examRowDetails>>; groups: string[]; evidence: Evidence }>();
-        for (const evidence of orderedEvidence) {
-          const details = examRowDetails(evidence.text);
-          const groups = examRowGroups(evidence.text);
-          const key = JSON.stringify([details, groups]);
-          if (details && groups.length && !slots.has(key)) slots.set(key, { details, groups, evidence });
-        }
-        const options = [...slots.values()];
-        const groups = options.flatMap(option => option.groups);
-        if (options.length > 1 && options.length <= 8 && new Set(groups).size === groups.length) {
-          return {
-            status: "answered", reason: "indexed_exam_schedule", webStatus: "not_needed",
-            content: [
-              `${query.course} · ${source.title}`,
-              ...options.map(({ details, groups }, i) => `• ${english ? "Groups" : "Khối"} ${groups.join(", ")} · ${details.time}, ${details.day} [${i + 1}]`),
-              english ? "Match the group in MyDTU to your own class." : "Đối chiếu khối của lớp bạn trên MyDTU để chọn đúng ca thi.",
-            ].join("\n\n"),
-            citations: options.map((option, i) => citationFromEvidence(option.evidence, String(i + 1))),
-            retrieval: options.map(({ evidence }) => ({ chunkId: evidence.chunkId, score: evidence.score })),
-          };
-        }
-        if (options.length > 1) return {
-          status: "clarification",
-          content: english ? `${query.course} has multiple listings. What is your group and semester?` : `${query.course} có nhiều lịch theo khối. Bạn thuộc khối nào và đang hỏi học kỳ nào?`,
-          citations: [citationFromEvidence(source, "1")], retrieval: [], reason: "exam_class_required", webStatus: "not_needed",
-        };
-      }
-      const details = examRowDetails(source.text);
-      const signature = JSON.stringify(details);
-      if (details && examEvidence.every(item => JSON.stringify(examRowDetails(item.text)) === signature)) {
-        const course = details.courseName ? `${query.course} · ${details.courseName}` : query.course;
-        const group = query.group ? (english ? `, group ${query.group}` : `, khối ${query.group}`) : "";
-        const place = [details.room, details.location].filter(Boolean).join(" · ");
-        return {
-          status: "answered", reason: "indexed_exam_schedule", webStatus: "not_needed",
-          content: `${course}${group}\n\n${english ? "Exam" : "Thi"}: ${details.time} · ${details.day}${place ? `\n${english ? "Location" : "Địa điểm"}: ${place}` : ""}. [1]\n\n${source.title}`,
-          citations: [citationFromEvidence(source, "1")],
-          retrieval: [{ chunkId: source.chunkId, score: source.score }],
-        };
-      }
-      return groundAnswer(question, history, examEvidence, { resolvedQuestion: examQuestion, signal, webStatus: "not_needed" });
-    }
-    return scopedExamLookup(examQuestion, query, false, signal);
-  }
-
   const recalled = conversationRecall(question, history);
   if (recalled) return {status:"conversation",content:recalled,citations:[],retrieval:[],reason:"conversation_recall",webStatus:"not_needed"};
   const nameReply = accountNameReply(question, accountName);

@@ -1,6 +1,10 @@
 // Các nhãn giao diện sinh viên; dữ liệu người dùng và nội dung gốc không tự thay đổi.
 import type { UiLanguage } from "./language";
 const messages: Record<string, readonly [string, string]> = {
+  "Hữu ích": ["Helpful", "उपयोगी"],
+  "Chưa tốt": ["Needs improvement", "सुधार की ज़रूरत"],
+  "Câu trả lời bạn mong muốn": ["Expected answer", "अपेक्षित उत्तर"],
+  "Nêu ý còn thiếu hoặc nguồn bạn muốn đối chiếu, nếu có.": ["Add missing points or sources you want checked, if any.", "छूटे हुए बिंदु या स्रोत लिखें।"],
   "Chọn email bạn muốn nhận từ trợ lý học vụ.": ["Choose which emails you receive from the academic assistant.","शैक्षणिक सहायक से मिलने वाले ईमेल चुनें।"],
   "Email cập nhật phản hồi": ["Feedback update emails","प्रतिक्रिया अपडेट ईमेल"],
   "Nhận email khi quản trị viên xử lý góp ý của bạn. Email dẫn về ứng dụng để xem kết quả.": ["Receive an email when an administrator resolves your feedback, with a link to view the result in the app.","प्रशासक आपकी प्रतिक्रिया का समाधान करे तो ईमेल पाएँ। परिणाम देखने के लिए ईमेल में ऐप का लिंक होगा।"],
@@ -21,6 +25,11 @@ const messages: Record<string, readonly [string, string]> = {
   "Có nguồn": ["Sources available", "स्रोत उपलब्ध हैं"],
   "Trợ lý DTU": ["DTU Assistant", "DTU सहायक"],
   "Chưa xử lý được": ["Unable to process", "संसाधित नहीं हो सका"],
+  "Đang hiểu câu hỏi": ["Understanding the question", "प्रश्न समझ रहे हैं"],
+  "Đang tìm nguồn": ["Finding sources", "स्रोत खोज रहे हैं"],
+  "Đang soạn câu trả lời": ["Drafting an answer", "उत्तर तैयार कर रहे हैं"],
+  "Đang kiểm chứng": ["Checking the evidence", "साक्ष्य की जाँच कर रहे हैं"],
+  "Đang lưu câu trả lời": ["Saving the answer", "उत्तर सहेज रहे हैं"],
   "Đang trả lời": ["Answering", "उत्तर दिया जा रहा है"],
   "Sao chép": ["Copy", "कॉपी करें"],
   "Đánh giá / Góp ý": ["Rate / Feedback", "मूल्यांकन / प्रतिक्रिया"],

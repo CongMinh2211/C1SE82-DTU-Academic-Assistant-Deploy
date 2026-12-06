@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parseConsolidated } from "../../BE/rag/parser";
-import { withPageContext, type Evidence } from "../../BE/rag/retrieve";
+import { focusedEvidenceText, withPageContext, type Evidence } from "../../BE/rag/retrieve";
 
 // Đoạn ngữ cảnh tốt nghiệp phải giữ các điều kiện liên quan trên trang nguồn.
 test("graduation context retains every condition on the source page, not only a matching heading", async () => {
@@ -70,4 +70,30 @@ test("parent context does not mix tuition rows or revisions", () => {
   );
   assert.equal(result[0].text, row.text);
   assert.equal(result[0].revisionId, "active");
+});
+
+test("the draft keeps a late relevant clause instead of the opening of a long PDF page", () => {
+  const boilerplate = "Điều 4. Quy định về thư viện\n" + "Bộ phận thư viện quản lý tài liệu. ".repeat(110);
+  const operative = "Điều 5. Hồ sơ chuyển học phần\nSinh viên cần bảng điểm và phải nộp trước ngày xác nhận.";
+  const anchor: Evidence = { id: "S1", chunkId: "transfer", revisionId: "rev", documentId: "doc",
+    title: "Quy định", section: "Hồ sơ", page: 7, pageEnd: 7, scope: "Khoá tuyển sinh", version: 1, score: 1,
+    text: "Sinh viên cần bảng điểm và phải nộp trước ngày xác nhận." };
+  const [expanded] = withPageContext([anchor], new Map([["rev", [{ page: 7, text: boilerplate + "\n" + operative }]]]));
+  const excerpt = focusedEvidenceText(expanded, "Hồ sơ chuyển học phần cần gì?");
+  assert.match(excerpt, /Điều 5[\s\S]*bảng điểm và phải nộp trước ngày xác nhận/);
+  assert.doesNotMatch(excerpt, /thư viện/);
+  assert.equal(expanded.page, 7);
+});
+
+test("a numbered article spans contiguous pages and stops at the next article", () => {
+  const anchor: Evidence = { id: "S1", chunkId: "heading", revisionId: "rev", documentId: "doc",
+    title: "Quy định", section: "Điều 11. Học lại", page: 7, pageEnd: 7, scope: "Khóa 30", version: 1, score: 1,
+    text: "Điều 11. Học lại" };
+  const [expanded] = withPageContext([anchor], new Map([["rev", [
+    { page: 7, text: "Điều 10. Học phí\nĐiều 11. Học lại\n1. Điều kiện chung." },
+    { page: 8, text: "2. Ngoại lệ của điều này.\nĐiều 12. Tốt nghiệp\nPhần khác." },
+  ]]]), "11");
+  assert.equal(expanded.pageEnd, 8);
+  assert.match(expanded.text, /Ngoại lệ của điều này/);
+  assert.doesNotMatch(expanded.text, /Học phí|Điều 12/);
 });

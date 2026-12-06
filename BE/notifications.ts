@@ -2,6 +2,7 @@
 import { db, row, now, id, audit } from "./db";
 import { HttpError } from "./http";
 import { appUrl } from "./config";
+import type { QualityReview } from "@/lib/chat-quality";
 import { feedbackResolvedMessage, mailReady, sendMail } from "./mail";
 
 // Vercel chưa có consumer hàng đợi email; chỉ bật nơi có worker chạy nền.
@@ -27,10 +28,10 @@ export async function saveNotificationPreferences(userId: string, feedbackEmail:
   return notificationPreferences(userId);
 }
 
-export async function resolveFeedback(feedbackId: string, actorId: string, resolution: string) {
+export async function resolveFeedback(feedbackId: string, actorId: string, resolution: string, review?: QualityReview) {
   await db().transaction(async () => {
-    const changed = await db().prepare("UPDATE feedback SET status='resolved',resolution=?,resolved_by=?,resolved_at=? WHERE id=? AND status='pending'")
-      .run(resolution, actorId, now(), feedbackId);
+    const changed = await db().prepare("UPDATE feedback SET status='resolved',resolution=?,resolved_by=?,resolved_at=?,review_json=? WHERE id=? AND status='pending'")
+      .run(resolution, actorId, now(), review ? JSON.stringify(review) : null, feedbackId);
     if (!changed.changes) throw new HttpError(409, "Phản hồi không còn chờ xử lý.");
     // Ghi cùng giao dịch để email không bị bỏ sót nếu tiến trình dừng sau khi xử lý góp ý.
     await db().prepare("INSERT INTO feedback_email_queue(feedback_id,user_id,next_attempt_at,created_at) SELECT f.id,f.user_id,?,? FROM feedback f JOIN user_notification_preferences p ON p.user_id=f.user_id WHERE f.id=? AND p.feedback_email=1 ON CONFLICT(feedback_id) DO NOTHING")

@@ -95,6 +95,31 @@ export function academicModel() {
 
 type AcademicProvider = ReturnType<typeof academicModel>[number];
 
+const providerHealth = new Map<string, { failures: number; retryAt: number }>();
+const providerKey = (p: AcademicProvider) => p.id + "|" + p.model.url + "|" + p.model.id;
+
+const stageKey = (stage: "ai" | "verify", provider: AcademicProvider) => providerKey(provider) + "|" + stage;
+
+function recordUnavailability(stage: "ai" | "verify", provider: AcademicProvider, error: unknown, attempt: AbortSignal, ms: number) {
+  let cause = error;
+  let status: number | undefined;
+  for (let depth = 0; depth < 5 && typeof cause === "object" && cause; depth++) {
+    const failure = cause as { statusCode?: number; cause?: unknown };
+    status = failure.statusCode;
+    if (status) break;
+    cause = failure.cause;
+  }
+  const gatewayFailure = status === 401 || status === 403 || status === 429 || status === 502 || status === 503;
+  const timeout = attempt.reason?.name === "TimeoutError" && ms >= 3000;
+  if (!gatewayFailure && !timeout) return;
+  // A gateway error affects all calls. Repeated timeouts can be isolated to
+  // verification even when generation through the same provider still works.
+  const key = gatewayFailure ? providerKey(provider) : stageKey(stage, provider);
+  const failures = (providerHealth.get(key)?.failures ?? 0) + 1;
+  if (providerHealth.size >= 32 && !providerHealth.has(key)) providerHealth.delete(providerHealth.keys().next().value!);
+  providerHealth.set(key, { failures, retryAt: failures >= 2 || status === 401 || status === 403 ? Date.now() + 45000 : 0 });
+}
+
 export async function withAcademicProvider<T>(
   stage: "ai" | "verify",
   step: string,
@@ -103,19 +128,34 @@ export async function withAcademicProvider<T>(
   providers = academicModel(),
 ): Promise<T> {
   let lastError: unknown;
-  for (const [index, provider] of providers.entries()) {
+  const retryAt = (provider: AcademicProvider) => Math.max(
+    providerHealth.get(providerKey(provider))?.retryAt ?? 0,
+    providerHealth.get(stageKey(stage, provider))?.retryAt ?? 0,
+  );
+  const ready = providers.filter(provider => retryAt(provider) <= Date.now());
+  // Keep one probe when every gateway is briefly degraded.
+  const availableProviders = ready.length ? ready : providers.slice().sort((a, b) =>
+    retryAt(a) - retryAt(b)).slice(0, 1);
+  for (const [index, provider] of availableProviders.entries()) {
     phase.throwIfAborted();
     const available = remainingModelTime(phase);
-    const share = index === providers.length - 1 ? 1 : provider.id === "xkiro" ? 0.8 : 0.5;
-    const attempt = modelDeadline(Math.min(provider.modelSettings.timeout.stepMs, available * share), phase);
+    const share = index === availableProviders.length - 1 ? 1 : provider.id === "xkiro" ? 0.8 : 0.5;
+    const stepLimit = availableProviders.length === 1 && provider.id === "savegate"
+      ? Math.max(provider.modelSettings.timeout.stepMs, 8500) : provider.modelSettings.timeout.stepMs;
+    const attempt = modelDeadline(Math.min(stepLimit, available * share), phase);
+    const start = performance.now();
     try {
-      return await timeChatStage(stage, `${step}:${provider.id}`, async () => {
+      const output = await timeChatStage(stage, `${step}:${provider.id}`, async () => {
         const result = await run(provider, attempt);
         attempt.throwIfAborted();
         if (result === undefined) throw Object.assign(new Error("Missing structured output"), { name: "InvalidModelOutput" });
         return result;
       });
+      providerHealth.delete(providerKey(provider));
+      providerHealth.delete(stageKey(stage, provider));
+      return output;
     } catch (error) {
+      recordUnavailability(stage, provider, error, attempt, performance.now() - start);
       lastError = error;
     }
   }

@@ -1,3 +1,4 @@
+import { qualityStages } from "@/lib/chat-quality";
 import { resolveFeedback } from "@/server/notifications";
 // Mục đích file: Tiếp nhận yêu cầu tạo hoặc thực hiện thao tác; xác thực, kiểm tra dữ liệu và gọi nghiệp vụ.
 import { z } from "zod";
@@ -47,8 +48,10 @@ const feedbackSchema = z.object({
   messageId: z.string().uuid().optional(),
   rating: z.number().int().min(1).max(5),
   category: z.string().min(1).max(100),
-  content: z.string().trim().min(5).max(3000),
-});
+  content: z.string().trim().max(3000),
+  expectedAnswer: z.string().trim().max(5000).optional(),
+}).refine(input => input.content.length >= 5 || !!input.messageId && input.rating >= 4,
+  "Hãy mô tả điểm cần kiểm tra hoặc gửi đánh giá hữu ích cho câu trả lời.");
 
 export const postResource = async (request: Request) => {
   const path = parts(request);
@@ -71,7 +74,7 @@ export const postResource = async (request: Request) => {
     if (
       input.messageId &&
       !(await row(
-        "SELECT m.id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.id=? AND m.role='assistant' AND c.user_id=? AND c.deleted_at IS NULL",
+        "SELECT m.id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.id=? AND m.role='assistant' AND m.status<>'processing' AND c.user_id=? AND c.deleted_at IS NULL",
         input.messageId,
         user.id,
       ))
@@ -80,7 +83,7 @@ export const postResource = async (request: Request) => {
     const key = id();
     await db()
       .prepare(
-        "INSERT INTO feedback(id,user_id,message_id,rating,category,content,created_at) VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO feedback(id,user_id,message_id,rating,category,content,created_at,expected_answer) VALUES (?,?,?,?,?,?,?,?)",
       )
       .run(
         key,
@@ -88,8 +91,9 @@ export const postResource = async (request: Request) => {
         input.messageId || null,
         input.rating,
         input.category,
-        input.content,
+        input.content || "Câu trả lời hữu ích.",
         now(),
+        input.expectedAnswer || null,
       );
     return { id: key };
   }
@@ -309,9 +313,17 @@ export const postResource = async (request: Request) => {
   if (path[0] === "admin" && path[1] === "feedback" && path[2]) {
     const input = await jsonBody(
       request,
-      z.object({ resolution: z.string().trim().min(5).max(2000) }),
+      z.object({ resolution: z.string().trim().min(5).max(2000), review: z.object({
+        scores: z.object({
+          intent: z.enum(["pass","fail"]).optional(), context: z.enum(["pass","fail"]).optional(),
+          accuracy: z.enum(["pass","fail"]).optional(), completeness: z.enum(["pass","fail"]).optional(),
+          style: z.enum(["pass","fail"]).optional(), citations: z.enum(["pass","fail"]).optional(),
+          tools: z.enum(["pass","fail"]).optional(),
+        }).strict(),
+        failureStage: z.enum(Object.keys(qualityStages) as [keyof typeof qualityStages, ...Array<keyof typeof qualityStages>]).optional(),
+      }).optional() }),
     );
-    return resolveFeedback(path[2], user.id, input.resolution);
+    return resolveFeedback(path[2], user.id, input.resolution, input.review);
   }
   if (
     path[0] === "admin" &&
@@ -334,6 +346,8 @@ export const postResource = async (request: Request) => {
       request,
       z.object({
         id: z.string().uuid().optional(),
+        fromFeedback: z.string().uuid().optional(),
+        checkedSource: z.boolean().optional(),
         question: z.string().trim().min(5).max(300),
         answer: z.string().trim().min(5).max(5000),
         topic: z.string().min(1).max(80),
@@ -341,25 +355,33 @@ export const postResource = async (request: Request) => {
         status: z.enum(["draft", "published"]),
       }),
     );
-    const source = input.sourceChunk
-      ? await row(
-          "SELECT c.id FROM chunks c JOIN documents d ON d.active_revision=c.revision_id WHERE c.id=? AND d.deleted_at IS NULL",
-          input.sourceChunk,
-        )
-      : null;
-    if (input.status === "published" && !source)
-      throw new HttpError(
-        400,
-        "Cần chọn đoạn nguồn đang xuất bản trước khi lưu FAQ.",
-      );
-    if (
-      input.status === "draft" &&
-      input.sourceChunk &&
-      !(await row("SELECT id FROM chunks WHERE id=?", input.sourceChunk))
-    )
-      throw new HttpError(400, "Đoạn nguồn không tồn tại.");
     const key = input.id || id();
-    await db()
+    await db().transaction(async () => {
+      const source = input.sourceChunk
+        ? await row(
+            "SELECT c.id FROM chunks c JOIN documents d ON d.active_revision=c.revision_id WHERE c.id=? AND d.deleted_at IS NULL",
+            input.sourceChunk,
+          )
+        : null;
+      if (input.status === "published" && !source)
+        throw new HttpError(
+          400,
+          "Cần chọn đoạn nguồn đang xuất bản trước khi lưu FAQ.",
+        );
+      if (
+        input.status === "draft" &&
+        input.sourceChunk &&
+        !(await row("SELECT id FROM chunks WHERE id=?", input.sourceChunk))
+      )
+        throw new HttpError(400, "Đoạn nguồn không tồn tại.");
+      if (input.fromFeedback) {
+        const reviewed = await row("SELECT id FROM feedback WHERE id=? AND status='resolved' AND review_json IS NOT NULL", input.fromFeedback);
+        if (!reviewed) throw new HttpError(409, "Cần duyệt phản hồi trước khi biên soạn ví dụ.");
+      }
+      const linked = input.fromFeedback || (input.id && await row("SELECT id FROM audit WHERE entity_id=? AND action='faq.feedback_linked' LIMIT 1", input.id));
+      if (linked && input.status === "published" && input.checkedSource !== true)
+        throw new HttpError(400, "Cần xác nhận đã kiểm tra nguồn và bỏ thông tin cá nhân.");
+      await db()
       .prepare(
         "INSERT INTO faqs VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET question=excluded.question,answer=excluded.answer,topic=excluded.topic,source_chunk=excluded.source_chunk,status=excluded.status,updated_by=excluded.updated_by,updated_at=excluded.updated_at",
       )
@@ -373,7 +395,9 @@ export const postResource = async (request: Request) => {
         user.id,
         now(),
       );
-    await audit(user.id, `faq.${input.status}`, key);
+      await audit(user.id, `faq.${input.status}`, key);
+      if (input.fromFeedback) await audit(user.id, "faq.feedback_linked", key, { feedbackId: input.fromFeedback });
+    })();
     return { id: key };
   }
   throw new HttpError(404, "Không tìm thấy thao tác.");

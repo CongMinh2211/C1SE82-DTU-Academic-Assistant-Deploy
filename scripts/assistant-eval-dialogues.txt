@@ -1,0 +1,153 @@
+retake-profile
+tôi rớt 1 môn rồi|answered|bat buoc;tu chon|.
+môn tự chọn á|answered|tu chon;tuong duong|.
+k29 hệ thống thông tin quản lý|answered,insufficient|k29|.*
+vậy có ảnh hưởng tốt nghiệp không|answered,insufficient|tot nghiep|.*
+nguồn đâu|conversation|||reuse
+soạn mail hỏi thầy đi|conversation|hoc phan|
+ngắn lại để gửi zalo|conversation|hoc phan||short
+
+retake-correction
+Em rớt môn tự chọn|answered||.
+À nhầm, bắt buộc|answered|bat buoc|.
+đk ở đâu|answered|mydtu|.
+
+retake-example
+Rớt một môn bắt buộc thì phải làm gì?|answered||.
+cho vd cụ thể|answered|vi du|.
+gom lại hai ý giúp|conversation|hoc lai
+
+registration-scope
+Cách đăng ký học phần|answered||.
+đường dẫn đâu|conversation|||reuse
+tóm tắt đoạn chat|conversation|dang ky
+
+handbook-page
+PDF hướng dẫn sử dụng myDTU năm 2021 chỉ khai báo ngoại trú ở đâu?|answered|ngoai tru|mydtu|41
+xem nguồn câu vừa rồi|conversation|||reuse
+còn đánh giá giảng viên theo cùng PDF?|answered|danh gia|mydtu|42
+
+capstone-compare
+capstone 1 cmu|answered||capstone
+so với 2 khác gì|answered|capstone 1;capstone 2|capstone
+tài liệu trích ở đâu|conversation|||reuse
+
+capstone-team
+lịch bảo vệ capstone 1 tháng 12/2026|answered||capstone
+C1SE.11|answered|c1se.11|capstone
+phòng nào|answered|phong|capstone
+
+capstone-switch
+Lịch của nhóm C1SE.11 Capstone 1|answered,insufficient
+Chuyển chủ đề, bạn tên gì?|conversation|dtu
+8*9=|conversation|72
+
+graduation-rounds
+điều kiện tốt nghiệp đợt 9/2026|answered||.
+còn đợt tháng 12?|answered|12|.
+nguồn đâu|conversation|||reuse
+
+graduation-conflict
+Lịch thi tốt nghiệp theo thông báo 1411|answered||.
+còn ngày bắt đầu học?|answered|26.10|.
+hai mốc này giống nhau chứ?|answered,insufficient|26.10
+
+graduation-eligibility
+Điều kiện để làm khóa luận?|answered||.
+Thế để được xét tốt nghiệp khác gì?|answered|tot nghiep|.
+chỉ liệt kê nguồn của câu cuối|conversation|||reuse
+
+tuition-period
+học phí 2025–2026|answered||.
+nhầm, ý em là học kỳ 1 2026–2027|answered|2026.2027|.
+nguồn ở đâu|conversation|||reuse
+
+tuition-program
+học phí K31 mã 102 kỳ I 2026–2027 bao nhiêu|answered,insufficient
+nhầm, mã 402 mới đúng|answered,insufficient|402
+cho xin nguồn vừa dùng|conversation
+
+insurance-round
+Hạn đóng BHYT tháng 11 2026|answered||.
+đợt tháng 12 thì sao?|answered|12.2026|.
+tóm tắt cả hai mốc|conversation|11;12
+
+appeal
+phuc khao diem lam sao|answered,insufficient
+nộp ở đâu|answered,insufficient|phuc khao
+mk hỏi riêng về lệ phí|answered,insufficient|le phi
+
+appeal-writing
+soạn mail hỏi phúc khảo môn CS201, điểm cũ 6,5, điểm mới 7,5|conversation|cs201
+thêm số đơn PK31|conversation|cs201;pk31
+viết thành tin nhắn ngắn|conversation|cs201;pk31||short
+
+email-correction
+Viết email xin nghỉ học thứ Ba vì có lịch khám, môn Toán rời rạc|conversation|toan roi rac
+Đổi lại thứ Năm|conversation|thu nam;toan roi rac
+viết ngắn hơn để gửi Zalo|conversation|thu nam||short
+
+email-recipient
+Soạn email xin thầy góp ý báo cáo thực tập|conversation|bao cao
+người nhận cô Hoa nha|conversation|hoa;bao cao
+bỏ câu nói cần phản hồi ngay|conversation|hoa
+
+email-after-rule
+Cách đăng ký học phần|answered||.
+soạn email hỏi cố vấn xem mình nên đăng ký lớp nào|conversation|dang ky
+đổi sang tiếng Anh|conversation
+
+study-duration
+Ôn cấu trúc dữ liệu ba ngày, mỗi ngày 45 phút, lập kế hoạch|conversation|45
+à chỉ còn 2 ngày thôi|conversation|2
+làm thành checklist|conversation|45
+
+study-topic
+Giải thích khóa ngoại bằng ví dụ sinh viên và lớp|conversation|khoa ngoai
+Ví dụ nhỏ hơn chỉ dùng hai dòng|conversation|sinh vien
+chuyển qua cho mình cách xem lịch học trên myDTU|answered||.
+
+math-followup
+12+3*4=|conversation|24
+thế nếu đổi 3 thành 5|conversation|32
+giải thích thứ tự tính|conversation|nhan
+
+gpa-supplied
+Tính trung bình trọng số: 2 tín chỉ điểm 8 và 3 tín chỉ điểm 6|conversation|6[,.]8
+sửa điểm 6 thành 7|conversation|7[,.]4
+ghi công thức thôi|conversation|tin chi
+
+no-source-dialogue
+Bạn tên gì?|conversation|dtu
+nguồn câu vừa rồi đâu|conversation
+vậy quy định 3197 nói gì về học lại môn bắt buộc?|answered||.
+
+switch-portal
+học phí 2025–2026|answered||.
+thôi hỏi cái khác, myDTU xem thời khóa biểu ở đâu|answered,insufficient|lich
+nhắc lại chủ đề vừa hỏi|conversation|lich
+
+identity-ambiguous
+Email thầy Thái?|clarification,insufficient
+Thái ở khoa CNTT|answered,clarification,insufficient
+mình nhầm, hỏi tên trợ lý thôi|conversation|dtu
+
+english-switch
+How do I register for courses at DTU?|answered||.
+Where is the source for that?|conversation|||reuse
+Now draft an email asking for a deadline extension|conversation
+
+multilingual-query
+myDTU에서 성적을 어디서 확인하나요?|answered,insufficient
+학비도 볼 수 있나요?|answered,insufficient
+Dịch phần trả lời vừa rồi sang tiếng Việt|conversation,answered
+
+no-current-source
+Lịch thi HK I 2038–2039 của DTU?|clarification,insufficient
+môn CS201|clarification,insufficient
+Trường đã phát hành chưa? Đừng đoán ngày|clarification,insufficient
+
+historical-vs-current
+Theo sổ tay đăng ký học tập, hủy lớp ở trang nào?|answered||.
+còn hạn hủy lớp hôm nay?|answered,insufficient,clarification
+nguồn nào cho biết ngày đó?|conversation,insufficient

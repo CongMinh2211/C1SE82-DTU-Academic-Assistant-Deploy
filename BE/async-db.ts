@@ -35,7 +35,7 @@ export function authDatabase() {
 
 // Only the application's static SQL is translated. Values stay parameterized.
 export function postgresSql(sql: string) {
-  if (sql.includes("chunks_fts MATCH ?"))
+  if (sql.startsWith("SELECT id FROM chunks_fts WHERE chunks_fts MATCH ?"))
     sql =
       "SELECT id FROM chunks_fts,websearch_to_tsquery('simple', ?) q WHERE search_vector @@ q ORDER BY ts_rank_cd(search_vector,q) DESC LIMIT 100";
   const quoted = new Set([

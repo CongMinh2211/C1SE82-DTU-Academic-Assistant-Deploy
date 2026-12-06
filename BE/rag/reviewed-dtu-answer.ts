@@ -120,14 +120,79 @@ export function reviewedCapstoneDefense(question: string, previousQuestion?: str
   return answer;
 }
 
+function hasOutstandingCourse(key: string) {
+  if (/\b(?:khong (?:con )?|het )(?:no|rot) (?:mon|hoc phan)\b/.test(key)) return false;
+  return /\b(?:(?:rot|truot|no) (?:(?:\d+|mot|hai|ba|bon|nam|may|vai|nhieu|mot so) )?(?:mon|hoc phan)|(?:mon|hoc phan) (?:no|khong dat|chua dat)|(?:chua|khong) (?:qua|dat) (?:mon|hoc phan))\b/.test(key);
+}
+
 function isRetakeQuestion(key: string) {
-  const retake = /\b(?:rot (?:mon|hoc phan)|truot (?:mon|hoc phan)|no mon|(?:mon|hoc phan) (?:khong|chua) dat)\b/.test(key) ||
-    /\bdiem f\b/.test(key) && /\b(?:hoc lai|dang ky|lam sao|lam gi)\b/.test(key);
+  const retake = hasOutstandingCourse(key) || /\bdiem f\b/.test(key) && /\b(?:hoc lai|dang ky|lam sao|lam gi)\b/.test(key);
   return retake && !/\b(?:hoc phi|le phi|bao nhieu|thang|hoc ky [1-3]|20\d{2}|tot nghiep|bao luu|phuc khao|tinh diem|quy doi|thoi hoc|canh bao)\b/.test(key);
 }
 
+function retakeRule(content: string) {
+  return fromOfficialSource(gradeRegulation, "Quy định 3197 về đào tạo theo tín chỉ – DTU",
+    "Điều 12 khoản 7 · Đăng ký lại học phần chưa đạt", "Học lại môn bắt buộc bị F hoặc học phần tự chọn tương đương trong cùng nhóm.",
+    "Áp dụng cho khóa và chương trình thuộc phạm vi Quyết định 3197.", content, 11);
+}
+
+// Apply published completion rules to a student's stated situation without predicting a decision.
+export function reviewedGraduationProgress(question: string, history: Turn[]): Answer | null {
+  const key = faqQuestionKey(question);
+  const foreignLanguage = /\b(?:toeic|ielts|toefl|chuan (?:dau ra )?(?:ngoai ngu|tieng anh))\b/;
+  const graduation = /\b(?:tot nghiep|nhan bang)\b/;
+  const graduateCase = (text: string) => graduation.test(text) && (hasOutstandingCourse(text) || foreignLanguage.test(text))
+    && !/\b(?:bao ve|thuc tap|khoa luan|do an|lich thi|thi tot nghiep)\b/.test(text);
+  const courseBreakdown = /\b(?:mon|hoc phan) (?:bat buoc|tu chon)\b/;
+  const electiveChange = /\b(?:doi|thay the|chuyen|hoc mon khac)\b/;
+  const detail = /\bk\s*\d{2}\b/.test(key) || courseBreakdown.test(key);
+  const prior = [...history].reverse().filter(turn => turn.role === "user").map(turn => faqQuestionKey(turn.content));
+  const relevant: string[] = [];
+  if (!graduateCase(key)) {
+    if (!detail || /\b(?:hoc phi|lich thi|dang ky|phuc khao|bao luu)\b/.test(key)) return null;
+    for (const previous of prior) {
+      relevant.push(previous);
+      if (graduateCase(previous)) break;
+      if ((!courseBreakdown.test(previous) && !/\bk\s*\d{2}\b/.test(previous)) ||
+          /\b(?:hoc phi|lich thi|dang ky|phuc khao|bao luu|soan|viet)\b/.test(previous)) return null;
+    }
+    if (!relevant.some(graduateCase)) return null;
+  }
+  const context = [key, ...relevant].join(" ");
+  const noOutstanding = /\b(?:khong (?:con )?|het )no (?:mon|hoc phan)\b/;
+  const courseState = [key, ...relevant].find(text => hasOutstandingCourse(text) || noOutstanding.test(text));
+  const remaining = courseState !== undefined && hasOutstandingCourse(courseState);
+  const languageState = [key, ...relevant].find(text => foreignLanguage.test(text));
+  const missingLanguage = languageState && /\b(?:chua|thieu|khong co|khong dat)\b/.test(languageState);
+  const cohort = /\bk\s*(\d{2})\b/.exec(context)?.[1];
+  const programme = /\b(cmu|psu|pnu|vjj)\b/.exec(context)?.[1]?.toUpperCase();
+  const both = /\b(?:mon|hoc phan) bat buoc\b/.test(context) && /\b(?:mon|hoc phan) tu chon\b/.test(context);
+  const electiveOnly = /\b(?:mon|hoc phan) tu chon\b/.test(key) && electiveChange.test(key);
+  const rules = "Với khóa áp dụng Quy định 3197, DTU xét công nhận tốt nghiệp khi sinh viên tích lũy đủ học phần và tín chỉ, đồng thời đáp ứng chuẩn đầu ra của ngành [1].";
+  const course = electiveOnly
+    ? "Bạn có thể học một môn tự chọn tương đương trong cùng nhóm nếu chương trình cho phép. Việc đăng ký môn mới chưa tự động bù tín chỉ. Bạn cần hoàn thành môn thay thế và được ghi nhận trong chương trình [1][2]."
+    : both
+    ? "Với các môn bạn đang nợ, môn bắt buộc bị F phải học lại đúng môn. Môn tự chọn bị F có thể học lại hoặc đổi sang môn tương đương cùng nhóm [2]."
+    : "Nếu các môn đang nợ làm bạn thiếu học phần hoặc tín chỉ theo chương trình, phần điều kiện này vẫn chưa hoàn thành [1]. Với môn bị F, cách xử lý phụ thuộc vào việc môn đó là bắt buộc hay tự chọn [2].";
+  const english = !electiveOnly && languageState
+    ? missingLanguage && /\btoeic\b/.test(languageState)
+      ? "Bạn có thể đối chiếu hình thức chứng minh chuẩn ngoại ngữ khác ngoài TOEIC theo quy định của đúng ngành và khóa [1]."
+      : "Tình trạng đạt chuẩn ngoại ngữ cần được đối chiếu theo quy định của đúng ngành và khóa [1]."
+    : "";
+  const appliesTo = [cohort && "K" + cohort, programme].filter(Boolean).join(" ");
+  const deadline = electiveOnly ? "" : appliesTo
+    ? "Với " + appliesTo + ", để biết có kịp đợt xét hay không, cần đối chiếu ngày chốt điểm và chuẩn đầu ra của chuyên ngành với kế hoạch của đúng đợt."
+    : "Để kiểm tra có kịp đợt xét bạn hỏi hay không, bạn cho mình tên ngành và khóa nhé.";
+  const answer = fromOfficialSource(gradeRegulation, "Quy định 3197 về đào tạo theo tín chỉ – DTU",
+    "Điều 31 khoản 1 · Điều kiện công nhận tốt nghiệp", "Tích lũy đủ học phần, số tín chỉ theo yêu cầu của CTĐT;",
+    "Áp dụng cho khóa và chương trình thuộc phạm vi Quy định 3197.", [rules, remaining && course, english, deadline].filter(Boolean).join("\n\n"), 27);
+  if (remaining) answer.citations.push({ ...retakeRule("").citations[0], id: "2" });
+  return { ...answer, status: "insufficient", reason: "graduation_progress_rules",
+    diagnostic: { kind: "partial", missing: "Chương trình đào tạo của chuyên ngành và kế hoạch của đợt xét." } };
+}
+
 function retakeFacet(key: string) {
-  if (/^(?:vay |con |neu )?(?:la )?(?:mon |hoc phan )?(?:tu chon|bat buoc)(?: thi (?:sao|lam sao)| thi the nao| thi hoc lai a)?$/.test(key))
+  if (/^(?:vay |con |neu |a nham )?(?:la )?(?:mon |hoc phan )?(?:tu chon|bat buoc)(?: thi (?:sao|lam sao)| thi the nao| thi hoc lai a)?(?: a| nha| nhe| do)?$/.test(key))
     return key.includes("tu chon") ? "elective" : "required";
   if (/^(?:vay |con )?(?:dk|dang ky)(?: (?:hoc lai|tra no|mon do))? (?:o dau|nhu the nao|sao|ntn)$/.test(key))
     return "register";
@@ -157,7 +222,10 @@ export function reviewedRetake(question: string, history: Turn[] = [], today = u
     if (!anchored) return null;
   }
 
-  const kind = facet ?? priorFacet;
+  const type = key.includes("tu chon") !== key.includes("bat buoc")
+    ? key.includes("tu chon") ? "elective" : "required"
+    : null;
+  const kind = facet ?? priorFacet ?? (direct ? type : null);
   const common = "Hướng dẫn này áp dụng cho các khóa thuộc phạm vi **Điều 12 khoản 7 Quy định 3197** của DTU [1]";
   const required = "Với **môn bắt buộc**, bạn đăng ký học lại đúng môn ở một kỳ sau khi trường mở lớp [1].";
   const elective = "Với **môn tự chọn**, bạn có thể học lại môn đó hoặc chọn môn tương đương **trong cùng nhóm tự chọn** theo chương trình của bạn [1].";
@@ -174,9 +242,10 @@ export function reviewedRetake(question: string, history: Turn[] = [], today = u
     : style === "explanation"
       ? `Trước tiên, xem môn rớt thuộc nhóm nào trong chương trình của bạn. Với khóa áp dụng Quy định 3197, môn bắt buộc phải học lại đúng môn, còn môn tự chọn có thể dùng môn tương đương trong cùng nhóm [1].\n\n${practical}`
       : `Việc đầu tiên là kiểm tra môn bị điểm F là **bắt buộc hay tự chọn**. ${common}.\n\n• ${required}\n• ${elective}\n\n${practical}`;
-  const answer = fromOfficialSource(gradeRegulation, "Quy định 3197 về đào tạo theo tín chỉ – DTU",
-    "Điều 12 khoản 7 · Đăng ký lại học phần chưa đạt", "Học lại môn bắt buộc bị F hoặc học phần tự chọn tương đương trong cùng nhóm.",
-    "Áp dụng cho khóa và chương trình thuộc phạm vi Quyết định 3197.", excerpt, 11);
+  const answer = retakeRule(excerpt);
+  if (direct && !kind && /\b(?:toi|em|minh|tui) (?:vua |da )?(?:rot|truot|no)\b/.test(key) && !/\b(?:bat buoc|tu chon)\b/.test(key)) {
+    answer.content += "\n\nMôn bạn vừa rớt là môn bắt buộc hay tự chọn?";
+  }
   if (style === "example") answer.content += " Áp dụng khi khóa của bạn thuộc phạm vi Quy định 3197.";
   if (answer.content.includes("[2]")) {
     const notice = fromOfficialSource(registrationNotice, "Thông báo đăng ký học phần HK I 2026–2027 – DTU",

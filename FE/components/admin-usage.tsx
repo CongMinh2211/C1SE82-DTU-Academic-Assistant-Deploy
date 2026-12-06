@@ -5,6 +5,7 @@ import { useState } from "react";
 import { routes } from "@/lib/routes";
 import { useResource } from "@/lib/api-client";
 import { usageTopics, type UsageReport } from "@/lib/usage";
+import { AiQuality } from "./ai-quality";
 import { ResourceState } from "./live-shared";
 import { Card, EmptyState, Heading, Select } from "./ui";
 
@@ -177,6 +178,7 @@ export function UsageAnalytics() {
           </Select>
         </label>
       </div>
+      <AiQuality days={days} />
       <ResourceState {...r} retry={r.refresh} />
       {r.data && (
         <div className="analytics-layout">

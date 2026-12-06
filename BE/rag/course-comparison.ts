@@ -1,5 +1,6 @@
 import courses from "./reviewed-course-sources.json";
 import type { Answer } from "./answer";
+import type { Turn } from "./dialogue";
 import { normalize } from "./parser";
 
 const catalog = Object.values(courses).flatMap(course => "catalog" in course ? [course.catalog] : []);
@@ -30,4 +31,85 @@ export function courseComparison(question: string): Answer | undefined {
   });
   return { content: ["Theo chương trình " + program + " của DTU,", ...details].join("\n\n"),
     status: "answered", reason: "reviewed_course_comparison", citations, retrieval: [], webStatus: "not_needed" };
+}
+
+const courseWords = (value: string) => " " + words(value.replace(/([a-z])(\d{3})\b/gi, "$1 $2")) + " ";
+const courseMatches = (value: string) => {
+  const key = courseWords(value);
+  return catalog.filter(row => key.includes(courseWords(row.code)) || key.includes(courseWords(row.name)));
+};
+const courseReference = /\b(?:mon|hoc phan) (?:do|nay|ay|tren|vua roi)|\b(?:that|this) (?:course|class|module)\b/;
+const courseCode = /\b(?:[a-z]{2,}[-–—])*[a-z]{2,}\s*\d{3}\b/;
+const studyIntent = /\b(?:on thi|on tap|lich on|ke hoach on|study plan|revision plan|schedule (?:my )?(?:study|revision))\b/;
+const outlineIntent = /\b(?:hoc ve gi|hoc (?:nhung )?gi|noi dung|bao gom|gom (?:nhung )?gi|giang day gi|mo ta (?:hoc phan|mon hoc)|tien quyet|bao nhieu tin chi|outline|syllabus|what (?:does|do) .+ cover|what is .+ about)\b/;
+
+function latestCourse(history: Turn[], allowRevision = false) {
+  for (const turn of history.slice(-12).reverse()) {
+    if (turn.role === "assistant") {
+      const cited = catalog.filter(row => turn.citations?.some(c => c.url === row.url && c.section === row.code));
+      if (cited.length === 1 && (!allowRevision || /\b(?:lich|ke hoach) on\b/.test(normalize(turn.content)))) return cited[0];
+      continue;
+    }
+    if (allowRevision) return;
+    const matches = courseMatches(turn.content);
+    if (matches.length === 1) return matches[0];
+    if (!courseReference.test(normalize(turn.content))) return;
+  }
+}
+
+export function latestCatalogCourse(history: Turn[]) {
+  return latestCourse(history)?.code;
+}
+
+export function courseTask(question: string, history: Turn[], resolvedQuestion = question): Answer | undefined {
+  const q = normalize(question);
+  const resolved = normalize(resolvedQuestion);
+  // Fees, dates and assessment scope belong to their own sources.
+  if (/\b(?:hoc phi|le phi|han nop|ngay thi|gio thi|phong thi|thi phong|thi o dau|thi luc|de thi|trong tam thi|tinh diem|tuition|exam date|exam room)\b/.test(q))
+    return;
+  const changePlan = /^(?:(?:vay|the|a) )?(?:doi|sua|rut|tang|giam|change|shorten|extend)\b/.test(q) &&
+    /\b(?:ngay|days?)\b/.test(q);
+  const study = changePlan || studyIntent.test(q) || studyIntent.test(resolved);
+  const outline = outlineIntent.test(q) || outlineIntent.test(resolved);
+  if (!study && !outline) return;
+
+  const direct = courseMatches(question);
+  if (direct.length > 1 || (!direct.length && courseCode.test(q))) return;
+  const currentCourse = latestCourse(history, changePlan);
+  const chosen = direct[0] ?? ((changePlan || courseReference.test(q) ||
+    (resolvedQuestion !== question && courseMatches(resolvedQuestion).length === 1 &&
+      courseMatches(resolvedQuestion)[0] === currentCourse)) ? currentCourse : undefined);
+  if (!chosen) return;
+  const citation = {
+    id: "1", chunkId: "web:" + chosen.url + "#" + chosen.code, documentId: "web", revisionId: "web", version: 1,
+    title: "Mô tả học phần · " + chosen.name, section: chosen.code, page: 1, pageEnd: 1, url: chosen.url,
+    scope: chosen.program, quote: chosen.excerpt, sourceTier: "official" as const,
+  };
+  const header = "**" + chosen.code + " · " + chosen.name + "**";
+  if (!study) {
+    const prerequisite = chosen.prerequisite ? "\n\n**Tiên quyết:** " + chosen.prerequisite + " [1]." : "";
+    return {
+      content: header + " · " + chosen.credits + " tín chỉ [1]\n\n" + chosen.description + " [1]" + prerequisite,
+      citations: [citation], retrieval: [], status: "answered", reason: "course_catalog", webStatus: "not_needed",
+    };
+  }
+  const days = Number(/\b(\d{1,2})\s*(?:ngay|days?)\b/.exec(q)?.[1]);
+  const minutes = /\b(\d{1,3})\s*phut\s*(?:moi|\/)\s*ngay|\bmoi ngay\s*(\d{1,3})\s*phut/.exec(q);
+  if (!("topics" in chosen) || !days || days > 14) return;
+  const topics = chosen.topics;
+  const focusDays = Math.min(days, topics.length);
+  const daysText = Array.from({length: days}, (_, index) => {
+    const start = Math.floor(index * topics.length / focusDays);
+    const end = Math.floor((index + 1) * topics.length / focusDays);
+    const focus = topics.slice(start, end);
+    return "**Ngày " + (index + 1) + "** " + (focus.length
+      ? focus.map(part => part.title + ". " + part.practice).join(" ")
+      : "Làm lại bài thực hành của ngày " + ((index - focusDays) % focusDays + 1) + " với ví dụ mới. Tự chấm và ghi lại phần cần ôn.");
+  });
+  const duration = minutes ? " · " + (minutes[1] || minutes[2]) + " phút mỗi ngày" : "";
+  return {
+    content: ["Lịch ôn gợi ý " + days + " ngày cho " + header + duration,
+      "Mình chia theo mô tả học phần của DTU [1]. Các bài luyện bên dưới là gợi ý tự học.", ...daysText].join("\n\n"),
+    citations: [citation], retrieval: [], status: "answered", reason: "course_revision_plan", webStatus: "not_needed",
+  };
 }

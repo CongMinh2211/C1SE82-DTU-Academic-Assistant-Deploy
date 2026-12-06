@@ -57,6 +57,7 @@ function ChatView({
     conversation,
     busy,
     pending,
+    processingStage,
     sourceAnswer,
     sourceReveal,
     sourceQuestion,
@@ -208,6 +209,7 @@ function ChatView({
             lastQuestion={lastQuestion}
             busy={busy}
             pending={pending}
+            processingStage={processingStage}
             setSourceMessageId={setSourceMessageId}
             setSourceReveal={setSourceReveal}
             send={send}
