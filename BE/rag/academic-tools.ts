@@ -9,7 +9,7 @@ import { academicEmailDraft } from "./email-context";
 import { asksForPreviousExample, faqExplanationQuestion, substantiveAcademicQuestions, reviewedCohortFollowUp, registrationFormContext, tuitionCatalogueContext, tuitionFollowUp } from "./context";
 import { universityDate } from "./date";
 import { courseRegistrationFormDetails, registrationFormHtml, starterHtmlPage } from "./form-draft";
-import { tuitionCatalogueAnswer, tuitionCatalogueLookup, tuitionLookupSpec, tuitionTableAnswer } from "./tuition";
+import { exactTuitionAnswer, tuitionCatalogueAnswer, tuitionCatalogueLookup } from "./tuition";
 import { examDirectoryAnswer, semesterExamOverview } from "./exam-directory";
 import { portalAnswer } from "./portal";
 import { practicalDirections } from "./practical-directions";
@@ -22,7 +22,7 @@ import { creditScopeAnswer, reviewedCapstoneDefense, reviewedDtuAnswer, reviewed
 import { lecturerProfileAnswer } from "./lecturer-profile";
 import { missingQuestionDetail } from "./clarification";
 import { citationFromEvidence } from "./citations";
-import { exactExamEvidence, exactTuitionEvidence, tuitionCatalogueEvidence, type Evidence } from "./retrieve";
+import { exactExamEvidence, tuitionCatalogueEvidence, type Evidence } from "./retrieve";
 
 export function capabilityAnswer(english: boolean, repairing: boolean): Answer {
   const vi = capabilitiesReply(false, repairing), en = capabilitiesReply(true, repairing);
@@ -231,13 +231,7 @@ export async function knownAnswer(question: string, history: Turn[], web: boolea
     if (answer) return answer;
   }
   const structuredQuestion = catalogue?.exact || tuitionCatalogueLookup(question, universityDate()) || tuitionFollowUp(question, history) || question;
-  if (tuitionLookupSpec(structuredQuestion)) {
-    const table = tuitionTableAnswer(
-      structuredQuestion,
-      await exactTuitionEvidence(structuredQuestion),
-      english,
-    );
-    signal?.throwIfAborted();
-    if (table) return table;
-  }
+  const table = await exactTuitionAnswer(structuredQuestion, english);
+  signal?.throwIfAborted();
+  if (table) return table;
 }

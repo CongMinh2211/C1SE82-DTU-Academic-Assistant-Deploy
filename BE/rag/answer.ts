@@ -32,7 +32,7 @@ import { approvedFaqAnswer, eligibleFaqs, reviewedQuestionExamples } from "./faq
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
 
-import { namedTuitionAnswer } from "./tuition";
+import { exactTuitionAnswer, namedTuitionAnswer } from "./tuition";
 import { citationFromEvidence } from "./citations";
 import { documentEvidenceWords, focusedEvidenceText, matchesCapstone, tuitionQuestion, questionCohorts, type Evidence } from "./retrieve";
 import { searchUniversityWeb } from "../web-search";
@@ -414,6 +414,16 @@ export async function answerQuestion(
   const draftUpdate = !documentOnly && editingDraft(question, recent);
   const writingTurn = directStudy || Boolean(shortDraft || draftUpdate);
   if (!writingTurn && !asksForWebEvidence(question)) {
+    // A self-contained exact table lookup has already supplied its scope.
+    if (!recent.length && !documentOnly && !/[;\n]/.test(question)
+        && !/\b(?:va|hoac|so sanh|doi chieu|and|or|versus|compare)\b/.test(normalize(question))) {
+      const table = await exactTuitionAnswer(question, english);
+      signal?.throwIfAborted();
+      if (table) {
+        recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: 0, facets: 1, correctedContext: false } });
+        return table;
+      }
+    }
     const fee = await timeChatStage("search", "named_tuition_table", () =>
       namedTuitionAnswer(tuitionFollowUp(question, recent) || question, english));
     if (fee) return fee;

@@ -1,6 +1,7 @@
 // Mục đích file: Nhận diện điều kiện tra bảng học phí và trả đúng giá trị theo khóa, mã ngành và năm học.
 import { normalize } from "./parser";
 import {
+  exactTuitionEvidence,
   questionCohorts,
   questionMajorCodes,
   tuitionCatalogueEvidence,
@@ -198,6 +199,11 @@ export function tuitionTableAnswer(
     reason: "structured_tuition",
     webStatus: "not_needed",
   };
+}
+
+export async function exactTuitionAnswer(question: string, replyInEnglish: boolean) {
+  if (!tuitionLookupSpec(question)) return null;
+  return tuitionTableAnswer(question, await exactTuitionEvidence(question), replyInEnglish);
 }
 
 // Resolve a major from the applicable table itself; names and program variants may change by cohort.
