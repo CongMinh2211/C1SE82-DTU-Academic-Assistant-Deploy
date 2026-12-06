@@ -217,3 +217,22 @@ test("a planner tool shortlist is reused only while its source remains published
     database.prepare("UPDATE revisions SET status='published' WHERE id=?").run(evidence[0].revisionId);
   }
 });
+
+test("an unresolved follow-up does not expose unrelated sources during a provider outage", async () => {
+  const key = process.env.SAVEGATE_API_KEY;
+  delete process.env.SAVEGATE_API_KEY;
+  try {
+    const history: Turn[] = [
+      { role: "user", content: "Em muốn học thêm một chương trình đại học." },
+      { role: "assistant", content: "Bạn muốn học đồng thời hay học sau khi tốt nghiệp?", status: "clarification" },
+      { role: "user", content: "Em học năm 3, muốn học ngành khác đồng thời." },
+      { role: "assistant", content: "Mình chưa tìm được nguồn phù hợp.", status: "insufficient" },
+    ];
+    const answer = await answerQuestion("Giải thích điều kiện quan trọng và cho mình nguồn", history, false);
+    assert.equal(answer.status, "error");
+    assert.equal(answer.reason, "provider_unavailable_context");
+    assert.deepEqual(answer.citations, []);
+  } finally {
+    if (key !== undefined) process.env.SAVEGATE_API_KEY = key;
+  }
+});

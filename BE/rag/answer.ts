@@ -450,6 +450,16 @@ export async function answerQuestion(
     signal?.throwIfAborted();
   }
   if (planned?.mode === "sources") return conversationSources(history, english, documentOnly, planned.sourceTurn);
+  // Without a contextual plan, a generic follow-up can otherwise retrieve a different topic.
+  if (!planned && previousAnswerIntent(question) && previousQuestion) {
+    return {
+      ...fallback(english, "provider_unavailable_context", "not_needed"),
+      status: "error",
+      content: english
+        ? "I cannot interpret this follow-up reliably while the AI service is unavailable. Please try again shortly."
+        : "Mình chưa thể xử lý câu hỏi tiếp theo vì dịch vụ AI đang gián đoạn. Bạn thử lại sau ít phút nhé.",
+    };
+  }
   const plan = planned ?? {
     mode: writingTurn ? "support" : vagueWithoutContext(question, recent) ? "clarification" : "lookup",
     reply: english ? "Which academic topic would you like help with?" : "Bạn muốn mình hỗ trợ việc học vụ nào?",
@@ -458,6 +468,9 @@ export async function answerQuestion(
     searchQueries: [],
   };
   let contextQuestion = plan.resolvedQuestion.trim() || question;
+  if (previousAnswerIntent(question) && previousQuestion && !normalize(contextQuestion).includes(normalize(previousQuestion.content))) {
+    contextQuestion = previousQuestion.content + ". " + contextQuestion;
+  }
   // An explicit cohort in the current request cannot disappear in a model rewrite.
   const explicitYears = question.match(/\b20\d{2}\b/g) ?? [];
   const lostYear = explicitYears.some(year => !contextQuestion.match(/\b20\d{2}\b/g)?.includes(year));
@@ -511,6 +524,15 @@ export async function answerQuestion(
       const resolved = await knownAnswer(contextQuestion, [], web, signal, accountName, draftHistory);
       if (resolved) return resolved;
     }
+  }
+  if (!planned && previousQuestion && !writingTurn) {
+    return {
+      ...fallback(english, "provider_unavailable_context", "not_needed"),
+      status: "error",
+      content: english
+        ? "I cannot reliably interpret the conversation while the AI service is unavailable. Please try again shortly."
+        : "Mình chưa thể tiếp tục giải đáp đúng ngữ cảnh vì dịch vụ AI đang gián đoạn. Bạn thử lại sau ít phút nhé.",
+    };
   }
   try {
     // Tra lại các đường trả lời theo nguồn sau khi đã chuyển câu hỏi đa ngôn ngữ.

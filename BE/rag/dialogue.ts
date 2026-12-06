@@ -17,7 +17,16 @@ export function previousAnswerIntent(question: string) {
   const key = normalize(question).replace(/[?!.;,]+/g, " ").replace(/\s+/g, " ").trim()
     .replace(/^(?:vay |the )/, "").replace(/ (?:a|nhe|voi)$/, "");
   if (/^(?:cho(?: minh| toi| em)? )?(?:vi du|vd)(?: minh hoa| cu the| de hieu| di)*(?: (?:cho|ve|theo) (?:cau tra loi|phan|noi dung) (?:vua roi|tren)(?: ghi ro do la vi du va khong bia quy dinh)?)?$/.test(key)) return "example";
-  if (reviewedIntent(question) === "explanation" ||
+  // A short reference to the previous explanation carries no new topic of its own.
+  const genericExplanation = /^(?:giai thich|explain)\b/.test(key)
+    && key.split(" ").length <= 14
+    && key.split(" ").every(word => new Set([
+      "giai", "thich", "explain", "dieu", "kien", "quan", "trong", "ro", "hon",
+      "ky", "ki", "lai", "them", "cu", "the", "de", "hieu", "va", "cho", "minh",
+      "em", "toi", "xin", "nguon", "trich", "dan", "voi", "nhe", "cau", "tra",
+      "loi", "vua", "roi", "tren", "it", "that", "again",
+    ]).has(word));
+  if (genericExplanation || reviewedIntent(question) === "explanation" ||
       /^(?:giai thich(?: (?:ro|ky|ki|chi tiet|de hieu))? hon(?: cau tra loi vua roi)?(?: va giu dung nguon neu co)?|giai thich (?:lai|them)|cu the(?: hon)?(?: duoc khong)?|(?:toi |minh |em )?chua hieu(?: cau tra loi vua roi(?: hay giai thich de hieu hon)?)?|(?:please )?explain (?:it|that|further|again))$/.test(key)) return "explanation";
   return null;
 }

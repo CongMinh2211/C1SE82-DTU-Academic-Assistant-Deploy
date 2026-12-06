@@ -346,3 +346,10 @@ test("graduation progress carries missed credits and language across course and 
   assert.deepEqual(answer?.citations.map(c => c.page), [27, 11]);
   assert.equal(reviewedGraduationProgress(details, [{ role: "user", content: first }, { role: "user", content: "Em hỏi lịch thi kỳ khác" }]), null);
 });
+
+test("a generic request to explain conditions refers to the preceding topic", async () => {
+  const { previousAnswerIntent } = await import("../rag/dialogue");
+  assert.equal(previousAnswerIntent("giải thích điều kiện quan trọng và cho mình nguồn"), "explanation");
+  assert.equal(previousAnswerIntent("giải thích điều kiện xét tốt nghiệp ngành du lịch"), null);
+  assert.equal(previousAnswerIntent("explain the requirements for the physics course"), null);
+});
