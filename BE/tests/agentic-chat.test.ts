@@ -197,7 +197,7 @@ test("an explicit event year does not use a published date from a different year
   assert.equal(planCalls, previous);
 });
 
-test("a planner tool shortlist is reused only while its source remains published", async () => {
+test("planner shortlists are revalidated when the published corpus changes", async () => {
   const { retrieveFacets } = await import("../rag/retrieval-plan");
   const { retrieve } = await import("../rag/retrieve");
   const question = "Chuyên đề hổ phách K37";
@@ -206,16 +206,19 @@ test("a planner tool shortlist is reused only while its source remains published
   const previous = new Map([[normalize(question), evidence]]);
   let calls = 0;
   const search = async () => { calls++; return evidence; };
-  const reused = await retrieveFacets(question, [], search, previous);
-  assert.equal(calls, 0);
-  assert.equal(reused[0].chunkId, evidence[0].chunkId);
-  database.prepare("UPDATE revisions SET status='ready' WHERE id=?").run(evidence[0].revisionId);
-  try {
-    await retrieveFacets(question, [], search, previous);
-    assert.equal(calls, 1);
-  } finally {
-    database.prepare("UPDATE revisions SET status='published' WHERE id=?").run(evidence[0].revisionId);
-  }
+  const result = await retrieveFacets(question, [], search, previous);
+  assert.equal(calls, 1);
+  assert.equal(result[0].chunkId, evidence[0].chunkId);
+});
+
+test("an empty planner shortlist does not hide a newly published document", async () => {
+  const { retrieveFacets } = await import("../rag/retrieval-plan");
+  const { retrieve } = await import("../rag/retrieve");
+  const question = "Quy định ngọc thạch K42";
+  const previous = new Map([[normalize(question), await retrieve(question)]]);
+  publish("K42-ngoc-thach", "Quy định ngọc thạch K42 có 6 học phần.");
+  const result = await retrieveFacets(question, [], retrieve, previous);
+  assert.ok(result.some(source => source.documentId === "K42-ngoc-thach"));
 });
 
 test("an unresolved follow-up does not expose unrelated sources during a provider outage", async () => {

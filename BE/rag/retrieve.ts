@@ -377,15 +377,16 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
     await timeChatStage("search", "active_revisions_sql", () => rows<{
       active_revision: string; document_title: string; revision_title: string;
       issued_on: string | null; effective_from: string | null; effective_until: string | null; scope_key: string | null;
+      scope_snapshot: string; source_url: string | null; version: number;
     }>(
-      "SELECT d.active_revision,d.title document_title,r.title_snapshot revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
+      "SELECT d.active_revision,d.title document_title,r.title_snapshot revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
     ))
   ).filter(r => usable(r, question));
   // Nếu không còn phiên bản phù hợp, dừng ngay để không truy vấn toàn bộ kho vector.
   const active = activeRows.map((r) => r.active_revision);
   if (!active.length) return [];
   // Kiểm tra trạng thái nguồn mỗi lượt; khóa đổi ngay khi duyệt, gỡ hay sửa ngày/phạm vi.
-  const fingerprint = activeRows.map(r => [r.active_revision,r.document_title,r.revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
+  const fingerprint = activeRows.map(r => [r.active_revision,r.document_title,r.revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
   return retrievalCache.get(question.trim().replace(/\s+/g, " "), [universityDate(), fingerprint], async () => {
   // Mở rộng cách diễn đạt và tách khóa/mã ngành nhằm hỗ trợ cả từ khóa lẫn ngữ nghĩa.
   const query = expand(question),

@@ -196,8 +196,8 @@ For lookup, split independent requirements or comparison sides into up to three 
     return { ...plan, retrieved };
   } catch (error) {
     signal?.throwIfAborted();
-    // Only back off on an exhausted planning deadline or a provider transport failure.
-    if (deadline.aborted || error instanceof TypeError) {
+    // A complex request can exceed its deadline even when the provider is healthy.
+    if (error instanceof TypeError && !deadline.aborted) {
       failedConfiguration = configuration;
       plannerUnavailableUntil = Date.now() + 30000;
     }
