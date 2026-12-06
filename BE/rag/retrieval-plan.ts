@@ -1,6 +1,6 @@
 import { rows } from "../db";
 import { normalize } from "./parser";
-import { matchesCapstone, questionCohorts, retrieve, type Evidence } from "./retrieve";
+import { matchesCapstone, matchesEducationLevel, questionCohorts, retrieve, type Evidence } from "./retrieve";
 import { preferRecentWithinScope, usableForQuestion } from "./source-validity";
 
 export async function retrieveFacets(question: string, facets: string[], search = retrieve, previous?: Map<string, Evidence[]>) {
@@ -35,7 +35,7 @@ export async function retrieveFacets(question: string, facets: string[], search 
     const candidates = batch.value.filter(e => {
       const sourceCohorts = questionCohorts(e.title);
       return usableForQuestion({ issued_on: e.issuedOn, effective_from: e.effectiveFrom, effective_until: e.effectiveUntil }, question)
-        && matchesCapstone(question, e.title, e.text)
+        && matchesEducationLevel(question, e.title) && matchesCapstone(question, e.title, e.text)
         && (!cohorts.length || !sourceCohorts.length || sourceCohorts.some(c => cohorts.includes(c)));
     });
     if (candidates.length) heads.add(candidates[0].chunkId);

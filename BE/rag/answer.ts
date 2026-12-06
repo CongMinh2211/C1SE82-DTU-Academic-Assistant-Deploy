@@ -34,7 +34,7 @@ import { lecturerProfileAnswer } from "./lecturer-profile";
 
 import { exactTuitionAnswer, namedTuitionAnswer } from "./tuition";
 import { citationFromEvidence } from "./citations";
-import { documentEvidenceWords, focusedEvidenceText, matchesCapstone, tuitionQuestion, questionCohorts, type Evidence } from "./retrieve";
+import { documentEvidenceWords, focusedEvidenceText, matchesCapstone, matchesEducationLevel, tuitionQuestion, questionCohorts, type Evidence } from "./retrieve";
 import { searchUniversityWeb } from "../web-search";
 import { publicWebUrl } from "../official-web";
 import { webRelevance } from "../web-sources";
@@ -176,7 +176,7 @@ function sourceFallback(question: string, evidence: Evidence[], english: boolean
   const article = /\b(?:dieu|article)\s+(\d{1,3})\b/.exec(key)?.[1];
   const scopeQuestion = /\b(?:pham vi|ap dung (?:(?:cho|doi voi) )?khoa|khoa nao ap dung|doi tuong ap dung|chuyen tiep)\b/.test(queryText);
   const ranked = evidence
-    .filter((item) => item.documentId !== "web" || item.sourceTier === "official")
+    .filter((item) => (item.documentId !== "web" || item.sourceTier === "official") && matchesEducationLevel(question, item.title))
     .map((item) => {
       const section = normalize(item.section);
       if (article && item.mime === "application/pdf" &&
@@ -453,7 +453,9 @@ export async function answerQuestion(
   const plan = planned ?? {
     mode: writingTurn ? "support" : vagueWithoutContext(question, recent) ? "clarification" : "lookup",
     reply: english ? "Which academic topic would you like help with?" : "Bạn muốn mình hỗ trợ việc học vụ nào?",
-    resolvedQuestion: tuitionFollowUp(question, recent) || rewriteAcademicFollowUp(question, recent) || question, searchQueries: [],
+    resolvedQuestion: tuitionFollowUp(question, recent) ||
+      (previousAnswerIntent(question) && previousQuestion ? previousQuestion.content + ". " + question : rewriteAcademicFollowUp(question, recent) || question),
+    searchQueries: [],
   };
   let contextQuestion = plan.resolvedQuestion.trim() || question;
   // An explicit cohort in the current request cannot disappear in a model rewrite.

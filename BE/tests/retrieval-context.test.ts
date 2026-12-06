@@ -97,3 +97,10 @@ test("a numbered article spans contiguous pages and stops at the next article", 
   assert.match(expanded.text, /Ngoại lệ của điều này/);
   assert.doesNotMatch(expanded.text, /Học phí|Điều 12/);
 });
+
+test("education-level filter retains explicitly requested graduate material", async () => {
+  const { matchesEducationLevel } = await import("../rag/retrieve");
+  assert.equal(matchesEducationLevel("sinh viên năm 3 học thêm chương trình", "Đề án tuyển sinh thạc sĩ"), false);
+  assert.equal(matchesEducationLevel("năm 3 hỏi về chương trình thạc sĩ", "Đề án tuyển sinh thạc sĩ"), true);
+  assert.equal(matchesEducationLevel("năm 3 học thêm chương trình", "Quy chế đào tạo đại học"), true);
+});

@@ -38,6 +38,14 @@ export type Evidence = {
   effectiveUntil?: string | null;
   scopeKey?: string | null;
 };
+// A student's undergraduate year cannot establish applicability of a graduate admissions notice.
+export function matchesEducationLevel(question: string, title: string) {
+  const q = normalize(question);
+  const undergraduate = /\b(?:sinh vien nam (?:thu )?[1-5]|nam (?:thu )?[1-5]|dai hoc chinh quy)\b/.test(q);
+  const graduateRequested = /\b(?:thac si|cao hoc|sau dai hoc|tien si|graduate|master|phd)\b/.test(q);
+  return !undergraduate || graduateRequested || !/\b(?:thac si|cao hoc|sau dai hoc|tien si|master|phd)\b/.test(normalize(title));
+}
+
 // Khi số học phần đã được nêu, bỏ nguồn chỉ nhắc đến Capstone còn lại.
 export function matchesCapstone(question: string, title: string, passage = "") {
   const q = normalize(question);
@@ -463,7 +471,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
   const today = vietnamToday();
   for (const [chunkId, score] of scores) {
     const c = byId.get(chunkId);
-    if (!c || !usable(c, question) || !matchesCapstone(question, c.title, c.text)) continue;
+    if (!c || !usable(c, question) || !matchesEducationLevel(question, c.title) || !matchesCapstone(question, c.title, c.text)) continue;
     const namedSource = namedRevisions.has(c.revision_id);
     const namedPage = namedSource && c.page <= requestedPage && c.page_end >= requestedPage;
     if (
