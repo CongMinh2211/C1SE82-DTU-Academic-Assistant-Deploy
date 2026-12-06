@@ -890,7 +890,7 @@ export async function groundAnswer(
         );
         continue;
       }
-      const verificationSignal = modelDeadline(8000, abortSignal);
+      const verificationSignal = modelDeadline(12000, abortSignal);
       const verificationInput = JSON.stringify({
           today: universityDate(),
           timezone: "Asia/Ho_Chi_Minh",
