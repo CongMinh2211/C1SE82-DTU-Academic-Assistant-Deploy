@@ -18,9 +18,9 @@ type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechEngine; webki
 
 type Provider = "local" | "gemini" | "browser";
 
-export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptureChange, showLabel = false }: {
+export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptureChange, onComplete, showLabel = false }: {
   value: string; onChange: (value: string) => void; disabled?: boolean; onStart?: () => void;
-  onCaptureChange?: (active: boolean) => void; showLabel?: boolean;
+  onCaptureChange?: (active: boolean) => void; onComplete?: (fullText: string) => void; showLabel?: boolean;
 }) {
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState("");
@@ -44,7 +44,9 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
   }, []);
   const engine = useRef<SpeechEngine | null>(null);
   const latest = useRef(value);
+  const onCompleteRef = useRef(onComplete);
   useEffect(() => { latest.current = value; }, [value]);
+  useEffect(() => { onCompleteRef.current = onComplete; }, [onComplete]);
   useEffect(() => () => { const active = engine.current; engine.current = null; active?.abort(); }, []);
   // Tránh tiếp tục nhận giọng nói khi người dùng vừa gửi câu hỏi.
   useEffect(() => { if (disabled) { cancelled.current = true; engine.current?.abort(); if (recorder.current?.state === "recording") recorder.current.stop(); } }, [disabled]);
@@ -99,6 +101,7 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
           const prefix = latest.current.trimEnd();
           latest.current = (prefix ? `${prefix} ${result.text}` : result.text).slice(0,2500);
           onChange(latest.current); setMessage("Đã nhận giọng nói. Kiểm tra nội dung rồi nhấn Gửi.");
+          if (result.text.trim()) onCompleteRef.current?.(latest.current);
         } catch (error) { if (alive.current && !cancelled.current) setMessage(error instanceof Error ? error.message : "Không thể nhận diện. Hãy thử lại."); }
         finally { if (alive.current) setProcessing(false); }
       };
@@ -162,6 +165,7 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
       engine.current = null;
       setListening(false);
       if (cancelled.current) { setMessage(""); return; }
+      if (!failed && received && latest.current.trim()) onCompleteRef.current?.(latest.current);
       if (!failed) setMessage(received ? "Đã dừng nghe. Kiểm tra nội dung rồi nhấn Gửi." : "Chưa nhận được lời nói. Kiểm tra micro mặc định và thử lại bằng Chrome hoặc Edge.");
     };
     engine.current = recognition;

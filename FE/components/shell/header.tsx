@@ -2,6 +2,10 @@
 import { screens, type Screen } from "@/lib/routes";
 import { useApp } from "@/components/app-provider";
 import { Icon } from "@/components/ui";
+import {
+  AssistantInfoModal,
+  assistantInfoTitle,
+} from "@/components/shell/assistant-info-modal";
 
 import type { ShellNavigation } from "@/components/shell/use-shell-navigation";
 export function ShellHeader({
@@ -71,17 +75,8 @@ export function ShellHeader({
         aria-label="Thông tin trợ lý"
         onClick={() =>
           showModal(
-            "Thông tin trợ lý",
-            <div className="stack">
-              <p>
-                Trợ lý tra cứu tài liệu học vụ và tự tìm thông tin liên quan DTU
-                trên toàn web.
-              </p>
-              <p className="muted">
-                Ưu tiên nguồn chính thức và ghi rõ nguồn cho thông tin tra cứu.
-                Khi chưa xác minh được, trợ lý sẽ nói rõ.
-              </p>
-            </div>,
+            assistantInfoTitle(language),
+            <AssistantInfoModal language={language} admin={admin} />,
           )
         }
       >

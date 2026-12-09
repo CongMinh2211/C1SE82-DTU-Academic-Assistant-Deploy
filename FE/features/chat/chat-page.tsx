@@ -206,7 +206,6 @@ function ChatView({
           {!conversation && !busy && !cid && <ChatWelcome send={send} />}
           <ChatMessages
             conversation={conversation}
-            documentOnly={voiceMode}
             lastAnswer={lastAnswer}
             lastQuestion={lastQuestion}
             busy={busy}
@@ -229,7 +228,7 @@ function ChatView({
               {error}
             </p>
           )}
-          <VoiceMode answer={lastAnswer} language={language} enabled={voiceMode} onEnabledChange={onVoiceModeChange} requestId={voiceRequestId} onHandled={() => onVoiceRequest(null)} busy={busy} draft={input} onDraftChange={editDraft} />
+          <VoiceMode answer={lastAnswer} language={language} enabled={voiceMode} onEnabledChange={onVoiceModeChange} requestId={voiceRequestId} onHandled={() => onVoiceRequest(null)} busy={busy} draft={input} onDraftChange={editDraft} onSend={send} />
           <ChatComposer
             input={input}
             textarea={textarea}

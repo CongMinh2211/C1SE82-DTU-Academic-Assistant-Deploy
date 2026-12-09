@@ -73,7 +73,7 @@ export function ChatComposer({
       </div>
       <div className="composer-meta">
         {busy && <span role="status" className="composer-wait-status">{copy.waitDesc}</span>}
-        {voiceMode ? <small>Chỉ dùng tài liệu đã duyệt</small> : <label className="web-toggle">
+        <label className="web-toggle">
           <input
             type="checkbox"
             checked={web}
@@ -82,7 +82,7 @@ export function ChatComposer({
             disabled={busy}
           />{" "}
           {copy.web}
-        </label>}
+        </label>
         <small className="input-counter" aria-live="off">
           {input.length > 2000 ? `${input.length}/2500` : ""}
         </small>
