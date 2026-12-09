@@ -89,8 +89,8 @@ export function academicModel(role: ModelRole = "reasoning") {
     );
   const gemini = () => {
     const modelName = role === "fast"
-      ? process.env.GEMINI_FAST_MODEL?.trim() || "gemini-2.5-flash-lite"
-      : process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash-lite";
+      ? process.env.GEMINI_FAST_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash"
+      : process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
     const effort = role === "fast"
       ? "none"
       : process.env.GEMINI_REASONING_EFFORT?.trim() || "none";

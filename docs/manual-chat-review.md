@@ -116,3 +116,27 @@ Hội thoại 2 (mở hội thoại mới): `https://dtu-academic-assistant.up.r
 - **Hai nút thắt còn tồn tại trên production (chưa thể xem là đạt mục tiêu tổng thể):**
   1. **Model & cổng AI:** `gemini-2.5-flash` trên `GEMINI_API_KEY` hiện tại thường vượt ngưỡng 5,5–9 giây ở các bước `plan` / `verify` / `study_draft` (hoặc lỗi ở `grounded_draft` lượt 3), trong khi dự phòng `savegate` (`gpt-4.1-mini`) cũng timeout ở hầu hết lượt dài và `xkiro` (`qwen/qwen3.7-flash:free`) đang trả HTTP 521. Cần kiểm tra chuyển `GEMINI_MODEL` sang `gemini-2.5-flash-lite` (hoặc tắt thinking/nâng ngân sách step) và xoay khóa mới cho các provider.
   2. **Kho tài liệu Railway:** Tài liệu **Quyết định 300/QĐ-ĐHDT** và nguồn xác định **K29 = khóa tuyển sinh 2023** chưa được tải/xuất bản trong kho production Railway, nên lượt học đồng thời K29 chỉ tìm thấy Quy chế 2026 (Điều 21). Ngoài ra, file PDF gốc Quyết định 300 nặng ~22,2 MB (vượt giới hạn 20 MB trong `BE/config.ts`) và là bản scan 50 trang cần OCR, nên khi đưa lên Railway Admin cần nén hoặc tách nhỏ và rà kỹ OCR trang 1–2.
+
+## Railway — bản 0f35735 (tắt thinking, sửa circuit breaker 521/404, 30 MB upload & mic đơn giản hóa)
+
+Triển khai commit `0f35735` trên `dtu-backend` (`33aaa944`) và frontend (`cd89743d`). Kiểm tra giao diện xác nhận nút chọn ngôn ngữ `Auto ⌄` đã được gỡ bỏ, chỉ còn nút micro đa ngôn ngữ.
+
+Hội thoại 1: `https://dtu-academic-assistant.up.railway.app/sinh-vien/hoi-dap?c=6ddf2bfc-e157-424f-af30-8fdfa94cc04c`
+
+| Lượt | Câu hỏi | Thời gian UI | Log `chat_stage_timing` (`totalMs` / `reason`) | Quan sát thực tế |
+|---|---|---:|---:|---|
+| 1 | Em học K29 HTTTQL, muốn học đồng thời Marketing... | 19,656 s | 19.677 ms · `provider_unavailable_sources_shown` | `AI_PRIMARY_PROVIDER=savegate` chạy `plan:savegate` trước (timeout 6.808 ms), `plan:gemini` trả HTTP 404 (132 ms) do mặc định `gemini-2.5-flash-lite`; hiển thị Điều 21 (kho chưa có QĐ 300). |
+| 2 | em 2,6 thì sao | 8,581 s | 8.604 ms · `provider_unavailable_context` | Báo dịch vụ AI gián đoạn an toàn; `savegate` và `xkiro` đều timeout ở planner. |
+| 3 | còn nếu em được 2,8 thì sao | 8,558 s | 8.573 ms · `provider_unavailable_context` | `xkiro` timeout ở planner sau 8.502 ms; không đoán nguồn. |
+| 4 | nguồn đâu | 0,044 s | 58 ms · `prior_answer_sources` | Mở lại đúng trích dẫn Điều 21 của lượt 1. |
+| 5 | Đổi chủ đề nhé, làm sao đăng ký học phần trên myDTU? | 8,564 s | 8.582 ms · `mydtu_guide_page` | Đổi chủ đề đúng, trả đủ 3 bước từ hướng dẫn myDTU 2021 (trang 24). |
+| 6 | nhờ soạn email gửi thầy hỏi về việc học đồng thời ngành Marketing của em | 9,959 s | 9.979 ms · `study_support` | **`study_draft:gemini` (`gemini-2.5-flash` tắt thinking) thành công 7.237 ms**, `verify:dialogue:savegate` 2.669 ms. Trả đủ email có K29 HTTTQL + Marketing. |
+| 7 | rút gọn để gửi Zalo | 11,643 s | 11.848 ms · `study_support` | **`study_draft:savegate` 7.925 ms + `verify:dialogue:savegate` 3.666 ms**. Rút gọn đúng thành tin nhắn Zalo giữ đủ K29 HTTTQL + Marketing. |
+
+Hội thoại 2 (câu hỏi mới ngoài FAQ): `https://dtu-academic-assistant.up.railway.app/sinh-vien/hoi-dap?c=136c399d-56e8-47ca-a6c3-09ea703b8dab`
+
+| Lượt | Câu hỏi | Thời gian UI | Log `chat_stage_timing` (`totalMs` / `reason`) | Quan sát thực tế |
+|---|---|---:|---:|---|
+| 8 | sinh viên có thể học tối đa bao nhiêu tín chỉ mỗi học kỳ ở DTU? | 24,196 s | 24.217 ms · `grounded` | **Trả lời đầy đủ, chính xác có 2 trích dẫn** từ `Quy định 3197 đào tạo đại học chính quy theo tín chỉ 2021` (trang 10): 19/20 tín chỉ kỳ chính (trừ GDTC) + học vượt tối đa 3 tín chỉ ở 3–4 kỳ cuối (trừ học lực yếu). `grounded_draft:savegate` 8.692 ms + `verify:savegate` 8.535 ms. |
+
+Ghi chú xử lý tiếp ngay sau lượt thử này: từ log `plan:gemini` trả HTTP 404 với `gemini-2.5-flash-lite`, đã cập nhật `BE/rag/model.ts` để vai trò `fast` kế thừa `GEMINI_MODEL` (`gemini-2.5-flash` tắt thinking `reasoningEffort: "none"`) khi không đặt `GEMINI_FAST_MODEL`.

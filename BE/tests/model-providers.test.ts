@@ -27,6 +27,25 @@ test("SaveGate chính không bị giới hạn cố định 3,5 giây khi có d�
   }
 });
 
+test("explicit gateway selection takes precedence over configured direct providers", () => {
+  const keys = ["GEMINI_API_KEY", "OPENAI_API_KEY", "SAVEGATE_API_KEY", "XKIRO_API_KEY", "AI_PRIMARY_PROVIDER", "AI_DISABLE_GATEWAY_FALLBACK", "SAVEGATE_FAST_MODEL"] as const;
+  const before = keys.map(key => process.env[key]);
+  try {
+    process.env.GEMINI_API_KEY = "test";
+    process.env.OPENAI_API_KEY = "test";
+    process.env.SAVEGATE_API_KEY = "test";
+    process.env.XKIRO_API_KEY = "test";
+    process.env.SAVEGATE_FAST_MODEL = "";
+    delete process.env.AI_DISABLE_GATEWAY_FALLBACK;
+    process.env.AI_PRIMARY_PROVIDER = "savegate";
+    assert.equal(academicModel()[0].id, "savegate");
+    process.env.AI_PRIMARY_PROVIDER = "xkiro";
+    assert.equal(academicModel()[0].id, "xkiro");
+  } finally {
+    keys.forEach((key, i) => { if (before[i] === undefined) delete process.env[key]; else process.env[key] = before[i]; });
+  }
+});
+
 // Kiểm tra thay đổi dịch vụ chính và bỏ qua nhà cung cấp chưa có khóa.
 test("thứ tự dự phòng và nhà cung cấp thiếu key", () => {
   const keys = [

@@ -230,7 +230,7 @@ test("academicModel keeps direct provider first and appends configured gateways 
   }
 });
 
-test("academicModel routes fast role to lite model and disables thinking overhead on Gemini", () => {
+test("academicModel routes fast role with reasoningEffort none and respects GEMINI_FAST_MODEL", () => {
   const oldGemini = process.env.GEMINI_API_KEY;
   const oldModel = process.env.GEMINI_MODEL;
   const oldFast = process.env.GEMINI_FAST_MODEL;
@@ -242,10 +242,12 @@ test("academicModel routes fast role to lite model and disables thinking overhea
   try {
     const [fast] = academicModel("fast");
     const [reasoning] = academicModel("reasoning");
-    assert.equal(fast.model.id, "custom/gemini-2.5-flash-lite");
+    assert.equal(fast.model.id, "custom/gemini-2.5-flash");
     assert.equal(reasoning.model.id, "custom/gemini-2.5-flash");
     assert.equal(fast.providerOptions?.custom?.reasoningEffort, "none");
     assert.equal(reasoning.providerOptions?.custom?.reasoningEffort, "none");
+    process.env.GEMINI_FAST_MODEL = "gemini-2.5-flash-lite";
+    assert.equal(academicModel("fast")[0].model.id, "custom/gemini-2.5-flash-lite");
   } finally {
     if (oldGemini === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldGemini;
     if (oldModel === undefined) delete process.env.GEMINI_MODEL; else process.env.GEMINI_MODEL = oldModel;
