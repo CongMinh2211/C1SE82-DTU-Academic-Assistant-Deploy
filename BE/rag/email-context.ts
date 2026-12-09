@@ -433,9 +433,13 @@ export function academicEmailDraft(question: string, history: Turn[]) {
 
 export function editingDraft(question: string, history: Turn[]) {
   const previous = history.findLast(turn => turn.role === "assistant");
-  return previous?.status === "conversation" && !previous.citations?.length &&
-    /^\s*(?:\*{0,2})?(?:Tiêu đề|Chủ đề|Subject|Kính gửi|Dear)(?=[:\s*]|$)/im.test(previous.content) &&
-    /(?:^|[,.;])\s*(?:em |minh )?(?:sua|doi|viet lai|rut gon|bo|them|ngan hon|ngan lai|gon lai|make it|change|shorten|remove|add)\b/.test(normalize(question));
+  if (!previous || previous.status !== "conversation" || previous.citations?.length ||
+      !/^\s*(?:\*{0,2})?(?:Tiêu đề|Chủ đề|Subject|Kính gửi|Dear)(?=[:\s*]|$)/im.test(previous.content)) return false;
+  const q = normalize(question);
+  if (/\b(?:doi chu de|chuyen chu de|sang chu de|chu de khac|hoi chuyen khac|hoi viec khac|change topic|new topic)\b/.test(q)) return false;
+  if (/\b(?:mydtu|my dtu|dang ky (?:mon|hoc phan)|lich thi|hoc phi|tot nghiep|canh bao hoc vu|lam sao|nhu the nao|o dau|bao nhieu)\b/.test(q) &&
+      !/\b(?:e-?mail|mail|thu|tin nhan|zalo|ban nhap|doan van|email tren|thu tren)\b/.test(q)) return false;
+  return /(?:^|[,.;])\s*(?:em |minh )?(?:sua|doi(?!\s+chu\s+de)|viet lai|rut gon|bo|them|ngan hon|ngan lai|gon lai|make it|change|shorten|remove|add)\b/.test(q);
 }
 
 // This template uses placeholders only. It can still be shown during a provider outage.

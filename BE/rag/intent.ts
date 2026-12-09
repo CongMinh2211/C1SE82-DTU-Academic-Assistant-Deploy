@@ -77,7 +77,7 @@ export async function planRequest(
   missingEvidence?: string,
   reviewedQuestions: string[] = [],
 ) {
-  const defaultPlannerMs = Number(process.env.AI_PLANNER_TIMEOUT_MS) || 8500;
+  const defaultPlannerMs = Number(process.env.AI_PLANNER_TIMEOUT_MS) || 10500;
   const deadline = modelDeadline(missingEvidence ? Math.min(4500, defaultPlannerMs) : defaultPlannerMs, signal);
   const providers = academicModel("fast");
   const configuration = providers.map(p => p.id + "|" + p.model.url + "|" + p.model.id).join(",");
@@ -219,7 +219,7 @@ export async function reviewDialogue(
       reason:
         "Uncited reply contains a URL or citation marker; use plain text and placeholders for unknown details.",
     };
-  return withAcademicProvider("verify", "dialogue", modelDeadline(9500, signal), async (provider, attempt) => {
+  return withAcademicProvider("verify", "dialogue", modelDeadline(11500, signal), async (provider, attempt) => {
     const agent = new Agent({
     id: "student-dialogue-check",
     name: "Uncited dialogue check",

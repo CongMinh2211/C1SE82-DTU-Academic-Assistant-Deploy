@@ -391,3 +391,15 @@ test("draftValidationIssues allows URLs verbatim inside cited source text while 
   };
   assert.deepEqual(draftValidationIssues(invalidInventedUrl, [sourceWithUrl]), ["claim_0:url_not_in_cited_sources"]);
 });
+
+test("restoreEvidenceQuote recovers bracketed ellipses and bullet-prefixed PDF passages verbatim", () => {
+  const bulleted = "• Sinh viên bị cảnh báo học vụ khi điểm trung bình học kỳ đạt dưới 0,8 đối với học kỳ đầu; • Dưới 1,0 đối với các học kỳ tiếp theo.";
+  assert.equal(
+    restoreEvidenceQuote("Sinh viên bị cảnh báo học vụ khi điểm trung bình học kỳ đạt dưới 0,8 [...] Dưới 1,0 đối với các học kỳ tiếp theo.", bulleted),
+    "Sinh viên bị cảnh báo học vụ khi điểm trung bình học kỳ đạt dưới 0,8 đối với học kỳ đầu; • Dưới 1,0 đối với các học kỳ tiếp theo.",
+  );
+  assert.equal(
+    restoreEvidenceQuote("Sinh viên bị cảnh báo học vụ khi điểm trung bình học kỳ đạt dưới 0,8 đối với học kỳ đầu", bulleted),
+    "Sinh viên bị cảnh báo học vụ khi điểm trung bình học kỳ đạt dưới 0,8 đối với học kỳ đầu",
+  );
+});

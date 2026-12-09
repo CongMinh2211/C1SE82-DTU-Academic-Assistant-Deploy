@@ -177,7 +177,6 @@ export async function withAcademicProvider<T>(
   run: (provider: AcademicProvider, attempt: AbortSignal) => Promise<T | undefined>,
   providers = academicModel(),
 ): Promise<T> {
-  let lastError: unknown;
   const retryAt = (provider: AcademicProvider) => Math.max(
     providerHealth.get(providerKey(provider))?.retryAt ?? 0,
     providerHealth.get(stageKey(stage, provider))?.retryAt ?? 0,
@@ -187,13 +186,16 @@ export async function withAcademicProvider<T>(
   const availableProviders = ready.length
     ? ready.slice(0, 2)
     : providers.slice().sort((a, b) => retryAt(a) - retryAt(b)).slice(0, 1);
-  for (const [index, provider] of availableProviders.entries()) {
-    phase.throwIfAborted();
-    const available = remainingModelTime(phase);
-    const share = index === availableProviders.length - 1 ? 1 : 0.62;
-    const stepLimit = availableProviders.length === 1 && provider.id === "savegate"
-      ? Math.max(provider.modelSettings.timeout.stepMs, 8500) : provider.modelSettings.timeout.stepMs;
-    const attempt = modelDeadline(Math.min(stepLimit, available * share), phase);
+  if (!availableProviders.length) throw new Error("No configured academic provider");
+  phase.throwIfAborted();
+
+  const runOne = async (provider: AcademicProvider, budgetMs: number, hedgeAbort?: AbortController) => {
+    const parentSignal = hedgeAbort ? AbortSignal.any([phase, hedgeAbort.signal]) : phase;
+    const singleGateways = availableProviders.length === 1 && provider.id === "savegate";
+    const stepLimit = singleGateways
+      ? Math.max(provider.modelSettings.timeout.stepMs, 8500)
+      : provider.modelSettings.timeout.stepMs;
+    const attempt = modelDeadline(Math.min(stepLimit, budgetMs), parentSignal);
     const start = performance.now();
     try {
       const output = await timeChatStage(stage, `${step}:${provider.id}`, async () => {
@@ -204,11 +206,82 @@ export async function withAcademicProvider<T>(
       });
       providerHealth.delete(providerKey(provider));
       providerHealth.delete(stageKey(stage, provider));
-      return output;
+      return { ok: true as const, value: output };
     } catch (error) {
-      recordUnavailability(stage, provider, error, attempt, performance.now() - start);
-      lastError = error;
+      if (!hedgeAbort?.signal.aborted) {
+        recordUnavailability(stage, provider, error, attempt, performance.now() - start);
+      }
+      return { ok: false as const, error };
     }
+  };
+
+  if (availableProviders.length === 1) {
+    const res = await runOne(availableProviders[0], remainingModelTime(phase));
+    if (res.ok) return res.value;
+    throw res.error;
   }
-  throw lastError ?? new Error("No configured academic provider");
+
+  const [primary, backup] = availableProviders;
+  const available = remainingModelTime(phase);
+  const winnerAbort = new AbortController();
+  let backupTimer: ReturnType<typeof setTimeout> | undefined;
+  const onPhaseAbort = () => {
+    clearTimeout(backupTimer);
+    winnerAbort.abort();
+  };
+  phase.addEventListener("abort", onPhaseAbort, { once: true });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      let settled = false;
+      let remaining = 2;
+      let lastError: unknown;
+      let backupStarted = false;
+
+      const finishSuccess = (value: T) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(backupTimer);
+        winnerAbort.abort();
+        resolve(value);
+      };
+      const handleFailure = (error: unknown) => {
+        if (settled) return;
+        lastError = error;
+        remaining--;
+        if (remaining === 0) {
+          clearTimeout(backupTimer);
+          reject(lastError);
+        }
+      };
+      const startBackup = () => {
+        if (settled || backupStarted) return;
+        backupStarted = true;
+        clearTimeout(backupTimer);
+        const budget = remainingModelTime(phase);
+        if (budget <= 1) {
+          handleFailure(phase.reason ?? new Error("Aborted"));
+          return;
+        }
+        void runOne(backup, budget, winnerAbort).then((res) => {
+          if (res.ok) finishSuccess(res.value);
+          else handleFailure(res.error);
+        });
+      };
+
+      const staggerMs = Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 4000, Math.floor(available * 0.42)));
+      backupTimer = setTimeout(startBackup, staggerMs);
+
+      void runOne(primary, available, winnerAbort).then((res) => {
+        if (res.ok) {
+          finishSuccess(res.value);
+        } else {
+          if (!backupStarted) startBackup();
+          handleFailure(res.error);
+        }
+      });
+    });
+  } finally {
+    clearTimeout(backupTimer);
+    phase.removeEventListener("abort", onPhaseAbort);
+  }
 }

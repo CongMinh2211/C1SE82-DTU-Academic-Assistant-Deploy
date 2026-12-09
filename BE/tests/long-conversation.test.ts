@@ -14,8 +14,9 @@ for (const key of ["OPENAI_API_KEY", "GEMINI_API_KEY", "XKIRO_API_KEY"]) delete 
 
 const { db } = await import("../sqlite");
 const { answerQuestion } = await import("../rag/answer");
-const { academicModel, withAcademicProvider } = await import("../rag/model");
+const { academicModel, modelDeadline, withAcademicProvider } = await import("../rag/model");
 const { conversationMemory } = await import("../rag/conversation-memory");
+const { editingDraft } = await import("../rag/email-context");
 const { normalize } = await import("../rag/parser");
 
 const database = db();
@@ -373,4 +374,60 @@ test("coi lịch thi phrasing and standalone lookup after prior turns route clea
   } finally {
     if (oldKey !== undefined) process.env.SAVEGATE_API_KEY = oldKey;
   }
+});
+
+test("editingDraft never hijacks explicit topic shifts or myDTU questions after an email draft", () => {
+  const emailHistory: Turn[] = [
+    { role: "user", content: "nhờ soạn email gửi cố vấn học tập" },
+    { role: "assistant", status: "conversation", content: "Subject: Xin tư vấn học tập\n\nKính gửi Thầy/Cô," },
+  ];
+  assert.equal(editingDraft("đổi chủ đề nhé, làm sao đăng ký học phần trên myDTU?", emailHistory), false);
+  assert.equal(editingDraft("hướng dẫn cách đăng ký môn trên myDTU", emailHistory), false);
+  assert.equal(editingDraft("rút gọn lại cho ngắn hơn", emailHistory), true);
+});
+
+test("withAcademicProvider hedges slow primary without poisoning health and skips backup when primary is fast", async () => {
+  const calls: string[] = [];
+  let primaryAborted = false;
+  let primaryDelayMs = 260;
+  const providers: ReturnType<typeof academicModel> = [
+    {
+      id: "slow-primary",
+      model: { id: "custom/p", url: "http://127.0.0.1:9/hedge-primary", apiKey: "k", api: "chat" },
+      maxRetries: 0,
+      modelSettings: { timeout: { stepMs: 1000 } },
+    },
+    {
+      id: "fast-backup",
+      model: { id: "custom/b", url: "http://127.0.0.1:9/hedge-backup", apiKey: "k", api: "chat" },
+      maxRetries: 0,
+      modelSettings: { timeout: { stepMs: 1000 } },
+    },
+  ];
+  const run = (provider: ReturnType<typeof academicModel>[number], attempt: AbortSignal) =>
+    new Promise<string>((resolve, reject) => {
+      calls.push(provider.id);
+      if (provider.id === "slow-primary") {
+        const timer = setTimeout(() => resolve("primary-ok"), primaryDelayMs);
+        attempt.addEventListener("abort", () => {
+          primaryAborted = true;
+          clearTimeout(timer);
+          reject(attempt.reason);
+        }, { once: true });
+      } else {
+        setTimeout(() => resolve("backup-ok"), 20);
+      }
+    });
+
+  const hedged = await withAcademicProvider("ai", "hedge", modelDeadline(400), run, providers);
+  assert.equal(hedged, "backup-ok");
+  assert.equal(primaryAborted, true);
+  assert.deepEqual(calls, ["slow-primary", "fast-backup"]);
+
+  // Primary health should NOT be poisoned by a hedging abort, and fast primary must not call backup.
+  calls.length = 0;
+  primaryDelayMs = 10;
+  const fast = await withAcademicProvider("ai", "hedge", modelDeadline(400), run, providers);
+  assert.equal(fast, "primary-ok");
+  assert.deepEqual(calls, ["slow-primary"]);
 });

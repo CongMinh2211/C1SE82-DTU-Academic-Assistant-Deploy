@@ -134,7 +134,7 @@ function normalizeForMatch(text: string): { norm: string; map: number[] } {
   let inSpace = true;
   for (let i = 0; i < text.length; i++) {
     let ch = text[i];
-    if (ch === "*" || ch === "_" || ch === "`") continue;
+    if (ch === "*" || ch === "_" || ch === "`" || ch === "•" || ch === "▪" || ch === "◦") continue;
     if (ch === "“" || ch === "”" || ch === "«" || ch === "»") ch = "\"";
     else if (ch === "‘" || ch === "’") ch = "'";
     else if (ch === "–" || ch === "—" || ch === "−") ch = "-";
@@ -178,11 +178,11 @@ export function restoreEvidenceQuote(quote: string, source: string): string | un
   const text = quote.trim();
   if (!text) return;
   if (source.includes(text)) return text;
-  if (!/(?:\.{3,}|…)/u.test(text)) {
+  if (!/(?:\[(?:\.{3,}|…)\]|(?:\.{3,}|…))/u.test(text)) {
     const span = findSourceSpan(text, source);
     return span && span.end - span.start <= 2000 ? source.slice(span.start, span.end) : undefined;
   }
-  const parts = text.split(/(?:\.{3,}|…)/u).map(part => part.trim());
+  const parts = text.split(/(?:\[(?:\.{3,}|…)\]|(?:\.{3,}|…))/u).map(part => part.trim());
   if (!parts[0]) parts.shift();
   if (!parts.at(-1)) parts.pop();
   if (parts.length < 2 || parts.some(part => part.length < 3) || parts.join("").length < 20) return;
@@ -194,7 +194,7 @@ export function restoreEvidenceQuote(quote: string, source: string): string | un
     end = span.end;
   }
   // A trailing omission can hide the remainder of a condition in the same paragraph.
-  if (/(?:\.{3,}|…)\s*$/u.test(text)) {
+  if (/(?:\[(?:\.{3,}|…)\]|(?:\.{3,}|…))\s*$/u.test(text)) {
     const paragraphEnd = source.indexOf("\n\n", end);
     end = paragraphEnd < 0 ? source.length : paragraphEnd;
   }
@@ -725,7 +725,7 @@ export async function answerQuestion(
     if (localAnswer.status === "answered") return localAnswer;
     // Searching again cannot fix a provider failure after relevant internal evidence was found.
     if (localAnswer.reason === "provider_unavailable_sources_shown" && localAnswer.citations.length) return localAnswer;
-    if (localAnswer.reason === "provider_unavailable" && remainingModelTime(signal) < 14_000) return localAnswer;
+    if (localAnswer.reason === "provider_unavailable" && remainingModelTime(signal) < 20_000) return localAnswer;
   }
   const search = await (searchPromise ?? (localFirst ? searchWeb() : null));
   if (localAnswer?.reason === "grounded_partial" && signal?.reason?.name === "TimeoutError")
