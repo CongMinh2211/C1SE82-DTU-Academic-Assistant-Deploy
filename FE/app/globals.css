@@ -2866,7 +2866,7 @@ textarea:focus,
 .answer-map-link { display:inline-block; padding:4px 9px; border-radius:8px; color:#1455c5; background:#e9f1ff; font-weight:700; text-decoration:none; }
 .voice-language { position:relative; }
 .voice-language-trigger { min-width:48px; min-height:38px; padding:7px 8px; border:1px solid #dce7f5; border-radius:10px; color:#36537e; background:#f7faff; font-size:12px; font-weight:700; cursor:pointer; }
-.voice-language-menu { position:absolute; z-index:30; right:0; bottom:calc(100% + 8px); width:155px; padding:5px; background:white; border:1px solid #dce7f5; border-radius:12px; box-shadow:0 10px 30px #17355c2b; }
+.voice-language-menu { position:absolute; z-index:30; right:0; bottom:calc(100% + 8px); width:195px; padding:5px; background:white; border:1px solid #dce7f5; border-radius:12px; box-shadow:0 10px 30px #17355c2b; }
 .voice-language-menu button { display:flex; justify-content:space-between; align-items:center; width:100%; padding:9px 10px; border:0; border-radius:8px; background:transparent; color:#223e65; text-align:left; font-size:13px; cursor:pointer; }
 .voice-language-menu button:hover,.voice-language-menu button.selected { background:#edf4ff; color:#1955cd; }
 .voice-status:not(:empty) { border:1px solid #d7e5fc; background:#fff; color:#27456e; }

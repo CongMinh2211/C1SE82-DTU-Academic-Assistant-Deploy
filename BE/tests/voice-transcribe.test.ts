@@ -43,4 +43,18 @@ test("hết hạn mức hoặc không có lời nói trả lỗi rõ ràng",asyn
   await assert.rejects(transcribeVoice(request(audio,"en"),async()=>new Response("",{status:429})),(e:unknown)=>(e as {status?:number}).status===429);
   await assert.rejects(transcribeVoice(request(),async()=>Response.json({candidates:[{content:{parts:[{text:"[NO_SPEECH]"}]}}]})),(e:unknown)=>(e as {status?:number}).status===422);
 });
+test("chế độ đa ngôn ngữ giữ nguyên câu nói pha tiếng Việt và tiếng Anh", async () => {
+  let prompt = "";
+  const provider: typeof fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    prompt = body.contents[0].parts[0].text;
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: "Em muốn hỏi deadline nộp report Capstone 1 trên myDTU." }] } }],
+    });
+  };
+  const result = await transcribeVoice(request(audio, "auto"), provider);
+  assert.match(prompt, /code-switching/i);
+  assert.match(prompt, /exact language\(s\) spoken/i);
+  assert.deepEqual(result, { text: "Em muốn hỏi deadline nộp report Capstone 1 trên myDTU." });
+});
 test.after(async()=>{await db().close();await rm(dir,{recursive:true,force:true});});

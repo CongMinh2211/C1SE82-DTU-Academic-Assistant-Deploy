@@ -2,7 +2,17 @@ import { HttpError, rateLimit, readLimited, sameOrigin, session } from "./http";
 
 const maxAudio = 3 * 1024 * 1024;
 const formats: Record<string, string> = {"audio/webm":"webm", "audio/mp4":"m4a", "audio/ogg":"ogg", "audio/wav":"wav"};
+export type VoiceLanguage = "auto" | "vi" | "en";
+
 export function audioMime(value:string) { return value.toLowerCase().split(";")[0].trim(); }
+
+export function transcriptionPrompt(language: VoiceLanguage) {
+  if (language === "auto") {
+    return "Transcribe the audio verbatim in the exact language(s) spoken. Preserve natural code-switching (for example Vietnamese mixed with English academic terms, technical words, abbreviations, or course codes like myDTU, GPA, Capstone, Marketing, CMU-SE) in each word's original language using proper Vietnamese diacritics and standard English spelling. Never translate, paraphrase, answer questions, or invent words. Output only the spoken transcript, or exactly [NO_SPEECH] if there is no intelligible speech.";
+  }
+  const primary = language === "vi" ? "Vietnamese" : "English";
+  return `Transcribe the speech verbatim with ${primary} as the primary language, preserving any mixed foreign terms, proper nouns, or course codes in their original spoken language without translating. Output only the spoken words, do not answer questions or invent words. If there is no intelligible speech output exactly [NO_SPEECH].`;
+}
 export function validAudio(bytes:Uint8Array, mime:string) {
   // Kiểm tra chữ ký nhị phân của tệp, không chỉ tin MIME do trình duyệt gửi lên.
   const b = Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
@@ -26,8 +36,10 @@ export async function transcribeVoice(request:Request, fetcher:typeof fetch = fe
   // Chặn dữ liệu lớn ngay lúc đọc request; phần cộng thêm dành cho khung multipart.
   const body = await readLimited(request,maxAudio + 32 * 1024);
   const form = await new Request(request.url,{method:"POST",headers:{"content-type":contentType},body:body as BodyInit}).formData().catch(() => {throw new HttpError(400,"Không đọc được bản ghi.");});
-  const audio = form.get("audio"), language = form.get("language");
-  if (!(audio instanceof Blob) || !["vi","en"].includes(String(language))) throw new HttpError(400,"Thiếu bản ghi hoặc ngôn ngữ không hợp lệ.");
+  const audio = form.get("audio");
+  const rawLanguage = form.get("language");
+  const language = rawLanguage === null || String(rawLanguage).trim() === "" ? "auto" : String(rawLanguage);
+  if (!(audio instanceof Blob) || !["auto", "vi", "en"].includes(language)) throw new HttpError(400, "Thiếu bản ghi hoặc ngôn ngữ không hợp lệ.");
   const mime = audioMime(audio.type);
   if (!formats[mime] || !audio.size || audio.size > maxAudio) throw new HttpError(415,"Định dạng hoặc kích thước âm thanh không được hỗ trợ.");
   const bytes = new Uint8Array(await audio.arrayBuffer());
@@ -39,7 +51,7 @@ export async function transcribeVoice(request:Request, fetcher:typeof fetch = fe
   try {
     response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method:"POST",headers:{"content-type":"application/json","x-goog-api-key":key},signal:AbortSignal.timeout(30000),
-      body:JSON.stringify({contents:[{parts:[{text:`Transcribe the speech exactly in ${language === "vi" ? "Vietnamese" : "English"}. Output only the spoken words, do not answer questions or invent words. If there is no intelligible speech output exactly [NO_SPEECH].`},{inline_data:{mime_type:mime === "audio/mp4" ? "audio/m4a" : mime,data:Buffer.from(bytes).toString("base64")}}]}],generationConfig:{temperature:0,maxOutputTokens:512}}),
+      body:JSON.stringify({contents:[{parts:[{text:transcriptionPrompt(language as VoiceLanguage)},{inline_data:{mime_type:mime === "audio/mp4" ? "audio/m4a" : mime,data:Buffer.from(bytes).toString("base64")}}]}],generationConfig:{temperature:0,maxOutputTokens:512}}),
     });
   } catch { throw new HttpError(503,"Dịch vụ nhận diện tạm thời không phản hồi. Hãy thử lại."); }
   // Phân biệt lỗi giới hạn sử dụng với lỗi nhà cung cấp để người dùng biết khi nào thử lại.
