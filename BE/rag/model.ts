@@ -190,7 +190,7 @@ export async function withAcademicProvider<T>(
   for (const [index, provider] of availableProviders.entries()) {
     phase.throwIfAborted();
     const available = remainingModelTime(phase);
-    const share = index === availableProviders.length - 1 ? 1 : 0.78;
+    const share = index === availableProviders.length - 1 ? 1 : 0.62;
     const stepLimit = availableProviders.length === 1 && provider.id === "savegate"
       ? Math.max(provider.modelSettings.timeout.stepMs, 8500) : provider.modelSettings.timeout.stepMs;
     const attempt = modelDeadline(Math.min(stepLimit, available * share), phase);

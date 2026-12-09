@@ -37,7 +37,7 @@ export function examQuery(question: string) {
     ...scope, ...(elapsed ? { elapsed } : {}) };
 }
 
-const examIntroduction = /^(?:(?:toi|minh|em) (?:muon|can) )?(?:(?:xem|tra(?: cuu)?|tim|hoi) )?lich thi(?: (?:hoc phan|kthp|ket thuc hoc phan))?$/;
+const examIntroduction = /^(?:(?:toi|minh|em) (?:muon|can) )?(?:(?:xem|coi|tra(?: cuu)?|tim|hoi) )?lich thi(?: (?:hoc phan|kthp|ket thuc hoc phan))?$/;
 const examType = /^(?:thi )?(?:kthp|ket thuc hoc phan)$/;
 const genericExam = /\b(?:lich thi|exam schedule)\b/;
 const specialistExam = /\b(?:capstone|cap ?[12]|tot nghiep|khao sat|phuc khao|hoan thi|thi ghep|gdtc|gdqp)\b/;

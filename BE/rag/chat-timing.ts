@@ -6,7 +6,7 @@ import type { ChatStage } from "@/lib/contracts";
 type Stage = "search" | "ai" | "verify";
 type Span = { stage: Stage; step: string; offsetMs: number; ms: number; failed: boolean; error?: string };
 type Usage = { provider: string; model: string; inputTokens: number | null; outputTokens: number | null };
-type Timing = { started: number; spans: Span[]; usage: Usage[]; reason?: string; quality?: Pick<ChatQualityTrace, "routing" | "correction">; onStage?: (stage: ChatStage) => void };
+type Timing = { started: number; spans: Span[]; usage: Usage[]; reason?: string; validationErrors?: string[]; quality?: Pick<ChatQualityTrace, "routing" | "correction">; onStage?: (stage: ChatStage) => void };
 
 const activeTiming = new AsyncLocalStorage<Timing>();
 const milliseconds = (value: number) => Math.round(value * 1000) / 1000;
@@ -18,6 +18,7 @@ export async function withChatTiming<T>(requestId: string, run: (timing: Timing)
   } finally {
     console.info("chat_stage_timing", JSON.stringify({
       requestId, reason: timing.reason ?? "interrupted",
+      ...(timing.validationErrors?.length ? { validationErrors: timing.validationErrors } : {}),
       totalMs: milliseconds(performance.now() - timing.started), spans: timing.spans, usage: timing.usage,
     }));
   }

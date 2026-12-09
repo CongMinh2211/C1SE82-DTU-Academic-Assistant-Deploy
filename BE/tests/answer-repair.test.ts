@@ -330,3 +330,64 @@ test("provider failure attaches matching original PDF article when section and i
     assert.match(answer.content, /Điều 18\. Học cùng lúc hai chương trình/);
   });
 });
+
+test("restoreEvidenceQuote handles typographic quotes, dashes, markdown markers, case, and >=12-char headings", () => {
+  const source = "Mục **II – “Điều kiện”** từ 12/2026: đạt từ 2,68 trở lên.";
+  assert.equal(
+    restoreEvidenceQuote('mục II - "Điều kiện" từ 12/2026', source),
+    "Mục **II – “Điều kiện”** từ 12/2026",
+  );
+  const shortHeading = { ...evidence[0], text: "Điều 18. Học song bằng." };
+  const shortWindows = new Map([["S1", shortHeading.text]]);
+  assert.deepEqual(
+    quoteValidationIssues(
+      {
+        status: "answered",
+        claims: [{ text: "Áp dụng theo Điều 18.", evidence: [{ sourceId: "S1", quote: "Điều 18. Học" }] }],
+        followUp: "",
+      },
+      [shortHeading],
+      shortWindows,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    quoteValidationIssues(
+      {
+        status: "answered",
+        claims: [{ text: "Áp dụng theo Điều 99.", evidence: [{ sourceId: "S1", quote: "Điều 99. Không có" }] }],
+        followUp: "",
+      },
+      [shortHeading],
+      shortWindows,
+    ),
+    ["claim_0:missing_or_invalid_quote"],
+  );
+});
+
+test("draftValidationIssues allows URLs verbatim inside cited source text while rejecting invented URLs", () => {
+  const sourceWithUrl: Evidence = {
+    ...evidence[0],
+    url: undefined,
+    text: "Sinh viên tra cứu tại https://mydtu.duytan.edu.vn/ theo hướng dẫn.",
+  };
+  const validWithEmbeddedUrl = {
+    status: "answered" as const,
+    claims: [{
+      text: "Bạn đăng nhập cổng https://mydtu.duytan.edu.vn/ để xem thông tin.",
+      evidence: [{ sourceId: "S1", quote: sourceWithUrl.text }],
+    }],
+    followUp: "",
+  };
+  assert.deepEqual(draftValidationIssues(validWithEmbeddedUrl, [sourceWithUrl]), []);
+
+  const invalidInventedUrl = {
+    status: "answered" as const,
+    claims: [{
+      text: "Xem thêm tại https://fake.example/not-in-source để biết chi tiết.",
+      evidence: [{ sourceId: "S1", quote: sourceWithUrl.text }],
+    }],
+    followUp: "",
+  };
+  assert.deepEqual(draftValidationIssues(invalidInventedUrl, [sourceWithUrl]), ["claim_0:url_not_in_cited_sources"]);
+});

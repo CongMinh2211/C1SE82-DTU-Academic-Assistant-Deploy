@@ -28,7 +28,7 @@ export function guidePage(question: string) {
   }
   // Ba thao tác này thường được gọi tên trực tiếp, không nhất thiết kèm tên myDTU.
   const how =
-    /\b(?:cach|huong dan|the nao|lam sao|o dau|nhu the nao|lam gi|sao|truy cap|menu nao|muc nao)\b/.test(
+    /\b(?:cach|huong dan|the nao|lam sao|o dau|nhu the nao|lam gi|sao|truy cap|menu nao|muc nao|coi)\b/.test(
       q,
     ) ||
     /^(?:khai bao ngoai tru|dang ky ngoai tru|danh gia giang vien|khao sat giang vien|danh gia ren luyen|cham ren luyen)[?.! ]*$/.test(
@@ -67,7 +67,7 @@ export function guidePage(question: string) {
       label: "xem lịch học",
       tip: "1. Đăng nhập myDTU.\n2. Vào mục Lịch học để xem theo ngày, tuần hoặc tháng.",
     };
-  if (/\b(?:bang diem|xem diem)\b/.test(q))
+  if (/\b(?:bang diem|xem diem|coi diem)\b/.test(q))
     return {
       page: 31,
       label: "xem bảng điểm",

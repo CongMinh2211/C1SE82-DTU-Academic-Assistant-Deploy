@@ -13,11 +13,11 @@ import { z } from "zod";
 import { academicModel, groundedDraftBudget, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
 import { recordChatQuality, recordModelUsage, timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
-import { asksCapabilities, asksGeneralHelp, dialogueFallback, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent } from "./dialogue";
+import { asksCapabilities, asksGeneralHelp, dialogueFallback, hasSubstantiveCitedReply, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent } from "./dialogue";
 import { mydtuGuideAnswer } from "./mydtu-guide";
 import type { Turn } from "./dialogue";
 
-import { asksForWebEvidence, numberedNoticeLookup, substantiveAcademicQuestions, tuitionFollowUp, rewriteAcademicFollowUp, vagueWithoutContext } from "./context";
+import { asksForWebEvidence, explicitTopicShift, numberedNoticeLookup, standaloneAcademicLookup, substantiveAcademicQuestions, tuitionFollowUp, rewriteAcademicFollowUp, vagueWithoutContext } from "./context";
 import { universityDate } from "./date";
 
 import { portalAnswer } from "./portal";
@@ -97,15 +97,25 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[]) {
       )
     )
       issues.push(`claim_${index}:unclassified_sources_only`);
-    // URL trong nội dung phải khớp URL của nguồn được trích dẫn, tránh mô hình tự bịa link.
+    // URL trong nội dung phải khớp URL của nguồn được trích dẫn hoặc URL xuất hiện trong văn bản nguồn đó.
     for (const raw of claim.text.match(/https?:\/\/[^\s<>"']+/g) || []) {
       const forms = [raw, raw.replace(/[),.;!?]+$/, "")];
       const allowed = forms.some((form) => {
         try {
           const href = publicWebUrl(form).href;
-          return cited.some(
-            (source) => source?.url && publicWebUrl(source.url).href === href,
-          );
+          return cited.some((source) => {
+            if (!source) return false;
+            if (source.url && publicWebUrl(source.url).href === href) return true;
+            for (const embedded of source.text.match(/https?:\/\/[^\s<>"']+/g) || []) {
+              const cleaned = embedded.replace(/[),.;!?]+$/, "");
+              try {
+                if (publicWebUrl(cleaned).href === href) return true;
+              } catch {
+                /* ignore malformed url inside evidence */
+              }
+            }
+            return false;
+          });
         } catch {
           return false;
         }
@@ -118,15 +128,49 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[]) {
 export function validateDraft(draft: Draft, evidence: Evidence[]) {
   return draftValidationIssues(draft, evidence).length === 0;
 }
+function normalizeForMatch(text: string): { norm: string; map: number[] } {
+  const normChars: string[] = [];
+  const map: number[] = [];
+  let inSpace = true;
+  for (let i = 0; i < text.length; i++) {
+    let ch = text[i];
+    if (ch === "*" || ch === "_" || ch === "`") continue;
+    if (ch === "“" || ch === "”" || ch === "«" || ch === "»") ch = "\"";
+    else if (ch === "‘" || ch === "’") ch = "'";
+    else if (ch === "–" || ch === "—" || ch === "−") ch = "-";
+    if (/\s/.test(ch)) {
+      if (!inSpace) {
+        normChars.push(" ");
+        map.push(i);
+        inSpace = true;
+      }
+      continue;
+    }
+    inSpace = false;
+    const lower = ch.toLowerCase();
+    for (let j = 0; j < lower.length; j++) {
+      normChars.push(lower[j]);
+      map.push(i);
+    }
+  }
+  while (normChars.length && normChars.at(-1) === " ") {
+    normChars.pop();
+    map.pop();
+  }
+  return { norm: normChars.join(""), map };
+}
+
 function findSourceSpan(fragment: string, source: string, from = 0): { start: number; end: number } | undefined {
   const direct = source.indexOf(fragment, from);
   if (direct >= 0) return { start: direct, end: direct + fragment.length };
-  const tokens = fragment.trim().split(/\s+/).filter(Boolean);
-  if (!tokens.length || tokens.length > 160) return;
-  const pattern = new RegExp(tokens.map(token => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+"), "g");
-  pattern.lastIndex = from;
-  const match = pattern.exec(source);
-  return match ? { start: match.index, end: match.index + match[0].length } : undefined;
+  const frag = normalizeForMatch(fragment);
+  if (!frag.norm) return;
+  const src = normalizeForMatch(source);
+  const startNorm = from > 0 ? src.map.findIndex(pos => pos >= from) : 0;
+  if (startNorm < 0) return;
+  const idx = src.norm.indexOf(frag.norm, startNorm);
+  if (idx < 0) return;
+  return { start: src.map[idx], end: src.map[idx + frag.norm.length - 1] + 1 };
 }
 
 // Resolve abbreviated quotes only by recovering the complete contiguous original.
@@ -163,7 +207,7 @@ export function quoteValidationIssues(draft: Draft, evidence: Evidence[], window
       const source = evidence.find(item => item.id === ref.sourceId);
       if (!source) continue;
       const quote = restoreEvidenceQuote(ref.quote ?? "", windows.get(source.id) ?? "");
-      if (!quote || quote.length < Math.min(20, source.text.trim().length) || !source.text.includes(quote))
+      if (!quote || quote.length < Math.min(12, source.text.trim().length) || !source.text.includes(quote))
         issues.push(`claim_${index}:missing_or_invalid_quote`);
       else ref.quote = quote;
     }
@@ -460,7 +504,7 @@ export async function answerQuestion(
   // A short response after a sourced answer may ask how a rule applies to the
   // student. Keep it grounded unless the user requested a writing task.
   const followUpRelation = planned?.relation === "continue" || planned?.relation === "update";
-  const lastSubstantiveAssistant = [...history].reverse().find(turn => turn.role === "assistant" && !["error", "insufficient"].includes(turn.status ?? ""));
+  const lastSubstantiveAssistant = [...history].reverse().find(turn => turn.role === "assistant" && (!["error", "insufficient"].includes(turn.status ?? "") || hasSubstantiveCitedReply(turn)));
   if (planned?.mode === "support" && followUpRelation && !writingTurn &&
       lastSubstantiveAssistant?.citations?.length) {
     plan.mode = "lookup";
@@ -497,7 +541,7 @@ export async function answerQuestion(
   const retrieveScopedEvidence = async (resolved: string, queries: string[]) => {
     const raw = withinEventYear(await retrieveFacets(resolved, queries));
     const filtered = raw.filter(source => matchesIntakeScope(source, resolved, scopedHistory, raw));
-    if ((planned?.relation === "continue" || planned?.relation === "update") && !eventYear && !asksForWebEvidence(question)) {
+    if ((planned?.relation === "continue" || planned?.relation === "update" || Boolean(previousAnswerIntent(question))) && !eventYear && !asksForWebEvidence(question)) {
       const today = universityDate();
       const priorChunkIds = [...new Set(scopedHistory.flatMap(turn => (turn.citations ?? [])
         .filter(citation => citation.documentId !== "web").map(citation => citation.chunkId)))].slice(-100);
@@ -508,8 +552,8 @@ export async function answerQuestion(
       const requestedCohorts = questionCohorts(resolved);
       for (let i = scopedHistory.length - 1; i >= 0; i--) {
         const turn = scopedHistory[i];
-        if (turn.role !== "assistant" || turn.status !== "answered" || !turn.citations?.length) continue;
-        const valid = turn.citations
+        if (!hasSubstantiveCitedReply(turn)) continue;
+        const valid = (turn.citations ?? [])
           .filter(citation => citation.quote?.trim()
             && (citation.documentId === "web" || activeChunks.has(citation.chunkId))
             && (!requestedCohorts.length || !questionCohorts(citation.title + " " + citation.scope).length ||
@@ -563,7 +607,8 @@ export async function answerQuestion(
       if (resolved) return resolved;
     }
   }
-  if (!planned && previousQuestion && !writingTurn) {
+  const selfContainedQuery = standaloneAcademicLookup(question, []) || explicitTopicShift(question, recent) || concurrentStudyQuery.test(normalize(question));
+  if (!planned && previousQuestion && !writingTurn && (!selfContainedQuery || Boolean(tuitionFollowUp(question, recent) || rewriteAcademicFollowUp(question, recent)))) {
     return {
       ...fallback(english, "provider_unavailable_context", "not_needed"),
       status: "error",
@@ -680,6 +725,7 @@ export async function answerQuestion(
     if (localAnswer.status === "answered") return localAnswer;
     // Searching again cannot fix a provider failure after relevant internal evidence was found.
     if (localAnswer.reason === "provider_unavailable_sources_shown" && localAnswer.citations.length) return localAnswer;
+    if (localAnswer.reason === "provider_unavailable" && remainingModelTime(signal) < 14_000) return localAnswer;
   }
   const search = await (searchPromise ?? (localFirst ? searchWeb() : null));
   if (localAnswer?.reason === "grounded_partial" && signal?.reason?.name === "TimeoutError")
@@ -859,14 +905,26 @@ export async function groundAnswer(
     let draft: Draft | undefined = (await generate(payload)).object;
     // Only server-assigned citation numbers belong in the displayed prose.
     // Some providers repeat internal IDs despite the structured output schema.
+    const validIds = new Map(selectedEvidence.map((source) => [source.id.toLowerCase(), source.id]));
     const clean = (value: Draft | undefined) => {
-      if (value)
-        for (const claim of value.claims) {
-          claim.text = claim.text
-            .replace(/\[(?:S|W)\d+\]/g, "")
+      if (value) {
+        if (value.status === "partial" && value.followUp) {
+          value.followUp = value.followUp
+            .replace(/\[(?:[SWEPR])?\d+\]/gi, "")
             .replace(/ +/g, " ")
             .trim();
         }
+        for (const claim of value.claims) {
+          claim.text = claim.text
+            .replace(/\[(?:S|W|E|P|R)\d+\]/gi, "")
+            .replace(/ +/g, " ")
+            .trim();
+          for (const ref of claim.evidence) {
+            const stripped = ref.sourceId.trim().replace(/^\[+|\]+$/g, "");
+            ref.sourceId = validIds.get(stripped.toLowerCase()) ?? stripped;
+          }
+        }
+      }
       return value;
     };
     draft = clean(draft);
@@ -1045,7 +1103,7 @@ export async function groundAnswer(
         const source = selectedEvidence.find((e) => e.id === c.sourceId)!;
         let citation = citations.find((e) => e.chunkId === source.chunkId && e.quote === c.quote);
         if (!citation) {
-          const excerpt = c.quote && c.quote.length >= 20 && source.text.includes(c.quote)
+          const excerpt = c.quote && c.quote.length >= Math.min(12, source.text.trim().length) && source.text.includes(c.quote)
             && windows.get(source.id)?.includes(c.quote) ? c.quote : undefined;
           citation = citationFromEvidence(excerpt ? { ...source, text: excerpt } : source, String(citations.length + 1));
           citations.push(citation);

@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { Turn } from "../rag/dialogue";
+import { conversationSummary, hasSubstantiveCitedReply, type Turn } from "../rag/dialogue";
 
 process.env.APP_DATA_DIR = await mkdtemp(path.join(tmpdir(), "dtu-long-conv-test-"));
 process.env.DATABASE_URL = "";
@@ -284,4 +284,93 @@ test("withAcademicProvider cools down a gateway immediately on HTTP 521 or 404",
   calls.length = 0;
   assert.equal(await withAcademicProvider("ai", "test", AbortSignal.timeout(3000), run, providers), "ok");
   assert.deepEqual(calls, ["healthy-backup"]);
+});
+
+test("hasSubstantiveCitedReply preserves cited partial answers in memory, summary, and follow-up reuse", async () => {
+  const partialHistory: Turn[] = [
+    { role: "user", content: "Em học K29 ngành HTTTQL muốn học đồng thời Marketing" },
+    {
+      role: "assistant",
+      status: "insufficient",
+      content: "Với K29, điều kiện về điểm yêu cầu đạt từ 2,68/4 [1]. Phần chỉ tiêu ngành Marketing cần hỏi thêm Khoa.",
+      citations: [{
+        id: "1",
+        chunkId: "QD300",
+        documentId: "QD300",
+        revisionId: "QD300",
+        title: "Quyết định 300/QĐ-ĐHDT",
+        version: 1,
+        page: 18,
+        pageEnd: 18,
+        section: "Điều 18",
+        scope: "Áp dụng từ khóa tuyển sinh năm 2021.",
+        quote: "Điều 18. Học cùng lúc hai chương trình. Sinh viên đạt điểm trung bình tích lũy đạt từ 2.68 trở lên và tỷ lệ tín chỉ chưa đạt dưới 10%.",
+      }],
+    },
+    {
+      role: "user",
+      content: "còn nếu em 2,6 thì sao",
+    },
+    {
+      role: "assistant",
+      status: "insufficient",
+      content: "Mình chưa kiểm chứng được câu trả lời.",
+      citations: [{
+        id: "1",
+        chunkId: "QC2026",
+        documentId: "QC2026",
+        revisionId: "QC2026",
+        title: "Quy chế đào tạo trình độ đại học 2026",
+        version: 1,
+        page: 21,
+        pageEnd: 21,
+        section: "Điều 21",
+        scope: "Áp dụng cho khóa tuyển sinh năm 2026.",
+        quote: "Áp dụng riêng cho khóa tuyển sinh năm 2026.",
+      }],
+    },
+  ];
+  assert.equal(hasSubstantiveCitedReply(partialHistory[1]), true);
+  assert.equal(hasSubstantiveCitedReply(partialHistory[3]), false);
+
+  const mem = conversationMemory(partialHistory, "còn 2,8 thì sao");
+  assert.notEqual(mem.recent[1].content, "");
+  assert.equal(mem.recent[3].content, "");
+
+  const summary = conversationSummary("tóm tắt đoạn chat", partialHistory);
+  assert.ok(summary);
+  assert.match(summary.content, /2,68\/4/);
+  assert.equal(summary.citations.length, 1);
+
+  capturedEvidenceTitles.length = 0;
+  const followUp = await answerQuestion("em 2,8 thì sao", partialHistory.slice(0, 2), false, AbortSignal.timeout(15000), true);
+  assert.equal(followUp.status, "answered");
+  assert.ok(capturedEvidenceTitles.at(-1)?.some(t => t.includes("300")));
+});
+
+test("coi lịch thi phrasing and standalone lookup after prior turns route cleanly", async () => {
+  const unaccented = await answerQuestion("toi muon coi lich thi", [], false);
+  assert.equal(unaccented.status, "clarification");
+  assert.equal(unaccented.reason, "exam_course_required");
+
+  const accented = await answerQuestion("tôi muốn coi lịch thi", [], false);
+  assert.equal(accented.status, "clarification");
+  assert.equal(accented.reason, "exam_course_required");
+
+  const directory = await answerQuestion("coi lịch thi ở đâu vậy", [], false);
+  assert.equal(directory.status, "answered");
+  assert.equal(directory.reason, "official_exam_directory");
+
+  const oldKey = process.env.SAVEGATE_API_KEY;
+  delete process.env.SAVEGATE_API_KEY;
+  try {
+    const history: Turn[] = [
+      { role: "user", content: "Chào bạn" },
+      { role: "assistant", status: "conversation", content: "Chào bạn! Mình có thể giúp gì cho bạn?" },
+    ];
+    const standalone = await answerQuestion("Điều kiện học đồng thời hai chương trình trong Quyết định 300 là gì?", history, false);
+    assert.notEqual(standalone.reason, "provider_unavailable_context");
+  } finally {
+    if (oldKey !== undefined) process.env.SAVEGATE_API_KEY = oldKey;
+  }
 });

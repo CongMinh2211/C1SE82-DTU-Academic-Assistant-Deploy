@@ -42,7 +42,7 @@ export function examDirectoryAnswer(question: string): Answer | null {
   const q = normalize(question);
   const english = isEnglish(question);
   const exam = /\b(?:lich thi|danh sach thi|exam(?:ination)?s?\s+(?:schedule|timetable|list)|(?:schedule|timetable|list)\s+(?:of\s+|for\s+)?(?:exams?|examinations?))\b/.test(q);
-  const lookup = /\b(?:o dau|xem|tra cuu|link|duong dan|where|view|find|check|access)\b/.test(q);
+  const lookup = /\b(?:o dau|xem|coi|tra cuu|link|duong dan|where|view|find|check|access)\b/.test(q);
   // “Architecture” alone can be a faculty or a subject name.
   const architecture = /^(?:lich thi|lich thi mon) (?:architecture|architectural|architectual|kien truc)[?.! ]*$/.test(q);
   // Trả đường dẫn tra cứu, không suy ra ngày, giờ hoặc lịch cá nhân.

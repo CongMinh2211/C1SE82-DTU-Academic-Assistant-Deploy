@@ -5,6 +5,14 @@ import { reviewedIntent } from "./reviewed-locales";
 
 export type Turn = { role: "user" | "assistant"; content: string; citations?: Citation[]; status?: string };
 
+const nonSubstantiveAssistantReply = /^(?:Mình chưa kiểm chứng|Mình chưa tìm thấy|Mình chưa có đủ căn cứ|Mình tìm được điều khoản liên quan nhưng chưa đủ căn cứ|Dịch vụ AI|I could not verify|I could not find|I do not have enough)/i;
+
+export function hasSubstantiveCitedReply(turn: Turn): boolean {
+  if (turn.role !== "assistant" || !(turn.citations?.length)) return false;
+  if (turn.status === "answered") return true;
+  return turn.status === "insufficient" && !nonSubstantiveAssistantReply.test(turn.content.trim());
+}
+
 // Chỉ nhắc đúng lượt người dùng đã gửi trong hội thoại hiện tại, không đoán lịch sử khác.
 export function conversationRecall(question: string, history: Turn[]): string | null {
   const q = normalize(question).replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
@@ -51,7 +59,7 @@ export function conversationSummary(question: string, history: Turn[]): { conten
   for (const turn of history) {
     if (turn.role === "user") {
       current = chatOverview(turn.content) || previousAnswerIntent(turn.content) ? undefined : turn.content;
-    } else if (current && !["insufficient", "error", "clarification", "processing"].includes(turn.status ?? "") &&
+    } else if (current && ((!["insufficient", "error", "clarification", "processing"].includes(turn.status ?? "") || hasSubstantiveCitedReply(turn))) &&
         !/^(?:Tóm tắt nội dung|Giải thích đoạn chat|Mình đang gặp lỗi|Mình chưa kịp|Mình chưa xác minh|Mình tìm được các đoạn nguồn|Dịch vụ AI tạm thời)/i.test(turn.content)) {
       const key = normalize(current).replace(/[?!.,]+/g, " ").trim();
       exchanges.delete(key);

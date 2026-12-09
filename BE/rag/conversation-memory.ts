@@ -1,4 +1,4 @@
-import type { Turn } from "./dialogue";
+import { hasSubstantiveCitedReply, type Turn } from "./dialogue";
 import { latestCatalogCourse } from "./course-comparison";
 import { normalize } from "./parser";
 
@@ -14,11 +14,11 @@ export function conversationMemory(history: Turn[], question: string) {
   const earlierCitedAnswers: { question?: string; answer: string; titles: string[] }[] = [];
   for (let i = earlier.length - 1; i >= 0 && earlierCitedAnswers.length < 2; i--) {
     const turn = earlier[i];
-    if (turn.role === "assistant" && turn.status === "answered" && turn.citations?.length) {
+    if (hasSubstantiveCitedReply(turn)) {
       earlierCitedAnswers.unshift({
         question: earlier.slice(0, i).findLast(t => t.role === "user")?.content.slice(0, 400),
         answer: turn.content.slice(0, 1000),
-        titles: [...new Set(turn.citations.map(c => c.title))].slice(0, 6),
+        titles: [...new Set((turn.citations ?? []).map(c => c.title))].slice(0, 6),
       });
     }
   }
@@ -28,7 +28,7 @@ export function conversationMemory(history: Turn[], question: string) {
     const quote = t.content.trim().slice(0, 400);
     const key = normalize(quote);
     const overlap = [...words(key)].filter(word => relevant.has(word)).length;
-    const profile = /\b(?:toi|em|minh|i am|i study|my programme|k\d{2}|khoa\s*\d{2,4}|nganh|nam\s*[1-6]|hoc dong thoi|hai chuong trinh)\b/.test(key);
+    const profile = /\b(?:toi|em|minh|i am|i study|my programme|k\d{2}|khoa\s*\d{2,4}|nganh|nam\s*[1-6]|hoc dong thoi|hai chuong trinh|diem|gpa|tin chi|rot|truot|no mon|tu chon|bat buoc|toeic|ielts|cmu|psu|pnu|vjj)\b/.test(key);
     return [{ turn: index + 1, quote, score: overlap + (profile ? 3 : 0) }];
   });
   const earlierUserStatements = ranked.sort((a, b) => b.score - a.score || b.turn - a.turn)
@@ -44,10 +44,10 @@ export function conversationMemory(history: Turn[], question: string) {
     earlierCitedAnswers,
     latestCatalogCourse: latestCatalogCourse(history),
     citedTurns,
-    recent: recent.map(({ role, content, status }, index) => ({
-      role,
-      content: role === "assistant" && ["error", "insufficient"].includes(status ?? "")
-        ? "" : content.slice(0, index >= recent.length - 4 ? 1400 : 550),
+    recent: recent.map((turn, index) => ({
+      role: turn.role,
+      content: turn.role === "assistant" && (turn.status === "error" || (turn.status === "insufficient" && !hasSubstantiveCitedReply(turn)))
+        ? "" : turn.content.slice(0, index >= recent.length - 4 ? 1400 : 550),
     })),
   };
 }

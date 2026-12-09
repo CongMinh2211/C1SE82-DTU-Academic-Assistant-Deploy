@@ -174,6 +174,7 @@ export async function chat(request: Request) {
       const answer = input.documentOnly ? rawAnswer : attachBankDetails(input.question, rawAnswer);
       const diagnostic = diagnoseAnswer(answer);
       timing.reason = answer.reason;
+      timing.validationErrors = answer.validationErrors?.length ? answer.validationErrors.slice(0, 10) : undefined;
       const english = isEnglish(input.question);
       const webNote =
         !diagnostic && !input.documentOnly && input.useWeb && ["unavailable", "no_results"].includes(answer.webStatus)
