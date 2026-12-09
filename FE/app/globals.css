@@ -4579,9 +4579,51 @@ html[data-text-size] .nav-item { width: 100%; min-height: 48px; height: auto; ov
 }
 .chat-composer > textarea,
 .chat-composer > .voice-input,
-.chat-composer > .btn {
+.chat-composer > .btn,
+.student-hero .question-composer > :not(.composer-frost-overlay) {
   position: relative;
   z-index: 1;
+}
+.home-composer-snow-wrap {
+  position: relative;
+  margin-top: 6px;
+}
+.student-hero .hero-question-hint {
+  position: relative;
+  z-index: 2;
+}
+.hero-snowfall .snow-flake {
+  animation-name: hero-snow-fall;
+}
+@keyframes hero-snow-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  7% {
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(calc(var(--snow-drift, 16px) * 0.25), 32px, 0);
+  }
+  25% {
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(var(--snow-drift, 16px), 118px, 0);
+  }
+  50% {
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(calc(var(--snow-drift, 16px) * -0.45), 240px, 0);
+  }
+  75% {
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(calc(var(--snow-drift, 16px) * 0.7), 362px, 0);
+  }
+  91% {
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(calc(var(--snow-drift, 16px) * -0.25), 440px, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--snow-drift, 16px) * 0.2), 480px, 0);
+  }
 }
 .composer-frost-overlay {
   position: absolute;

@@ -106,9 +106,12 @@ function flakeStyle(flake: FlakeSpec): CSSProperties {
   };
 }
 
-export function ChatSnowfall() {
+export function ChatSnowfall({ variant = "chat" }: { variant?: "chat" | "hero" } = {}) {
   return (
-    <div className="chat-snowfall" aria-hidden="true">
+    <div
+      className={variant === "hero" ? "chat-snowfall hero-snowfall" : "chat-snowfall"}
+      aria-hidden="true"
+    >
       {PANEL_FLAKES.map((flake, index) => (
         <span
           key={index}

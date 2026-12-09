@@ -27,7 +27,7 @@ export function LandingPage() {
  return <div className="landing-page" id="trang-chu">
    <a className="landing-skip" href="#noi-dung">Đến nội dung chính</a>
    <header className="landing-header">
-    <Link href="/" className="landing-logo" aria-label="DTU Academic Assistant Trang chủ"><Image src="/figma/dtu-logo.png" alt="Đại học Duy Tân" width={122} height={60} priority /><span>Academic<br/><b>Assistant</b></span></Link>
+    <Link href="/" className="landing-logo" aria-label="DTU Academic Assistant Trang chủ"><Image className="dtu-logo" src="/figma/dtu-logo.png" alt="Đại học Duy Tân" width={122} height={60} priority unoptimized /><span>Academic<br/><b>Assistant</b></span></Link>
     <nav aria-label="Điều hướng chính"><a href="#trang-chu">Trang chủ</a><a href="#tinh-nang">Tính năng</a><a href="#gioi-thieu">Giới thiệu</a></nav>
     <div className="landing-auth"><Link className="btn btn-outline" href={routes.login}>Đăng nhập</Link><Link className="btn btn-primary" href={routes.register}>Đăng ký</Link></div>
    </header>

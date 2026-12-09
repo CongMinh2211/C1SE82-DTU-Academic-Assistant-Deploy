@@ -3,6 +3,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { VoiceInput } from "@/components/voice-input";
 import { Button, CampusImage, Icon } from "@/components/ui";
+import { ChatSnowfall, ComposerFrostCorners, ComposerSnowCap } from "@/features/chat/components/chat-snow";
 import { homeCopy } from "@/lib/student-copy";
 import type { UiLanguage } from "@/lib/language";
 
@@ -11,10 +12,11 @@ export function HomeHero({ask, name, language="vi",publicView=false}:{ask:(q:str
  const [input,setInput]=useState("");const copy=homeCopy[language];
  return (<>
       <section className="welcome-hero student-hero">
+        <ChatSnowfall variant="hero" />
         <div className="welcome-copy">
           <div className="hero-brand">
             <div className="hero-brand-logos">
-              <Image src="/figma/dtu-logo.png" alt="Đại học Duy Tân" width={104} height={51} />
+              <Image className="dtu-logo" src="/figma/dtu-logo.png" alt="Đại học Duy Tân" width={104} height={51} unoptimized />
               <span className="hero-brand-divider" aria-hidden="true" />
               <Image className="hero-international-logo logo-light" src="/figma/dtu-international-school-logo.png" alt="Khoa Đào tạo Quốc tế - Đại học Duy Tân" width={180} height={22} unoptimized />
               <Image className="hero-international-logo logo-dark" src="/figma/dtu-international-school-logo-dark.png" alt="Khoa Đào tạo Quốc tế - Đại học Duy Tân" width={180} height={22} unoptimized />
@@ -29,26 +31,30 @@ export function HomeHero({ask, name, language="vi",publicView=false}:{ask:(q:str
             {copy.hint}
             <span className="hero-pointing-hand" aria-hidden="true">👇</span>
           </label>
-          <form
-            className="question-composer home-question-highlight"
-            onSubmit={(e) => {
-              e.preventDefault();
-              ask(input);
-            }}
-          >
-            <Icon name="search" tone="muted" />
-            <input
-              id="home-question"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              aria-label={copy.placeholder}
-              placeholder={copy.placeholder}
-              required
-              maxLength={2500}
-            />
-            {!publicView && <VoiceInput value={input} onChange={setInput} />}
-            <Button type="submit">{copy.send}</Button>
-          </form>
+          <div className="home-composer-snow-wrap">
+            <ComposerSnowCap />
+            <form
+              className="question-composer home-question-highlight"
+              onSubmit={(e) => {
+                e.preventDefault();
+                ask(input);
+              }}
+            >
+              <ComposerFrostCorners />
+              <Icon name="search" tone="muted" />
+              <input
+                id="home-question"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                aria-label={copy.placeholder}
+                placeholder={copy.placeholder}
+                required
+                maxLength={2500}
+              />
+              {!publicView && <VoiceInput value={input} onChange={setInput} />}
+              <Button type="submit">{copy.send}</Button>
+            </form>
+          </div>
           <div className="hero-suggestions"><strong>{copy.try}</strong>{copy.suggestions.map(q => <button type="button" key={q} onClick={() => ask(q)}>{q}</button>)}</div>
         </div>
         <div className="student-hero-visual">
