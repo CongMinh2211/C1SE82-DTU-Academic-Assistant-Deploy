@@ -4,6 +4,7 @@ import { studentCopy } from "@/lib/student-copy";
 import { Button } from "@/components/ui";
 import Image from "next/image";
 import { VoiceInput } from "@/components/voice-input";
+import { ComposerFrostCorners, ComposerSnowCap } from "@/features/chat/components/chat-snow";
 
 import type { ChatController } from "@/features/chat/hooks/use-chat-controller";
 export function ChatComposer({
@@ -25,47 +26,51 @@ export function ChatComposer({
   return (
     <div className="composer-area">
       <div className="question-prompt"><Image src="/figma/dtu-logo.png" alt="" width={25} height={25} /><span>{copy.prompt}</span><span className="pointing-hand" aria-hidden="true">👇</span></div>
-      <form
-        className="chat-composer"
-        onSubmit={(e) => {
-          // Ngăn tải lại trang và chuyển nội dung tới hàm gửi câu hỏi.
-          e.preventDefault();
-          void send(input);
-        }}
-      >
-        <textarea
-          ref={textarea}
-          value={input}
-          rows={1}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter gửi, Shift+Enter xuống dòng; không gửi khi bộ gõ đang ghép chữ.
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              void send(input);
-            }
+      <div className="chat-composer-snow-wrap">
+        <ComposerSnowCap />
+        <form
+          className="chat-composer"
+          onSubmit={(e) => {
+            // Ngăn tải lại trang và chuyển nội dung tới hàm gửi câu hỏi.
+            e.preventDefault();
+            void send(input);
           }}
-          aria-label={copy.nextQuestion}
-          placeholder={busy ? copy.waiting : copy.placeholder}
-          maxLength={2500}
-          disabled={busy}
-          required
-        />
-        {!voiceMode && <VoiceInput value={input} disabled={busy} onChange={setInput} />}
-        <Button
-          type="submit"
-          aria-label={copy.send}
-          // Không cho gửi câu hỏi trống hoặc gửi thêm khi yêu cầu đang chạy.
-          disabled={busy || !input.trim()}
         >
-          <span>{busy ? copy.sending : copy.send}</span>
-          {!busy && <span aria-hidden="true">↑</span>}
-        </Button>
-      </form>
+          <ComposerFrostCorners />
+          <textarea
+            ref={textarea}
+            value={input}
+            rows={1}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter gửi, Shift+Enter xuống dòng; không gửi khi bộ gõ đang ghép chữ.
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                void send(input);
+              }
+            }}
+            aria-label={copy.nextQuestion}
+            placeholder={busy ? copy.waiting : copy.placeholder}
+            maxLength={2500}
+            disabled={busy}
+            required
+          />
+          {!voiceMode && <VoiceInput value={input} disabled={busy} onChange={setInput} />}
+          <Button
+            type="submit"
+            aria-label={copy.send}
+            // Không cho gửi câu hỏi trống hoặc gửi thêm khi yêu cầu đang chạy.
+            disabled={busy || !input.trim()}
+          >
+            <span>{busy ? copy.sending : copy.send}</span>
+            {!busy && <span aria-hidden="true">↑</span>}
+          </Button>
+        </form>
+      </div>
       <div className="composer-meta">
         {busy && <span role="status" className="composer-wait-status">{copy.waitDesc}</span>}
         {voiceMode ? <small>Chỉ dùng tài liệu đã duyệt</small> : <label className="web-toggle">

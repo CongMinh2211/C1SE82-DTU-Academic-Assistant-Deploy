@@ -5,6 +5,7 @@ import { ChatWelcome } from "@/features/chat/components/welcome";
 import { ChatMessages } from "@/features/chat/components/messages";
 import { ChatFollowUps } from "@/features/chat/components/follow-ups";
 import { ChatComposer } from "@/features/chat/components/composer";
+import { ChatSnowfall } from "@/features/chat/components/chat-snow";
 import { VoiceMode } from "@/features/chat/components/voice-mode";
 import { useState } from "react";
 import Image from "next/image";
@@ -188,6 +189,7 @@ function ChatView({
       />
       <div className="chat-layout">
         <Card className="conversation-panel">
+          <ChatSnowfall />
           <div className="assistant-identity">
             <Image className="chat-assistant-avatar" src="/figma/dtu-assistant-mascot-chest.png" alt="" width={52} height={52} />
             <div>

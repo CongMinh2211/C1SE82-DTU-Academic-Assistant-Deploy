@@ -4532,3 +4532,139 @@ html[data-theme="dark"] .document-data-table tbody tr:hover { background: #2b466
  .landing-page .student-contact-grid { grid-template-columns: 1fr; }
 }
 @media(max-width:420px) { .landing-page .topic-grid { grid-template-columns: 1fr; } .landing-header nav { gap: 24px; } }
+
+/* Hiệu ứng tuyết rơi mùa đông & viền tuyết/băng trên nền sáng của khung chat. */
+.conversation-panel {
+  position: relative;
+}
+.chat-snowfall {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+.snow-flake,
+.snow-flake-crystal {
+  position: absolute;
+  top: -14px;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  animation-name: chat-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.snow-flake {
+  border-radius: 999px;
+  background: radial-gradient(circle, #ffffff 42%, #8cc2ff 100%);
+  box-shadow: 0 0 5px rgba(102, 168, 255, 0.55);
+}
+.snow-flake-crystal {
+  line-height: 1;
+  color: #5ea2f8;
+  text-shadow: 0 0 4px rgba(130, 185, 255, 0.5);
+}
+.chat-composer-snow-wrap {
+  position: relative;
+  margin-top: 10px;
+}
+.composer-snow-sky {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 100%;
+  height: 42px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+.composer-flake {
+  animation-name: composer-snow-drift;
+}
+.composer-snow-cap {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  width: calc(100% - 24px);
+  height: 15px;
+  bottom: calc(100% - 2px);
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 -1px 2px rgba(96, 155, 240, 0.24));
+}
+.chat-composer {
+  position: relative;
+}
+.chat-composer > textarea,
+.chat-composer > .voice-input,
+.chat-composer > .btn {
+  position: relative;
+  z-index: 1;
+}
+.composer-frost-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.composer-frost-tr {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 150px;
+  height: 64px;
+}
+.composer-frost-bl {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 110px;
+  height: 44px;
+}
+@keyframes chat-snow-fall {
+  0% {
+    transform: translate3d(0, -14px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 14px), 380px, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--snow-drift, 14px) * -0.4), 820px, 0) rotate(360deg);
+  }
+}
+@keyframes composer-snow-drift {
+  0% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+  }
+  100% {
+    transform: translate3d(var(--snow-drift, 8px), 52px, 0) rotate(180deg);
+  }
+}
+html[data-theme="dark"] {
+  --snow-cap-top: #f8fbff;
+  --snow-cap-mid: #dbeaff;
+  --snow-cap-bottom: #b9d4fa;
+  --snow-cap-stroke: #8bb9f6;
+  --snow-frost-tint: rgba(219, 234, 254, 0.26);
+  --snow-frost-tint-soft: rgba(219, 234, 254, 0.08);
+  --snow-frost-stroke: rgba(219, 234, 254, 0.52);
+  --snow-frost-dot: rgba(239, 246, 255, 0.72);
+}
+html[data-theme="dark"] .snow-flake {
+  background: radial-gradient(circle, #ffffff 55%, #bfdbfe 100%);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.55);
+}
+html[data-theme="dark"] .snow-flake-crystal {
+  color: #dbeafe;
+}
+@media (prefers-reduced-motion: reduce) {
+  .snow-flake,
+  .snow-flake-crystal {
+    animation: none;
+    display: none;
+  }
+}
