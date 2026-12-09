@@ -87,3 +87,32 @@ Kiểm thử ngày 07/12/2026 trên giao diện cục bộ, cùng kho thử 8 t�
 - Câu tiếp “em 2,6 thì sao”: 6,990 s, báo dịch vụ AI gián đoạn. Lượt planner GPT-5.4 timeout sau 6,883 s, chưa có câu trả lời hoặc trích dẫn mới.
 - Đổi chủ đề hỏi đăng ký học phần trên myDTU: 6,660 s, cũng báo dịch vụ AI gián đoạn, planner timeout sau 6,545 s.
 - Gửi riêng phép tính đơn giản trực tiếp đến SaveGate GPT-5.4 với giới hạn 35 s: HTTP 429 sau 15,84 s. Gửi phép tính qua xKiro với model gpt-5.4: HTTP 404 sau 1,36 s. Cần kiểm tra quyền truy cập hoặc giới hạn của từng cổng. Không thể đánh giá chất lượng lập luận hoặc so sánh chính xác tốc độ với Gemini từ hai lượt lỗi.
+
+## Railway — bản 97a90a0 (kiểm thử trực tiếp ngày 09/12/2026)
+
+Triển khai commit `97a90a0` trên `dtu-backend` (`11cf33e5`) và frontend (`98ac84f8`). Tạo tài khoản sinh viên kiểm thử mới trên `/dang-ky` và chạy tuần tự qua giao diện web thật với cấu hình model thật của Railway (`gemini-2.5-flash` chính, dự phòng `savegate` `gpt-4.1-mini` và `xkiro` `qwen/qwen3.7-flash:free`).
+
+Hội thoại 1: `https://dtu-academic-assistant.up.railway.app/sinh-vien/hoi-dap?c=b3f17369-5c3d-491b-b3cf-53ade9631c7c`
+
+| Lượt | Câu hỏi | Thời gian UI | Log `chat_stage_timing` (`totalMs` / `reason`) | Quan sát thực tế & chặng lỗi |
+|---|---|---:|---:|---|
+| 1 | Em học K29 Hệ thống thông tin quản lý, muốn học đồng thời ngành Marketing. Điều kiện nào áp dụng cho khóa em? | 22,876 s | 22.891 ms · `provider_unavailable_sources_shown` | Trả thông báo chưa kiểm chứng được và đính kèm `Quy chế đào tạo trình độ đại học` (Phiên bản 3, Điều 21, trang 19–20). Kho Railway chưa có Quyết định 300/QĐ-ĐHDT và nguồn xác định K29 = khóa 2023. Planner timeout ở cả 3 cổng (`gemini` 5.720 ms, `savegate` 1.810 ms, `xkiro` 970 ms); `grounded_draft:gemini` chạy xong 7.073 ms (6.227 in / 103 out) nhưng `verify` timeout ở cả 3 cổng. |
+| 2 | em 2,6 thì sao | 8,567 s | 8.581 ms · `provider_unavailable_context` | Báo dịch vụ AI đang gián đoạn, không đoán nguồn. Planner timeout ở cả 3 cổng (`gemini` 5.528 ms, `savegate` 1.935 ms, `xkiro` 1.039 ms). |
+| 3 | còn nếu em được 2,8 thì sao | 10,127 s | 10.142 ms · `provider_unavailable_sources_shown` | `plan:gemini` thành công trong 910 ms (1.705 in / 134 out); tìm kiếm SQL ~405 ms; sau đó `grounded_draft:gemini` lỗi sau 1.888 ms, `savegate` timeout 6.575 ms, `xkiro` HTTP 521 (272 ms). Mở lại đoạn gốc Điều 21 từ kho hiện có. |
+| 4 | nguồn đâu | 0,043 s | 63 ms · `prior_answer_sources` | Mở lại đúng trích dẫn của lượt trước (`Quy chế đào tạo trình độ đại học`, trang 19–20). |
+| 5 | Đổi chủ đề nhé, làm sao đăng ký học phần trên myDTU? | 8,540 s | 8.559 ms · `mydtu_guide_page` | Đổi chủ đề thành công: planner timeout ở 3 cổng (8.515 ms) nhưng nhánh hướng dẫn đã đối chiếu (`Hướng dẫn sử dụng myDTU cho sinh viên - 2021`, Phiên bản 2, trang 24) trả đủ 3 bước thao tác và ghi rõ cảnh báo giao diện có thể đã thay đổi. |
+| 6 | nhờ soạn email gửi thầy hỏi về việc học đồng thời ngành Marketing của em | 13,536 s | 13.560 ms · `study_email_template` | `study_draft:gemini` timeout 9.001 ms, `savegate` timeout 4.226 ms, `xkiro` HTTP 521 (260 ms). Trả mẫu thư chưa hoàn chỉnh có giữ nguyên câu hỏi người dùng (không bịa chi tiết). |
+| 7 | rút gọn để gửi Zalo | 0,291 s | 306 ms · `provider_unavailable_dialogue` | `gemini` và `savegate` đang ở cửa sổ cooldown 45 s sau các lỗi liên tiếp ở lượt 6; thử nhanh `xkiro` trả HTTP 521 (270 ms) nên trả thông báo lỗi. |
+
+Hội thoại 2 (mở hội thoại mới): `https://dtu-academic-assistant.up.railway.app/sinh-vien/hoi-dap?c=d806b2f9-b8a6-4aeb-8175-b74147fad7f3`
+
+| Lượt | Câu hỏi | Thời gian UI | Log `chat_stage_timing` (`totalMs` / `reason`) | Quan sát thực tế & chặng lỗi |
+|---|---|---:|---:|---|
+| 8 | k29 rớt môn tự chọn thì có ảnh hưởng tốt nghiệp ko? | 0,043 s | 59 ms · `graduation_progress_rules` | Trả lời có căn cứ trong 59 ms (`Trả lời được một phần`), dẫn đúng 2 nguồn `Quy định 3197 về đào tạo theo tín chỉ – DTU` và giải thích rõ phần phụ thuộc môn bắt buộc/tự chọn, ngày chốt điểm và chuẩn đầu ra theo đợt. |
+
+### Kết luận thực tế sau kiểm thử Railway (09/12/2026)
+
+- **Đã xác nhận hoạt động tốt:** Truy xuất nguồn nội bộ nhanh (59–405 ms), `nguồn đâu` (0,043 s), đổi chủ đề sang hướng dẫn myDTU 2021 (có bước thực hiện + cảnh báo năm 2021 + trang 24), không bịa thông tin khi model lỗi (lượt 2 giữ im lặng an toàn, lượt 6 giữ nguyên câu hỏi trong mẫu chưa hoàn chỉnh), câu viết tắt/không dấu mới về rớt môn tự chọn K29 (0,043 s với 2 nguồn Quy định 3197), và kiểm chứng OCR cục bộ 52 trang myDTU 2021 + timeout guard `BE/ocr.ts`.
+- **Hai nút thắt còn tồn tại trên production (chưa thể xem là đạt mục tiêu tổng thể):**
+  1. **Model & cổng AI:** `gemini-2.5-flash` trên `GEMINI_API_KEY` hiện tại thường vượt ngưỡng 5,5–9 giây ở các bước `plan` / `verify` / `study_draft` (hoặc lỗi ở `grounded_draft` lượt 3), trong khi dự phòng `savegate` (`gpt-4.1-mini`) cũng timeout ở hầu hết lượt dài và `xkiro` (`qwen/qwen3.7-flash:free`) đang trả HTTP 521. Cần kiểm tra chuyển `GEMINI_MODEL` sang `gemini-2.5-flash-lite` (hoặc tắt thinking/nâng ngân sách step) và xoay khóa mới cho các provider.
+  2. **Kho tài liệu Railway:** Tài liệu **Quyết định 300/QĐ-ĐHDT** và nguồn xác định **K29 = khóa tuyển sinh 2023** chưa được tải/xuất bản trong kho production Railway, nên lượt học đồng thời K29 chỉ tìm thấy Quy chế 2026 (Điều 21). Ngoài ra, file PDF gốc Quyết định 300 nặng ~22,2 MB (vượt giới hạn 20 MB trong `BE/config.ts`) và là bản scan 50 trang cần OCR, nên khi đưa lên Railway Admin cần nén hoặc tách nhỏ và rà kỹ OCR trang 1–2.
