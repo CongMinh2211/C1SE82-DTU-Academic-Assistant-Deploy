@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { conversationSummary, hasSubstantiveCitedReply, type Turn } from "../rag/dialogue";
+import { conversationSummary, hasSubstantiveCitedReply, obviousStudyTask, type Turn } from "../rag/dialogue";
 
 process.env.APP_DATA_DIR = await mkdtemp(path.join(tmpdir(), "dtu-long-conv-test-"));
 process.env.DATABASE_URL = "";
@@ -15,8 +15,9 @@ for (const key of ["OPENAI_API_KEY", "GEMINI_API_KEY", "XKIRO_API_KEY"]) delete 
 const { db } = await import("../sqlite");
 const { answerQuestion } = await import("../rag/answer");
 const { academicModel, modelDeadline, withAcademicProvider } = await import("../rag/model");
-const { conversationMemory } = await import("../rag/conversation-memory");
-const { editingDraft } = await import("../rag/email-context");
+const { conversationMemory, extractActiveContext } = await import("../rag/conversation-memory");
+const { rewriteAcademicFollowUp } = await import("../rag/context");
+const { editingDraft, knownEmailCase } = await import("../rag/email-context");
 const { normalize } = await import("../rag/parser");
 
 const database = db();
@@ -430,4 +431,122 @@ test("withAcademicProvider hedges slow primary without poisoning health and skip
   const fast = await withAcademicProvider("ai", "hedge", modelDeadline(400), run, providers);
   assert.equal(fast, "primary-ok");
   assert.deepEqual(calls, ["slow-primary"]);
+});
+
+test("5-turn failed-course conversation preserves active context, supports zero-LLM source replay, and handles cohort updates", async () => {
+  const h1: Turn[] = [];
+  assert.equal(extractActiveContext(h1, "em rớt 1 môn rồi").situation, "rớt môn");
+
+  const h2: Turn[] = [
+    { role: "user", content: "em rớt 1 môn rồi" },
+    { role: "assistant", status: "clarification", content: "Bạn cho mình biết đây là môn bắt buộc hay tự chọn nhé." },
+  ];
+  assert.deepEqual(extractActiveContext(h2, "tự chọn á, em K29 HTTTQL"), {
+    situation: "rớt môn",
+    cohort: "K29",
+    major: "HTTTQL",
+    courseType: "môn tự chọn",
+  });
+
+  const h3: Turn[] = [
+    ...h2,
+    { role: "user", content: "tự chọn á, em K29 HTTTQL" },
+    {
+      role: "assistant",
+      status: "answered",
+      content: "Với môn tự chọn của K29 HTTTQL, bạn có thể học cải thiện hoặc học thay thế môn tự chọn khác trong khối [1].",
+      citations: [
+        { id: "1", chunkId: "QD300", documentId: "QD300", revisionId: "QD300", title: "Quyết định 300/QĐ-ĐHDT", version: 1, page: 18, pageEnd: 18, section: "Điều 18", scope: "Áp dụng từ khóa tuyển sinh năm 2021.", quote: "Sinh viên học lại hoặc học thay thế môn tự chọn." },
+      ],
+    },
+  ];
+  assert.deepEqual(extractActiveContext(h3, "vậy có ảnh hưởng tốt nghiệp ko"), {
+    situation: "rớt môn & tốt nghiệp",
+    cohort: "K29",
+    major: "HTTTQL",
+    courseType: "môn tự chọn",
+  });
+  const rewritten = rewriteAcademicFollowUp("vậy có ảnh hưởng tốt nghiệp ko", h3);
+  assert.ok(rewritten?.includes("em rớt 1 môn rồi"));
+  assert.ok(rewritten?.includes("K29"));
+  assert.ok(rewritten?.includes("tự chọn"));
+
+  const updated = rewriteAcademicFollowUp("vậy nếu là K30 thì sao?", h3);
+  assert.ok(updated?.includes("K30"));
+  assert.ok(!updated?.includes("K29"));
+  assert.equal(extractActiveContext(h3, "vậy nếu là K30 thì sao?").cohort, "K30");
+
+  const h4: Turn[] = [
+    ...h3,
+    { role: "user", content: "vậy có ảnh hưởng tốt nghiệp ko" },
+    {
+      role: "assistant",
+      status: "answered",
+      content: "Tốt nghiệp phụ thuộc vào tổng số tín chỉ tích lũy [1].",
+      citations: [
+        { id: "1", chunkId: "QD300", documentId: "QD300", revisionId: "QD300", title: "Quyết định 300/QĐ-ĐHDT", version: 1, page: 18, pageEnd: 18, section: "Điều 18", scope: "Áp dụng từ khóa tuyển sinh năm 2021.", quote: "Tốt nghiệp phụ thuộc tổng tín chỉ." },
+      ],
+    },
+  ];
+  const srcReply = await answerQuestion("nguồn đâu bạn", h4, false);
+  assert.equal(srcReply.reason, "prior_answer_sources");
+  assert.equal(srcReply.citations[0]?.title, "Quyết định 300/QĐ-ĐHDT");
+
+  assert.equal(obviousStudyTask("soạn tin nhắn hỏi thầy đi, ngắn thôi", h4), true);
+  assert.deepEqual(knownEmailCase("soạn tin nhắn hỏi thầy đi, ngắn thôi", h4), {
+    cohort: "K29",
+    major: "HTTTQL",
+    courseType: "môn tự chọn",
+    situation: "rớt môn & tốt nghiệp",
+  });
+});
+
+test("correctEvidence keeps intake-scope filter parity on retry and excludes wrong-cohort 2026 rules for K29", async () => {
+  const { answerFromDocuments } = await import("../rag/document-only");
+  const { groundAnswer } = await import("../rag/answer");
+  const { retrieveFacets, matchesIntakeScope } = await import("../rag/retrieval-plan");
+  const { questionCohorts } = await import("../rag/retrieve");
+
+  const k29History: Turn[] = [
+    {
+      role: "assistant",
+      status: "answered",
+      content: "Thông báo nhập học K29 [1].",
+      citations: [{
+        id: "1", chunkId: "K29INFO", documentId: "K29INFO", revisionId: "K29INFO",
+        title: "Thông báo nhập học K29", version: 1, page: 1, pageEnd: 1, section: "Khóa tuyển sinh",
+        scope: "Thông báo nhập học K29.", quote: "Tân sinh viên Khóa 2023 (K29)",
+      }],
+    },
+  ];
+  const permitted = questionCohorts("điều kiện học đồng thời K29");
+  let initialCalls = 0;
+  const scopedRetrieve = async (resolved: string, queries: string[]) => {
+    const filteredQueries = queries.filter(q => questionCohorts(q).every(c => permitted.includes(c)));
+    const raw = await retrieveFacets(resolved, filteredQueries);
+    return raw.filter(item => matchesIntakeScope(item, resolved, k29History, raw));
+  };
+  capturedEvidenceTitles.length = 0;
+  const result = await answerFromDocuments("điều kiện học đồng thời K29", {
+    faq: async () => null,
+    resolve: async q => q,
+    retrieve: async () => {
+      initialCalls++;
+      return [];
+    },
+    ground: (resolved, evidence) => groundAnswer("điều kiện học đồng thời K29", k29History, evidence, { resolvedQuestion: resolved, signal: AbortSignal.timeout(10000) }),
+    correct: async (resolved, priorEvidence) => {
+      // Simulate retry finding both QD300 and QC2026; intake scope must drop QC2026 before grounding.
+      const retrySources = await scopedRetrieve(resolved, ["học cùng lúc hai chương trình", "điều kiện K30"]);
+      const combined = retrySources.filter(s => !priorEvidence.some(e => e.chunkId === s.chunkId));
+      return groundAnswer("điều kiện học đồng thời K29", k29History, combined, { resolvedQuestion: resolved, signal: AbortSignal.timeout(10000) });
+    },
+    fallback: () => ({ status: "insufficient" as const, content: "Thiếu nguồn.", citations: [], retrieval: [], reason: "no_document_evidence", webStatus: "not_requested" }),
+  });
+
+  assert.equal(initialCalls, 1);
+  assert.equal(result.status, "answered");
+  const allTitles = capturedEvidenceTitles.flat();
+  assert.ok(allTitles.some(t => t.includes("300")));
+  assert.ok(!allTitles.some(t => t.includes("2026")));
 });

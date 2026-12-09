@@ -225,16 +225,33 @@ export function faqExplanationQuestion(question: string, history: Turn[]) {
 // Chỉ lấy chủ đề từ câu sinh viên đã hỏi trong hội thoại hiện tại. Không dùng nội dung AI làm bằng chứng.
 export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
   const facet = (text: string) => {
+    const rawKey = normalize(text).replace(/[?!.;,]+/g, " ").replace(/\s+/g, " ").trim();
     const key = followUpKey(text);
-    return followUpFacet.test(key) || /^(?:la )?(?:mon |hoc phan )?(?:tu chon|bat buoc)(?: a| nhe| nha)?$/.test(key) || /^(?:lop |khoa )?k\d{2}(?:\s+[\p{L} ]{2,65})?$/u.test(key) ||
-      /^(?:vay|the|con) (?:co|neu|thi)\b/.test(key) && key.split(/\s+/).length <= 14;
+    const wordCount = key.split(/\s+/).filter(Boolean).length;
+    const isShortDetail = wordCount <= 14 && (
+      /\b(?:tu chon|bat buoc)\b/.test(key) ||
+      questionCohorts(key).length > 0 ||
+      /\b(?:htttql|cnpm|ktpm|cntt|qtkd|khmt|attt|mmt|tcnh|logistics)\b/.test(key) ||
+      (/\b(?:vay|the|con|em|minh|toi|diem|gpa)\b/.test(rawKey) && /\b[0-4](?:[.,]\d{1,2})\b/.test(key))
+    );
+    return followUpFacet.test(key) || isShortDetail ||
+      /^(?:la )?(?:mon |hoc phan )?(?:tu chon|bat buoc)(?: a| nhe| nha)?$/.test(key) ||
+      /^(?:lop |khoa )?k\d{2}(?:\s+[\p{L} ]{2,65})?$/u.test(key) ||
+      (/^(?:vay|the|con) (?:co|neu|thi)\b/.test(rawKey) && rawKey.split(/\s+/).length <= 16);
   };
   if (!facet(question) && !previousAnswerIntent(question)) return null;
   const users = history.filter(turn => turn.role === "user").map(turn => turn.content);
   const anchor = users.findLastIndex(text => !facet(text) &&
     !chatOverview(text) && !previousAnswerIntent(text));
   if (anchor < 0 || (!topics(users[anchor]).length && !standaloneAcademicLookup(users[anchor], [])
-      && !/\b(?:hoan thi|thi ghep|bao luu|rut hoc phan|ren luyen|khoa luan|do an|capstone|(?:rot|truot|no) (?:\d+ )?(?:mon|hoc phan))\b/.test(normalize(users[anchor])))) return null;
-  const details = users.slice(anchor + 1).filter(facet).slice(-3);
-  return [users[anchor], ...details, question].join(" — ");
+      && !/\b(?:hoan thi|thi ghep|bao luu|rut hoc phan|ren luyen|khoa luan|do an|capstone|canh bao hoc vu|(?:rot|truot|no) (?:\d+ )?(?:mon|hoc phan))\b/.test(normalize(users[anchor])))) return null;
+  const currentCohorts = questionCohorts(question);
+  const stripOldCohorts = (text: string) => {
+    if (currentCohorts.length !== 1) return text;
+    return text.replace(/\b(?:kh[oó]a\s*)?k?\s*(\d{2})\b/giu, (whole, num: string) =>
+      /\bk/i.test(whole) && num !== currentCohorts[0] ? "" : whole,
+    ).replace(/\s+/g, " ").trim();
+  };
+  const details = users.slice(anchor + 1).filter(facet).slice(-3).map(stripOldCohorts).filter(Boolean);
+  return [stripOldCohorts(users[anchor]), ...details, question].filter(Boolean).join(" — ");
 }

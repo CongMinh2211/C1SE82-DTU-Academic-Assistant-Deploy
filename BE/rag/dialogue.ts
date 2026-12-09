@@ -109,7 +109,7 @@ export function asksForContact(question: string) {
 export function obviousStudyTask(question: string, history: Turn[]) {
   const q = normalize(question);
   if (
-    /\b(?:soan|viet|draft|write)\b[\s\S]*\b(?:e-?mail|gmail|mail|thu)\b/.test(q) &&
+    /\b(?:soan|viet|draft|write)\b[\s\S]*\b(?:e-?mail|gmail|mail|thu|tin nhan|loi nhan|zalo|sms|chat message)\b/.test(q) &&
     !/\b(?:trich nguon|citation|sources?|theo quy dinh|according to|policy|quy dinh)\b/.test(
       q,
     )

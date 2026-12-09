@@ -173,8 +173,14 @@ export async function chat(request: Request) {
       // Bổ sung tài khoản ngân hàng có nguồn và phạm vi học kỳ phù hợp khi cần.
       const answer = input.documentOnly ? rawAnswer : attachBankDetails(input.question, rawAnswer);
       const diagnostic = diagnoseAnswer(answer);
+      timing.status = answer.status;
       timing.reason = answer.reason;
-      timing.validationErrors = answer.validationErrors?.length ? answer.validationErrors.slice(0, 10) : undefined;
+      if (answer.validationErrors?.length) {
+        const errors = answer.validationErrors.slice(0, 10);
+        const recovered = answer.status === "answered" || answer.reason === "grounded_repaired" || answer.reason === "grounded_partial";
+        if (recovered) timing.recoveredValidationErrors = errors;
+        else timing.validationErrors = errors;
+      }
       const english = isEnglish(input.question);
       const webNote =
         !diagnostic && !input.documentOnly && input.useWeb && ["unavailable", "no_results"].includes(answer.webStatus)

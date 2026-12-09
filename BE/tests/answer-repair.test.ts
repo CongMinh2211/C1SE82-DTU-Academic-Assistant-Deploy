@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { groundAnswer, groundingAccepted, draftValidationIssues, quoteValidationIssues, restoreEvidenceQuote } from "../../BE/rag/answer";
+import { buildVerificationPayload, groundAnswer, groundingAccepted, draftValidationIssues, quoteValidationIssues, restoreEvidenceQuote } from "../../BE/rag/answer";
 import type { Evidence } from "../../BE/rag/retrieve";
 
 const evidence: Evidence[] = [
@@ -402,4 +402,59 @@ test("restoreEvidenceQuote recovers bracketed ellipses and bullet-prefixed PDF p
     restoreEvidenceQuote("Sinh viên bị cảnh báo học vụ khi điểm trung bình học kỳ đạt dưới 0,8 đối với học kỳ đầu", bulleted),
     "Sinh viên bị cảnh báo học vụ khi điểm trung bình học kỳ đạt dưới 0,8 đối với học kỳ đầu",
   );
+});
+
+test("buildVerificationPayload keeps full cited sources while compacting uncited sources and long quotes", () => {
+  const longText = "A ".repeat(480) + "Học phí 2026 là 100 đơn vị.";
+  const cited: Evidence = {
+    id: "E1",
+    chunkId: "c1",
+    documentId: "doc1",
+    revisionId: "r1",
+    title: "Quy định 1",
+    version: 1,
+    page: 5,
+    pageEnd: 5,
+    section: "Điều 5",
+    scope: "Áp dụng K29",
+    url: "https://duytan.edu.vn/qd1",
+    text: longText,
+    score: 1,
+  };
+  const uncited = [2, 3, 4].map((n) => ({
+    ...cited,
+    id: `E${n}`,
+    chunkId: `c${n}`,
+    documentId: `doc${n}`,
+    title: `Tài liệu phụ ${n}`,
+    text: `Đoạn phụ ${n} `.repeat(90),
+  }));
+  const windows = new Map([[cited.id, cited.text], ...uncited.map((u) => [u.id, u.text] as const)]);
+  const longQuote = longText.slice(0, 340);
+  const payload = buildVerificationPayload(
+    {
+      status: "answered",
+      claims: [{ text: "Mức học phí theo quy định.", evidence: [{ sourceId: "E1", quote: longQuote }] }],
+      followUp: "",
+    },
+    [cited, ...uncited],
+    windows,
+    "Học phí bao nhiêu?",
+    "Học phí bao nhiêu?",
+  );
+
+  assert.equal(payload.ALL_EVIDENCE.length, 3);
+  assert.equal(payload.ALL_EVIDENCE[0].text, longText);
+  assert.equal("url" in payload.ALL_EVIDENCE[0], false);
+  assert.equal("pageEnd" in payload.ALL_EVIDENCE[0], false);
+  assert.ok((payload.ALL_EVIDENCE[1].text?.length ?? 0) <= 701);
+  assert.ok((payload.claims[0].citedExcerpts[0].quote?.length ?? 0) <= 261);
+});
+
+test("groundAnswer stops without regenerating a second draft when the verifier returns unavailable/503", async () => {
+  await withProvider([draft(100), null, draft(100)], async (calls) => {
+    const answer = await groundAnswer("Mức thử nghiệm là bao nhiêu?", [], evidence);
+    assert.equal(answer.reason, "provider_unavailable");
+    assert.equal(calls(), 2);
+  });
 });

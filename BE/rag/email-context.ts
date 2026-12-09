@@ -3,33 +3,44 @@ import { normalize } from "./parser";
 import { questionCohorts, questionMajorCodes } from "./retrieve";
 import type { Turn } from "./dialogue";
 import { disputeContact, disputeDocuments, gradeMismatch, trainingEmail } from "./exam-review-terms";
+import { extractActiveContext } from "./conversation-memory";
 type EmailCase = {
   cohort?: string;
+  major?: string;
+  courseType?: string;
+  situation?: string;
   programmeCode?: string;
   academicYear?: string;
   tuitionLateDays?: number;
 };
 export function knownEmailCase(question: string, history: Turn[]): EmailCase {
+  const qNorm = normalize(question);
   // Nếu yêu cầu mẫu ẩn danh hoặc để trống, không mang dữ kiện cá nhân vào thư.
   if (
     /an danh|anonym|redact|mau trong|de trong tat ca|tu dien tat ca|khong dien thong tin/.test(
-      normalize(question),
+      qNorm,
     )
   )
     return {};
-  // Chỉ lấy lượt hỏi trước khi yêu cầu hiện tại nhắc tới nội dung trước đó.
+  // Chỉ lấy lượt hỏi trước khi yêu cầu hiện tại nhắc tới nội dung trước đó hoặc soạn tin từ tình huống đang trao đổi.
   const refersBack =
     /vua roi|truoc do|cau hoi truoc|noi dung tren|previous|above|earlier|that case/.test(
-      normalize(question),
+      qNorm,
     );
   const previous = history.findLast((t) => t.role === "user")?.content;
-  const inputs = refersBack && previous ? [previous, question] : [question];
-  const detail: {
-    cohort?: string;
-    programmeCode?: string;
-    academicYear?: string;
-    tuitionLateDays?: number;
-  } = {};
+  const unrelatedNewDraft =
+    /\b(?:xin (?:phep )?(?:vang|nghi)|gia han nop bai|lap ke hoach|ke hoach)\b/.test(qNorm) ||
+    (previous ? /\b(?:lap ke hoach|on thi|study plan|revision)\b/.test(normalize(previous)) : false);
+  const contextualMessage =
+    !unrelatedNewDraft &&
+    history.length > 0 &&
+    /\b(?:soan|viet|draft|write)\b[\s\S]*\b(?:e-?mail|gmail|mail|thu|tin nhan|loi nhan|zalo|sms)\b/.test(qNorm);
+  const inputs = refersBack && previous
+    ? [previous, question]
+    : contextualMessage
+      ? [...history.filter((t) => t.role === "user").slice(-6).map((t) => t.content), question]
+      : [question];
+  const detail: EmailCase = {};
   // Trích khóa, mã ngành và năm học từ dữ liệu đã cung cấp; giá trị mơ hồ không tự chọn.
   for (const input of inputs) {
     const cohorts = questionCohorts(input);
@@ -55,6 +66,13 @@ export function knownEmailCase(question: string, history: Turn[]): EmailCase {
       if (days) detail.tuitionLateDays = Number(days);
     }
   }
+  if (!unrelatedNewDraft && (contextualMessage || refersBack) && detail.tuitionLateDays === undefined) {
+    const active = extractActiveContext(history, question);
+    if (active.cohort && !detail.cohort) detail.cohort = active.cohort;
+    if (active.major) detail.major = active.major;
+    if (active.courseType) detail.courseType = active.courseType;
+    if (active.situation && active.situation !== "học phí") detail.situation = active.situation;
+  }
   return detail;
 }
 export function fillKnownEmailContext(
@@ -63,7 +81,7 @@ export function fillKnownEmailContext(
   history: Turn[],
 ) {
   if (
-    !/\b(?:soan|viet|draft|write)\b[\s\S]*\b(?:e-?mail|gmail|mail|thu)\b/.test(
+    !/\b(?:soan|viet|draft|write)\b[\s\S]*\b(?:e-?mail|gmail|mail|thu|tin nhan|loi nhan|zalo|sms)\b/.test(
       normalize(question),
     )
   )
