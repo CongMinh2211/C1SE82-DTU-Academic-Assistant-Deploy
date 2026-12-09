@@ -16,7 +16,8 @@ export function HomeHero({ask, name, language="vi",publicView=false}:{ask:(q:str
             <div className="hero-brand-logos">
               <Image src="/figma/dtu-logo.png" alt="Đại học Duy Tân" width={104} height={51} />
               <span className="hero-brand-divider" aria-hidden="true" />
-              <Image className="hero-international-logo" src="/figma/dtu-international-school-logo.png" alt="Khoa Đào tạo Quốc tế - Đại học Duy Tân" width={180} height={22} />
+              <Image className="hero-international-logo logo-light" src="/figma/dtu-international-school-logo.png" alt="Khoa Đào tạo Quốc tế - Đại học Duy Tân" width={180} height={22} unoptimized />
+              <Image className="hero-international-logo logo-dark" src="/figma/dtu-international-school-logo-dark.png" alt="Khoa Đào tạo Quốc tế - Đại học Duy Tân" width={180} height={22} unoptimized />
             </div>
             <span><b>DTU</b> Academic Assistant</span>
           </div>

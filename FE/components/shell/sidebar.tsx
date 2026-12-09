@@ -48,7 +48,12 @@ export function ShellSidebar({
       >
         <Logo />
         <span>{admin ? "ADMIN WORKSPACE" : "ACADEMIC ASSISTANT"}</span>
-        {!admin && <span className="international-school-brand"><Image src="/figma/dtu-international-school-logo.png" alt="Khoa Đào tạo Quốc tế - Đại học Duy Tân" width={180} height={22} /></span>}
+        {!admin && (
+          <span className="international-school-brand">
+            <Image className="logo-light" src="/figma/dtu-international-school-logo.png" alt="Khoa Đào tạo Quốc tế - Đại học Duy Tân" width={180} height={22} unoptimized />
+            <Image className="logo-dark" src="/figma/dtu-international-school-logo-dark.png" alt="Khoa Đào tạo Quốc tế - Đại học Duy Tân" width={180} height={22} unoptimized />
+          </span>
+        )}
       </Link>
       <nav className="side-navigation">
         {nav.map((item) => (

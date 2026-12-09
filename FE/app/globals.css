@@ -3171,7 +3171,7 @@ textarea:focus,
   margin-top: auto;
 }
 .question-prompt { display:flex; align-items:center; gap:9px; width:fit-content; margin:0 0 10px; padding:7px 12px; border:1px solid #dbe7fb; border-radius:999px; background:#f2f7ff; color:#26477d; font-size:13px; font-weight:600; }
-.question-prompt img { width:25px; height:25px; object-fit:contain; border-radius:5px; background:white; }
+.question-prompt img { width:25px; height:25px; object-fit:contain; border-radius:5px; background:transparent; }
 .pointing-hand { display:inline-block; font-size:18px; animation:point-to-question 1.2s ease-in-out infinite; }
 @keyframes point-to-question { 0%,100% { transform:translateY(-3px) } 50% { transform:translateY(3px) } }
 .voice-input { position:relative; display:flex; align-items:center; flex:0 0 auto; gap:3px; }
@@ -4346,25 +4346,234 @@ html[data-text-size] .nav-item { width: 100%; min-height: 48px; height: auto; ov
 }
 .settings-select { width: auto; min-width: 165px; flex-shrink: 0; }
 @media (max-width: 600px) { .settings-feature-row { flex-wrap: wrap; } .settings-select { width: 100%; } }
-/* Bảng màu tối cho vùng làm việc và các điều khiển thông dụng. */
-html[data-theme="dark"] { color-scheme: dark; --surface:#19283a; --canvas:#0e1725; --ink:#e6edf8; --muted:#afbdd1; --line:#34475e; }
-html[data-theme="dark"] body { color:#e6edf8; background:#0e1725; }
-html[data-theme="dark"] :is(.sidebar,.application-bar,.card,.settings-nav,.input,.search-input,.dialog,.account-menu,.conversation-panel) { background:#19283a; color:#e6edf8; border-color:#34475e; }
-html[data-theme="dark"] :is(.settings-panel h2,.settings-panel h3,.page-heading h1,.header-breadcrumb,.nav-item,.settings-nav-item,.side-profile,.answer-text,.settings-feature-row strong) { color:#e6edf8; }
-html[data-theme="dark"] :is(.muted,.settings-panel .settings-feature-row p,.side-help p,.settings-session-list small) { color:#bdcbe0; }
-html[data-theme="dark"] :is(.settings-nav-item:hover,.nav-item:hover,.settings-nav-item.is-active,.nav-item.nav-active,.side-help,.settings-info,.settings-profile-summary,.settings-session-icon) { background:#293e59; color:#e6edf8; border-color:#465b75; }
-html[data-theme="dark"] :is(.settings-feature-list,.settings-feature-row,.settings-session-list,.settings-session-list li) { border-color:#34475e; }
-html[data-theme="dark"] :is(.answer-bubble,.source-evidence,.citation-card,.conversation-card) { background:#213248; color:#e6edf8; border-color:#435872; }
-html[data-theme="dark"] :is(.settings-status,.settings-unavailable) { background:#31465f; color:#e6edf8; }
-html[data-theme="dark"] .btn-outline { background:#213248; color:#e6edf8; border-color:#526782; }
+/* Bảng màu tối hiện đại, tương phản rõ ràng trên toàn bộ không gian làm việc. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #101726;
+  --surface-soft: #151f32;
+  --canvas: #090d16;
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --line: rgba(148, 163, 184, 0.14);
+  --border: rgba(148, 163, 184, 0.16);
+  --accent: #60a5fa;
+}
+html[data-theme="dark"] body {
+  color: #f1f5f9;
+  background-color: #090d16;
+  background-image: radial-gradient(960px 420px at 58% -120px, rgba(59, 130, 246, 0.11), transparent 72%);
+}
+html[data-theme="dark"] :is(.sidebar, .application-bar, .card, .settings-nav, .dialog, .account-menu, .conversation-panel, .sources-panel) {
+  background: #101726;
+  color: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.14);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+}
+html[data-theme="dark"] .sidebar {
+  background: #0c1220;
+  border-right-color: rgba(148, 163, 184, 0.13);
+  box-shadow: none;
+}
+html[data-theme="dark"] .application-bar {
+  background: rgba(12, 18, 32, 0.86);
+  backdrop-filter: blur(12px);
+  border-bottom-color: rgba(148, 163, 184, 0.13);
+  box-shadow: none;
+}
+html[data-theme="dark"] .brand > span {
+  color: #94a3b8;
+}
+html[data-theme="dark"] :is(.settings-panel h2, .settings-panel h3, .page-heading h1, .header-breadcrumb, .assistant-identity > div > strong, .side-help strong, .side-profile strong, .answer-text, .settings-feature-row strong, .settings-session-list strong, .topic-card > strong, .faq-banner h2) {
+  color: #f8fafc;
+}
+html[data-theme="dark"] :is(.muted, .page-heading p, .assistant-identity > div > small, .settings-panel .settings-feature-row p, .side-help p, .side-profile small, .settings-session-list small, .notice p, .topic-card p, .composer-wait-status) {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .settings-nav-label {
+  color: #64748b;
+}
+html[data-theme="dark"] :is(.nav-item, .settings-nav-item, .side-profile) {
+  color: #cbd5e1;
+}
+html[data-theme="dark"] :is(.nav-item:hover, .settings-nav-item:hover) {
+  background: #162033;
+  color: #f8fafc;
+}
+html[data-theme="dark"] :is(.nav-item.nav-active, .settings-nav-item.is-active) {
+  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+  border: 1px solid rgba(96, 165, 250, 0.28);
+}
+html[data-theme="dark"] .side-help {
+  background: linear-gradient(160deg, #131d31, #0e1628);
+  border: 1px solid rgba(96, 165, 250, 0.18);
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .side-help .btn {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+html[data-theme="dark"] .side-help .btn:hover {
+  background: #3b82f6;
+  border-color: #3b82f6;
+}
+html[data-theme="dark"] .side-profile {
+  border-top-color: rgba(148, 163, 184, 0.13);
+}
+html[data-theme="dark"] :is(.avatar, .icon-tile, .settings-profile-avatar, .account-avatar, .settings-session-icon) {
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.24);
+  color: #93c5fd;
+}
+html[data-theme="dark"] .account-role {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+html[data-theme="dark"] :is(.settings-feature-list, .settings-session-list) {
+  background: #0c1322;
+  border-color: rgba(148, 163, 184, 0.14);
+}
+html[data-theme="dark"] :is(.settings-feature-row, .settings-session-list li, .assistant-identity, .feedback-record, .profile-details > div) {
+  border-color: rgba(148, 163, 184, 0.12);
+}
+html[data-theme="dark"] :is(.input, .search-input, .settings-panel select, .settings-panel textarea, .dialog select, .dialog input, .dialog textarea, .chat-composer) {
+  background: #0b1120;
+  color: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.22);
+}
+html[data-theme="dark"] :is(.input, .search-input, .settings-panel select, .settings-panel textarea, .chat-composer textarea)::placeholder {
+  color: #64748b;
+}
+html[data-theme="dark"] :is(.input:focus, .search-input:focus, .settings-panel select:focus-visible, .chat-composer:focus-within) {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+html[data-theme="dark"] :is(.settings-info, .account-note) {
+  background: rgba(59, 130, 246, 0.10);
+  border: 1px solid rgba(96, 165, 250, 0.22);
+  color: #bfdbfe;
+}
+html[data-theme="dark"] :is(.settings-profile-summary, .account-identity, .faq-banner) {
+  background: linear-gradient(135deg, #131d31, #0f172a);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+html[data-theme="dark"] :is(.settings-panel a, .answer-map-link) {
+  color: #60a5fa;
+}
+html[data-theme="dark"] .answer-map-link {
+  background: rgba(59, 130, 246, 0.16);
+}
+html[data-theme="dark"] :is(.settings-status, .settings-unavailable) {
+  background: rgba(148, 163, 184, 0.16);
+  color: #e2e8f0;
+}
+html[data-theme="dark"] :is(.btn-outline, .btn-secondary) {
+  background: #162033;
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.24);
+}
+html[data-theme="dark"] :is(.btn-outline:hover, .btn-secondary:hover) {
+  background: #1e2c45;
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #ffffff;
+}
+html[data-theme="dark"] .toast {
+  background: #162135;
+  color: #f1f5f9;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+html[data-theme="dark"] .user-bubble {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  border-color: rgba(96, 165, 250, 0.35);
+}
+html[data-theme="dark"] :is(.answer-bubble, .source-evidence, .citation-card, .conversation-card, .topic-card, .notice) {
+  background: #141e30;
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.15);
+}
+html[data-theme="dark"] .answer-bubble.fallback-answer {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(251, 191, 36, 0.25);
+}
+html[data-theme="dark"] .chat-composer textarea {
+  color: #f8fafc;
+}
+html[data-theme="dark"] .voice-button {
+  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+}
+html[data-theme="dark"] .voice-button:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.26);
+}
+html[data-theme="dark"] .question-prompt {
+  background: #141f34;
+  border-color: rgba(96, 165, 250, 0.24);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .voice-mode {
+  background: #111a2d;
+  border-color: rgba(96, 165, 250, 0.20);
+}
+html[data-theme="dark"] .voice-mode-toggle {
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .voice-mode-content {
+  color: #94a3b8;
+}
+html[data-theme="dark"] .voice-mode-actions button,
+html[data-theme="dark"] .follow-ups button,
+html[data-theme="dark"] .hero-suggestions button {
+  background: #152035;
+  border-color: rgba(148, 163, 184, 0.20);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .voice-mode-actions button:hover:not(:disabled),
+html[data-theme="dark"] .follow-ups button:hover,
+html[data-theme="dark"] .hero-suggestions button:hover {
+  background: #1d2d4a;
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #f8fafc;
+}
+html[data-theme="dark"] .source-page {
+  background: #0c1322;
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .source-quote {
+  background: rgba(16, 185, 129, 0.12);
+  border-left-color: #10b981;
+  color: #d1fae5;
+}
+html[data-theme="dark"] .tabs button {
+  background: #131c2e;
+  border-color: rgba(148, 163, 184, 0.16);
+  color: #94a3b8;
+}
+html[data-theme="dark"] .tabs button[aria-pressed="true"] {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.35);
+}
+html[data-theme="dark"] .table-scroll th {
+  background: #152035;
+  color: #94a3b8;
+}
+html[data-theme="dark"] .table-scroll td {
+  border-bottom-color: rgba(148, 163, 184, 0.12);
+}
 
-
-/* Nhận diện khoa dùng logo gốc trên website ĐTQT, không thay logo trường. */
-.brand .international-school-brand { display:flex; align-items:center; width:100%; margin-top:8px; padding:7px 8px; border:1px solid #e6edf6; border-radius:9px; background:#fff; }
-.brand .international-school-brand img { display:block; width:100%; max-width:180px; height:auto; object-fit:contain; }
+/* Nhận diện khoa dùng logo tách nền trong suốt cho cả nền sáng và nền tối. */
+.logo-dark { display: none; }
+html[data-theme="dark"] .logo-light { display: none; }
+html[data-theme="dark"] .logo-dark { display: block; }
+html[data-theme="dark"] .dtu-logo { filter: brightness(1.14) contrast(1.04); }
+.brand .international-school-brand { display:flex; align-items:center; width:100%; margin-top:8px; padding:2px 0 0; border:0; border-radius:0; background:transparent; }
+.brand .international-school-brand img { width:100%; max-width:180px; height:auto; object-fit:contain; }
 .hero-brand-logos { display:flex; align-items:center; flex-wrap:wrap; gap:12px; max-width:100%; }
 .hero-brand .hero-brand-divider { display:block; flex:none; width:1px; height:32px; background:#b8cbe5; }
-.hero-brand .hero-international-logo { display:block; width:min(180px, 100%); height:auto; padding:5px 7px; border-radius:7px; background:#ffffffed; }
+.hero-brand .hero-international-logo { width:min(180px, 100%); height:auto; padding:0; border-radius:0; background:transparent; }
 @media (max-width:480px) {
   .hero-brand-logos { gap:8px; }
   .hero-brand-logos > img:first-child { width:90px; height:auto; }
@@ -4390,9 +4599,7 @@ html[data-theme="dark"] .btn-outline { background:#213248; color:#e6edf8; border
 .account-page .profile-details dd { color:#142e52; font-weight:600; line-height:1.5; }
 .account-page .profile-form-grid { margin-top:22px; }
 .account-note { margin:24px 0 0; padding:13px 16px; border-radius:10px; background:#f2f6fc; color:#526b8d; font-size:13px; line-height:1.6; }
-html[data-theme="dark"] .account-identity { background:#22354d; border-color:#405774; }
-html[data-theme="dark"] .account-identity-copy strong, html[data-theme="dark"] .account-page .profile-details dd { color:#e6edf8; }
-html[data-theme="dark"] .account-note { background:#22354d; color:#c6d6ec; }
+html[data-theme="dark"] .account-identity-copy strong, html[data-theme="dark"] .account-page .profile-details dd { color:#f8fafc; }
 @media (max-width:600px) {
   .account-page .page-heading { align-items:flex-start; flex-wrap:wrap; }
   .account-page .account-card { padding:20px; border-radius:16px; }
