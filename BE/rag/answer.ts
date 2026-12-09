@@ -1,5 +1,6 @@
 import { editingDraft, offlineWritingTemplate, shortenMessageDraft } from "./email-context";
 import { courseComparison, courseTask } from "./course-comparison";
+import { examDirectoryAnswer } from "./exam-directory";
 import { capabilityAnswer, courseExamAnswer, knownAnswer, knownStudyTask } from "./academic-tools";
 import { conversationMemory } from "./conversation-memory";
 import { matchesIntakeScope, retrieveFacets } from "./retrieval-plan";
@@ -408,6 +409,10 @@ export async function answerQuestion(
         : "Bạn muốn tra lịch thi kết thúc học phần hay thi tốt nghiệp? Nếu đã có mã học phần hoặc lớp, bạn có thể gửi kèm.",
     };
   }
+  if (!documentOnly && !asksForWebEvidence(question)) {
+    const examDir = examDirectoryAnswer(question);
+    if (examDir) return examDir;
+  }
   if (!documentOnly) {
     if (asksGeneralHelp(question)) {
       const content = "Bạn cứ gửi thắc mắc học vụ bằng cách bạn thường nhắn. Ví dụ, bạn có thể hỏi “Rớt môn tự chọn thì làm sao?”, nhờ tìm lịch thi theo mã môn hoặc soạn email xin phúc khảo. Với thông tin của trường, mình sẽ dẫn nguồn để bạn đối chiếu.";
@@ -519,6 +524,16 @@ export async function answerQuestion(
     plan.mode = "lookup";
   }
   let contextQuestion = plan.resolvedQuestion.trim() || question;
+  const qNormGuard = normalize(question);
+  if (
+    plan.mode === "support" &&
+    !writingTurn &&
+    !obviousStudyTask(question, recent) &&
+    !/\b(?:soan|viet|email|gmail|mail|zalo|tin nhan|lich on|ke hoach on|tom tat|summarize)\b/.test(qNormGuard) &&
+    /\b(?:(?:rot|truot|no)\s+(?:\d+\s+|mot\s+|hai\s+|vai\s+)?(?:mon|hoc phan)|diem f|hoc lai|canh bao hoc vu|xet tot nghiep|kltn|datn|khoa luan|do an tot nghiep|phuc khao|hoc dong thoi|xep loai hoc luc)\b/.test(qNormGuard)
+  ) {
+    plan.mode = "lookup";
+  }
   if (followUpRelation && planned?.context.cohort && !questionCohorts(contextQuestion).length && questionCohorts(planned.context.cohort).length === 1) {
     contextQuestion += " " + planned.context.cohort;
   }
@@ -547,9 +562,26 @@ export async function answerQuestion(
     if (course) return course;
   }
   const scopedHistory = planned?.relation === "new" ? [] : history;
+  const mergeEvidencePool = (dbRaw: Evidence[], dedupedSupplement: Evidence[]): Evidence[] => {
+    if (!dedupedSupplement.length) return dbRaw;
+    const highSupplement = dedupedSupplement.filter(item => item.score >= 0.042);
+    if (!highSupplement.length) return [...dbRaw, ...dedupedSupplement];
+    const topWindow = [...highSupplement.slice(0, 4), ...dbRaw.slice(0, 4)]
+      .sort((a, b) => (b.score - a.score) || (Number(a.documentId === "web") - Number(b.documentId === "web")));
+    const seen = new Set<string>();
+    const merged: Evidence[] = [];
+    const pushUnique = (item: Evidence) => {
+      if (seen.has(item.chunkId)) return;
+      seen.add(item.chunkId);
+      merged.push(item);
+    };
+    topWindow.forEach(pushUnique);
+    for (const item of [...dbRaw, ...dedupedSupplement]) pushUnique(item);
+    return merged;
+  };
   const retrieveScopedEvidence = async (resolved: string, queries: string[]) => {
     const dbRaw = withinEventYear(await retrieveFacets(resolved, queries));
-    const supplementRaw = documentOnly || asksForWebEvidence(resolved)
+    const supplementRaw = documentOnly
       ? []
       : withinEventYear([
           ...(await mydtuGuideEvidence(resolved)),
@@ -560,7 +592,7 @@ export async function answerQuestion(
     const dbChunks = new Set(dbRaw.map(item => item.chunkId));
     const dedupedSupplement = supplementRaw.filter(item =>
       !dbChunks.has(item.chunkId) && !(item.url && dbKeys.has(`${item.url}::${item.page}`)));
-    const combinedRaw = [...dbRaw, ...dedupedSupplement];
+    const combinedRaw = mergeEvidencePool(dbRaw, dedupedSupplement);
     const filtered = combinedRaw.filter(source => matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
     if ((planned?.relation === "continue" || planned?.relation === "update" || Boolean(previousAnswerIntent(question))) && !eventYear && !asksForWebEvidence(question)) {
       const today = universityDate();
@@ -762,7 +794,10 @@ export async function answerQuestion(
     // Searching again cannot fix a provider failure after relevant internal evidence was found.
     if (localAnswer.reason === "provider_unavailable_sources_shown" && localAnswer.citations.length) return localAnswer;
     if (localAnswer.reason === "provider_unavailable" && remainingModelTime(signal) < 20_000) return localAnswer;
-    if (localAnswer.reason === "grounded_partial" && remainingModelTime(signal) < 15_000) {
+    if (
+      localAnswer.reason === "grounded_partial" &&
+      (evidence.slice(0, 6).some(item => item.chunkId.startsWith("curated:")) || remainingModelTime(signal) < 15_000)
+    ) {
       return { ...localAnswer, webStatus: "not_needed" };
     }
   }
@@ -821,11 +856,12 @@ export async function answerQuestion(
     context: planned?.context,
     webStatus,
     webCoverage,
+    maxAttempts: localAnswer ? 1 : 2,
     signal,
   });
   if (localAnswer?.reason === "grounded_partial" && answer.status !== "answered" && answer.reason !== "grounded_partial")
     return { ...localAnswer, webStatus, webCoverage };
-  return eventYear ? answer : await correctEvidence(contextQuestion, evidence, answer, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts) ?? answer;
+  return eventYear || localAnswer ? answer : await correctEvidence(contextQuestion, evidence, answer, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts) ?? answer;
 }
 
 async function correctEvidence(
@@ -954,10 +990,12 @@ export async function groundAnswer(
     context?: Awaited<ReturnType<typeof planRequest>>["context"];
     webStatus?: string;
     webCoverage?: "global" | "university_only";
+    maxAttempts?: number;
     signal?: AbortSignal;
   } = {},
 ): Promise<Answer> {
   const { signal, webCoverage } = options;
+  const maxAttempts = options.maxAttempts ?? 2;
   const english = isEnglish(question),
     contextQuestion = options.resolvedQuestion || question,
     webStatus = options.webStatus || "not_requested";
@@ -1072,7 +1110,7 @@ export async function groundAnswer(
     let review: Answer["review"];
     let accepted = false;
     let followUpSafe = false;
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       if (draft?.status === "insufficient" && !draft.claims.length) {
         const original = sourceFallback(contextQuestion, selectedEvidence, english, true, history);
         return { ...fallback(english, "insufficient", webStatus), ...original, retrieval, webCoverage };
@@ -1091,7 +1129,7 @@ export async function groundAnswer(
               "grounded_gap",
             )
           : { allowed: false, reason: "Empty clarification" };
-        if (!dialogueCheck.allowed && attempt < 2 && remainingModelTime(abortSignal) >= 6500) {
+        if (!dialogueCheck.allowed && attempt < maxAttempts && remainingModelTime(abortSignal) >= 6500) {
           draft = clean(
             (
               await generate(
@@ -1122,7 +1160,7 @@ export async function groundAnswer(
           ? [...draftValidationIssues(draft, selectedEvidence), ...quoteValidationIssues(draft, selectedEvidence, windows)]
           : ["no_structured_draft"];
         validationErrors.push(...errors);
-        if (attempt === 2 || remainingModelTime(abortSignal) < 6500) break;
+        if (attempt === maxAttempts || remainingModelTime(abortSignal) < 6500) break;
         draft = clean(
           (
             await generate(
@@ -1172,7 +1210,7 @@ export async function groundAnswer(
       followUpSafe = checked.object?.followUpSafe === true;
       accepted = groundingAccepted(draft, checked.object);
       if (accepted) break;
-      if (attempt < 2 && checked.object && remainingModelTime(abortSignal) >= 6500)
+      if (attempt < maxAttempts && checked.object && remainingModelTime(abortSignal) >= 6500)
         draft = clean(
           (
             await generate(

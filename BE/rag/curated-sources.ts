@@ -116,8 +116,8 @@ const CURATED_SOURCES: CuratedSource[] = [
     scope: "Áp dụng cho khóa và chương trình thuộc phạm vi Quy định 3197.",
     text: "Điều 12 khoản 7 Quy định 3197: Sinh viên có học phần bắt buộc bị điểm F phải đăng ký học lại học phần đó ở một trong các học kỳ tiếp theo cho đến khi đạt. Nếu học phần chưa đạt (điểm F) là học phần tự chọn, sinh viên phải đăng ký học lại học phần đó hoặc đăng ký học một học phần tự chọn tương đương trong cùng nhóm học phần theo chương trình đào tạo của ngành. Sinh viên kiểm tra mã học phần và nhóm tự chọn trong khung chương trình rồi đăng ký trên myDTU trong đợt mở lớp theo khóa; nếu chưa có lớp phù hợp, liên hệ Khoa hoặc Ban Đào tạo trước khi chọn môn thay thế.",
     sourceTier: "official",
-    topics: ["rot mon", "truot mon", "no mon", "diem f", "hoc lai", "mon bat buoc", "mon tu chon", "tuong duong", "dang ky hoc lai"],
-    phrases: ["rot mon", "no mon", "truot mon", "diem f", "hoc lai", "mon tu chon", "mon bat buoc", "tuong duong"],
+    topics: ["rot mon", "rot hoc phan", "truot mon", "no mon", "no hoc phan", "khong qua mon", "diem f", "hoc lai", "mon bat buoc", "hoc phan bat buoc", "mon tu chon", "hoc phan tu chon", "tuong duong", "dang ky hoc lai"],
+    phrases: ["rot mon", "rot 1 mon", "rot mot mon", "rot hoc phan", "rot mot hoc phan", "rot 1 hoc phan", "no mon", "no 1 mon", "no hoc phan", "truot mon", "truot 1 mon", "khong qua mon", "diem f", "hoc lai", "mon tu chon", "hoc phan tu chon", "mon bat buoc", "hoc phan bat buoc", "tuong duong"],
   },
   {
     id: "curated:qd3197-graduation",
@@ -248,8 +248,8 @@ const CURATED_SOURCES: CuratedSource[] = [
     scope: "Hướng dẫn chung cho sinh viên chính quy theo hệ tín chỉ. Lịch đăng ký theo thông báo từng học kỳ.",
     text: "Trang 5 Sổ tay đăng ký học tập (Hướng dẫn đăng ký -> Quy trình thực hiện -> Bước 1 và Mục 7): Trong thời hạn Đăng ký/ Hủy lớp/ Bỏ môn, sinh viên được phép Đăng ký/ Hủy lớp/ Bỏ môn trên website https://mydtu.duytan.edu.vn với sự tư vấn của cố vấn học tập. Quy trình đăng ký học phần trên myDTU: (1) Đăng nhập myDTU và chọn lớp phù hợp với chương trình đào tạo, điều kiện tiên quyết và giới hạn tín chỉ; (2) Khi đợt đăng ký kết thúc, điền Phiếu đăng ký môn học trong Sổ tay đăng ký học tập gửi cố vấn học tập xem xét; (3) Sau đợt đăng ký, mục 7 yêu cầu phải có sự đồng ý của cố vấn học tập và các đơn vị liên quan trước khi thay đổi. Theo dõi lịch học và thông báo trên myDTU.",
     sourceTier: "official",
-    topics: ["dang ky", "hoc phan", "mon hoc", "huy lop", "bo mon", "rut mon", "so tay", "mydtu", "trang 5"],
-    phrases: ["dang ky hoc phan", "dang ky mon hoc", "huy lop", "bo mon", "so tay dang ky hoc tap", "trang nao"],
+    topics: ["dang ky", "hoc phan", "mon hoc", "huy lop", "bo lop", "bo mot lop", "bo mon", "huy mon", "rut lop", "rut mon", "so tay", "mydtu", "trang 5"],
+    phrases: ["dang ky hoc phan", "dang ky mon hoc", "huy lop", "bo lop", "bo mot lop", "bo mon", "huy mon", "rut lop", "so tay dang ky hoc tap", "trang nao"],
   },
   {
     id: "curated:mydtu-portal-dir",
@@ -388,6 +388,7 @@ const CURATED_SOURCES: CuratedSource[] = [
     effectiveFrom: "2026-11-01",
     effectiveUntil: "2026-12-31",
     months: ["2026-11"],
+    requirePhrase: true,
     text: "Thông báo 29/TB-B.KHTC đợt thu tháng 11/2026 về BHYT sinh viên năm học 2026–2027 (trang 2): Thời gian nộp BHYT của đợt thu tháng 11 từ ngày 01/11/2026 đến 17h00 ngày 20/11/2026. Mức thu 740.025 đồng cho 13 tháng áp dụng trong đợt thu tháng 11/2026 cho sinh viên các khóa chưa tham gia BHYT trong năm học 2026–2027, bao gồm trường hợp thẻ hết hạn 30/11/2026 cần nối thời hạn. Sinh viên cuối khóa tốt nghiệp tháng 12/2026 thuộc dòng riêng trong bảng; thẻ hết hạn 31/12/2026 theo thông báo đợt tháng 12.",
     sourceTier: "official",
     topics: ["bhyt", "bao hiem y te", "740025", "740.025", "thang 11", "han nop", "2026-2027"],
@@ -405,6 +406,7 @@ const CURATED_SOURCES: CuratedSource[] = [
     effectiveFrom: "2026-11-30",
     effectiveUntil: "2026-12-31",
     months: ["2026-12"],
+    requirePhrase: true,
     text: "Thông báo đợt thu tháng 12 về BHYT sinh viên năm học 2026–2027 (trang 2, mục 2.4): Thời gian nộp BHYT sinh viên từ ngày 01/12/2026 đến 17h00 ngày 20/12/2026. Cần đối chiếu hạn thẻ (như nhóm thẻ hết hạn 31/12/2026) và đối tượng ở mục 1 trước khi nộp.",
     sourceTier: "official",
     topics: ["bhyt", "bao hiem y te", "thang 12", "han nop", "2026-2027"],
@@ -487,6 +489,7 @@ const CURATED_SOURCES: CuratedSource[] = [
     effectiveFrom: "2026-11-23",
     effectiveUntil: "2027-01-08",
     months: ["2026-12"],
+    requirePhrase: true,
     text: "Thông báo tổ chức thi 1933/TB-ĐHDT-ĐT và Kế hoạch tốt nghiệp 1411 đợt tháng 12/2026 hiện CHƯA nêu hạn nộp đơn phúc khảo, mức lệ phí phúc khảo, nơi/cách nộp đơn, ngày trả kết quả, cách tra kết quả phúc khảo hay việc cập nhật điểm phúc khảo lên myDTU cho đợt tháng 12/2026. Sinh viên theo dõi thông báo tiếp nhận riêng tại mục Tốt nghiệp của Ban Đào tạo (https://pdaotao.duytan.edu.vn/EXAM_PASS/?lang=VN); nếu điểm xác nhận bị lệch so với myDTU có thể liên hệ Ban Đào tạo (bandaotao@duytan.edu.vn).",
     sourceTier: "official",
     topics: ["phuc khao", "thi tot nghiep", "khao sat", "12/2026", "thang 12", "1933"],
@@ -544,8 +547,16 @@ const CURATED_SOURCES: CuratedSource[] = [
     scope: form.scope,
     text: `${form.title}: "${form.quote}". ${form.instructions}`,
     sourceTier: "official",
-    topics: ["mau", "don", "bieu mau", ...normalize(form.title).split(" ")],
-    phrases: [normalize(form.title)],
+    requirePhrase: true,
+    topics: ["bieu mau", "mau don", form.title],
+    phrases: [
+      form.title,
+      ...(form.id === "certificate" ? ["giay xac nhan dang hoc", "xac nhan sinh vien"] : []),
+      ...(form.id === "certificate-retake" ? ["xac nhan dang hoc tra no", "xac nhan thi tra no"] : []),
+      ...(form.id === "transcript" ? ["in bang diem", "cap bang diem", "mau bang diem"] : []),
+      ...(form.id === "course" ? ["chuyen lop hoc phan", "rut bot hoc phan", "rut mon hoc"] : []),
+      ...(form.id === "exam-review" ? ["mau don phuc khao", "don xem xet lai bai thi"] : []),
+    ],
   })),
   {
     id: "curated:library-locations",
@@ -702,6 +713,8 @@ export function retrieveCuratedSources(
     }),
   ];
 
+  const comparingRegulations = /\b(?:so sanh|doi chieu|khac nhau)\b/.test(qKey)
+    && (/\b(?:quy che|hai quy che|hoc luc)\b/.test(qKey) || /\b(?:xep loai|hoc luc|gpa)\b/.test(histUserText));
   const scored: { source: CuratedSource; score: number }[] = [];
   for (const source of pool) {
     if (!sourceAllowedAt(source, expanded, today)) continue;
@@ -725,7 +738,10 @@ export function retrieveCuratedSources(
         hits += tNorm.includes(" ") ? 3 : 1.5;
       }
     }
-    if (hits >= 3) {
+    if (comparingRegulations && (source.id === "curated:qd300-standing" || source.id === "curated:tt56-standing")) {
+      hits = Math.max(hits, 6);
+    }
+    if (hits >= 4) {
       scored.push({ source, score: Number(Math.min(0.085, 0.038 + hits * 0.004).toFixed(4)) });
     }
   }
@@ -735,7 +751,7 @@ export function retrieveCuratedSources(
   if (qCohorts.includes("29") && scored.length) {
     const k29Source = CURATED_SOURCES.find(s => s.id === "curated:k29-intake");
     if (k29Source && !scored.some(item => item.source.id === k29Source.id)) {
-      scored.push({ source: k29Source, score: 0.042 });
+      scored.push({ source: k29Source, score: 0.041 });
     }
   }
 

@@ -108,6 +108,17 @@ function pickPlan(question: string) {
       searchQueries: ["học lại môn bắt buộc bị điểm F Quy định 3197"],
     };
   }
+  if (q.includes("rot mot hoc phan")) {
+    return {
+      mode: "support",
+      relation: "new",
+      tool: "dialogue",
+      reply: "Bạn có thể lập kế hoạch ôn tập và hỏi cố vấn.",
+      context: { topic: "rớt học phần", cohort: "", major: "", program: "", academicYear: "" },
+      resolvedQuestion: "Sinh viên vừa rớt một học phần trong kỳ này cần xử lý thế nào",
+      searchQueries: ["rớt học phần học lại Quy định 3197"],
+    };
+  }
   if (q.includes("rot 1 mon")) {
     return {
       mode: "lookup",
@@ -268,4 +279,26 @@ test("documentOnly mode never injects web-hosted curated sources and published D
   const matchingUrlCount = last.evidenceUrls.filter(u => u === publishedUrl).length;
   assert.equal(matchingUrlCount, 1, "DB chunk deduplicates curated source sharing exact url+page");
   assert.equal(answer.citations[0].documentId, "qd300-db");
+});
+
+test("curated sources stay within the 6-evidence grounding window alongside many DB chunks, and failed-course guardrail overrides support routing", async () => {
+  for (let i = 1; i <= 8; i++) {
+    const id = `noise-kltn-${i}`;
+    const text = `Tài liệu phụ lục KLTN mục ${i} năm 2026 về lưu trữ hồ sơ hành chính số ${i}.`;
+    database.prepare("INSERT INTO documents(id,title,topic,source_kind,active_revision,created_at,updated_at) VALUES(?,?,'Hành chính','upload',?,'2026','2026')").run(id, `Tài liệu KLTN phụ lục ${i}`, id);
+    database.prepare("INSERT INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,status,created_at,effective_from,effective_until) VALUES(?,?,1,'sha','a.pdf','application/pdf',?,'Đại học','published','2026','2026-01-01','2099-12-31')").run(id, id, `Tài liệu KLTN phụ lục ${i}`);
+    database.prepare("INSERT INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES(?,?,?,1,1,'Phụ lục',?,?,'{}')").run(id, id, id, text, normalize(text));
+    database.prepare("INSERT INTO chunks_fts(id,text) VALUES(?,?)").run(id, normalize(text));
+  }
+
+  draftCalls.length = 0;
+  const kltn = await answerQuestion("điều kiện làm KLTN đợt tháng 12/2026", [], false, AbortSignal.timeout(15000));
+  assert.equal(kltn.status, "answered");
+  assert.ok(draftCalls.at(-1)!.evidenceTitles.some(t => t.includes("1411")), "1411 curated source reaches top 6 despite 8 DB chunks");
+
+  draftCalls.length = 0;
+  const retake = await answerQuestion("em vừa rớt một học phần trong kỳ này", [], false, AbortSignal.timeout(15000));
+  assert.equal(retake.status, "answered");
+  assert.equal(retake.reason, "grounded");
+  assert.ok(draftCalls.at(-1)!.evidenceTitles.some(t => t.includes("3197")), "academicSituationGuard routes support to lookup with 3197");
 });
