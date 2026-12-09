@@ -58,7 +58,7 @@ export async function saveRevision(
   if (validityError) throw new HttpError(400, validityError);
   // Kiểm tra kích thước và xác định tài liệu đích trước khi ghi dữ liệu.
   if (!input.bytes.length || input.bytes.length > maxUploadBytes)
-    throw new HttpError(400, "Tài liệu trống hoặc lớn hơn 20 MB.");
+    throw new HttpError(400, "Tài liệu trống hoặc lớn hơn 30 MB.");
   const docId = input.documentId || input.initialId || id(),
     revisionId = id();
   if (

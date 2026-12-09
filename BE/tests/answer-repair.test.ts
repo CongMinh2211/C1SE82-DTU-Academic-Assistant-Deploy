@@ -260,6 +260,12 @@ test("abbreviated citations recover the full original passage without dropping q
   assert.equal(restoreEvidenceQuote("Người học đủ điều kiện thứ nhất...nội dung không tồn tại", original), undefined);
   assert.equal(restoreEvidenceQuote("Người học đủ điều kiện thứ hai...Người học đủ điều kiện thứ nhất", original), undefined);
   assert.equal(restoreEvidenceQuote("Người học đủ điều kiện thứ nhất...Người học đủ điều kiện thứ hai", "Người học đủ điều kiện thứ nhất" + "x".repeat(2100) + "Người học đủ điều kiện thứ hai"), undefined);
+  const pdfWrapped = "Sinh viên có điểm trung bình\n  tích lũy đạt từ 2.68 trở lên\ntính đến lúc đăng ký.";
+  assert.equal(
+    restoreEvidenceQuote("Sinh viên có điểm trung bình tích lũy đạt từ 2.68 trở lên", pdfWrapped),
+    "Sinh viên có điểm trung bình\n  tích lũy đạt từ 2.68 trở lên",
+  );
+  assert.equal(restoreEvidenceQuote("Sinh viên có điểm trung bình tích lũy đạt từ 3.00 trở lên", pdfWrapped), undefined);
 });
 
 test("a fabricated excerpt is repaired before the answer is verified and shown", async () => {

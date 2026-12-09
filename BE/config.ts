@@ -31,7 +31,7 @@ export const appOrigins = Array.from(
 export const databasePath = path.join(dataDir, "academic.sqlite");
 export const embeddingModel = "Xenova/multilingual-e5-small";
 export const embeddingDimension = 384;
-export const maxUploadBytes = 20 * 1024 * 1024;
+export const maxUploadBytes = 30 * 1024 * 1024;
 export function requiredEnv(name: string) {
   const value = process.env[name];
   if (!value) throw new Error(`Missing server configuration: ${name}`);

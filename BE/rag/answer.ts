@@ -36,6 +36,7 @@ import { exactTuitionAnswer, namedTuitionAnswer } from "./tuition";
 import { citationFromEvidence } from "./citations";
 import { concurrentStudyHeading, concurrentStudyQuery, focusedEvidenceText, matchesCapstone, matchesEducationLevel, tuitionQuestion, questionCohorts, type Evidence } from "./retrieve";
 import { searchUniversityWeb } from "../web-search";
+import { rows } from "../db";
 import { publicWebUrl } from "../official-web";
 import type { Citation } from "@/lib/contracts";
 import type { AnswerDiagnostic } from "@/lib/answer-diagnostic";
@@ -117,21 +118,36 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[]) {
 export function validateDraft(draft: Draft, evidence: Evidence[]) {
   return draftValidationIssues(draft, evidence).length === 0;
 }
+function findSourceSpan(fragment: string, source: string, from = 0): { start: number; end: number } | undefined {
+  const direct = source.indexOf(fragment, from);
+  if (direct >= 0) return { start: direct, end: direct + fragment.length };
+  const tokens = fragment.trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length || tokens.length > 160) return;
+  const pattern = new RegExp(tokens.map(token => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+"), "g");
+  pattern.lastIndex = from;
+  const match = pattern.exec(source);
+  return match ? { start: match.index, end: match.index + match[0].length } : undefined;
+}
+
 // Resolve abbreviated quotes only by recovering the complete contiguous original.
 export function restoreEvidenceQuote(quote: string, source: string): string | undefined {
   const text = quote.trim();
   if (!text) return;
   if (source.includes(text)) return text;
+  if (!/(?:\.{3,}|…)/u.test(text)) {
+    const span = findSourceSpan(text, source);
+    return span && span.end - span.start <= 2000 ? source.slice(span.start, span.end) : undefined;
+  }
   const parts = text.split(/(?:\.{3,}|…)/u).map(part => part.trim());
   if (!parts[0]) parts.shift();
   if (!parts.at(-1)) parts.pop();
   if (parts.length < 2 || parts.some(part => part.length < 3) || parts.join("").length < 20) return;
   let start = -1, end = 0;
   for (const part of parts) {
-    const index = source.indexOf(part, end);
-    if (index < 0) return;
-    if (start < 0) start = index;
-    end = index + part.length;
+    const span = findSourceSpan(part, source, end);
+    if (!span) return;
+    if (start < 0) start = span.start;
+    end = span.end;
   }
   // A trailing omission can hide the remainder of a condition in the same paragraph.
   if (/(?:\.{3,}|…)\s*$/u.test(text)) {
@@ -405,7 +421,8 @@ export async function answerQuestion(
     /\b(?:quy che|quy dinh|thong bao|so tay|huong dan|tai lieu|regulation|handbook|document)\b/.test(sourceCommand) &&
     !/\b(?:viet|lap|soan|so sanh|doi chieu|compare|draft|write|ma so|ban moi nhat|sua doi)\b/.test(sourceCommand);
   if (namedLookup) {
-    const matches = await retrieveFacets(question, []);
+    const retrieved = await retrieveFacets(question, []);
+    const matches = retrieved.filter(item => matchesIntakeScope(item, question, [], retrieved));
     const revisions = new Set(matches.filter(item => item.namedDocument).map(item => item.revisionId));
     if (revisions.size === 1) {
       const scoped = matches.filter(item => revisions.has(item.revisionId));
@@ -482,11 +499,21 @@ export async function answerQuestion(
     const filtered = raw.filter(source => matchesIntakeScope(source, resolved, scopedHistory, raw));
     if ((planned?.relation === "continue" || planned?.relation === "update") && !eventYear && !asksForWebEvidence(question)) {
       const today = universityDate();
+      const priorChunkIds = [...new Set(scopedHistory.flatMap(turn => (turn.citations ?? [])
+        .filter(citation => citation.documentId !== "web").map(citation => citation.chunkId)))].slice(-100);
+      const activeChunks = new Set(priorChunkIds.length ? (await rows<{ id: string }>(
+        `SELECT c.id FROM chunks c JOIN documents d ON d.id=c.document_id JOIN revisions r ON r.id=c.revision_id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND d.active_revision=c.revision_id AND r.status='published' AND c.id IN (${priorChunkIds.map(() => "?").join(",")})`,
+        ...priorChunkIds,
+      )).map(item => item.id) : []);
+      const requestedCohorts = questionCohorts(resolved);
       for (let i = scopedHistory.length - 1; i >= 0; i--) {
         const turn = scopedHistory[i];
         if (turn.role !== "assistant" || turn.status !== "answered" || !turn.citations?.length) continue;
         const valid = turn.citations
           .filter(citation => citation.quote?.trim()
+            && (citation.documentId === "web" || activeChunks.has(citation.chunkId))
+            && (!requestedCohorts.length || !questionCohorts(citation.title + " " + citation.scope).length ||
+              questionCohorts(citation.title + " " + citation.scope).some(cohort => requestedCohorts.includes(cohort)))
             && (!citation.effectiveUntil || citation.effectiveUntil >= today)
             && (!citation.effectiveFrom || citation.effectiveFrom <= today))
           .map((citation, index) => ({
@@ -648,7 +675,7 @@ export async function answerQuestion(
       resolvedQuestion: contextQuestion,
       context: planned?.context,
       webStatus: "not_needed",
-      signal: modelDeadline(18_000, signal),
+      signal: modelDeadline(24_000, signal),
     });
     if (localAnswer.status === "answered") return localAnswer;
     // Searching again cannot fix a provider failure after relevant internal evidence was found.
@@ -773,8 +800,8 @@ export async function groundAnswer(
   // Give both models the same source windows. Keep full passages for citation display.
   const selectedEvidence: Evidence[] = [];
   const windows = new Map<string, string>();
-  let remaining = 12_000;
-  for (const source of evidence.slice(0, 9)) {
+  let remaining = 9_000;
+  for (const source of evidence.slice(0, 6)) {
     const window = focusedEvidenceText(source, contextQuestion);
     if (window.length > remaining && selectedEvidence.length >= 4) continue;
     selectedEvidence.push(source);
@@ -804,10 +831,11 @@ export async function groundAnswer(
     clarificationPolicy: "Reuse context from prior user turns. Answer the supported part first, with conditions when useful. Ask one question only if a missing detail prevents even a useful conditional answer. Treat previous assistant replies as context, not evidence.",
     EVIDENCE: modelEvidence,
   });
-  const abortSignal = modelDeadline(evidence.length > 6 ? 22000 : 18000, signal);
+  const abortSignal = modelDeadline(25000, signal);
   const validationErrors: string[] = [];
   try {
-    const providers = academicModel();
+    const draftProviders = academicModel("reasoning");
+    const verifyProviders = academicModel("fast");
     const generate = (input: string) =>
       withAcademicProvider("ai", "grounded_draft", modelDeadline(groundedDraftBudget(remainingModelTime(abortSignal)), abortSignal), async (provider, attempt) => {
         const agent = new Agent({
@@ -822,11 +850,12 @@ export async function groundAnswer(
           maxSteps: 1,
           abortSignal: attempt,
           modelSettings: { maxOutputTokens: 2000, maxRetries: 0 },
+          ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: { schema: draftSchema, jsonPromptInjection: true },
         });
         recordModelUsage(provider.id, provider.model.id, result.usage);
         return result.object ? result : undefined;
-      }, providers);
+      }, draftProviders);
     let draft: Draft | undefined = (await generate(payload)).object;
     // Only server-assigned citation numbers belong in the displayed prose.
     // Some providers repeat internal IDs despite the structured output schema.
@@ -958,11 +987,12 @@ export async function groundAnswer(
           maxSteps: 1,
           abortSignal: signal,
           modelSettings: { maxOutputTokens: 850, maxRetries: 0 },
+          ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: { schema: verdictSchema, jsonPromptInjection: true },
         });
         recordModelUsage(provider.id, provider.model.id, result.usage);
         return result.object ? result : undefined;
-      }, providers);
+      }, verifyProviders);
       const checks = checked.object?.checks || [];
       review = { attempt, complete: checked.object?.complete === true, checks };
       followUpSafe = checked.object?.followUpSafe === true;

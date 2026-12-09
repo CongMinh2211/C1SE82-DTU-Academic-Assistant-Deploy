@@ -18,21 +18,12 @@ type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechEngine; webki
 
 type Provider = "local" | "gemini" | "browser";
 
-const VOICE_LANGUAGES = [
-  { code: "auto", trigger: "Auto", label: "Đa ngôn ngữ (VI/EN)", server: "auto" },
-  { code: "vi-VN", trigger: "VI", label: "Tiếng Việt", server: "vi" },
-  { code: "en-US", trigger: "EN", label: "English", server: "en" },
-] as const;
-type VoiceLanguageCode = (typeof VOICE_LANGUAGES)[number]["code"];
-
 export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptureChange, showLabel = false }: {
   value: string; onChange: (value: string) => void; disabled?: boolean; onStart?: () => void;
   onCaptureChange?: (active: boolean) => void; showLabel?: boolean;
 }) {
-  const [language, setLanguage] = useState<VoiceLanguageCode>("auto");
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
   const [provider, setProvider] = useState<Provider | null>(null);
   const [processing, setProcessing] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -100,8 +91,7 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
         if (!blob.size || blob.size > 3 * 1024 * 1024) { setMessage("Bản ghi trống hoặc quá lớn. Hãy thử nói ngắn hơn."); return; }
         setProcessing(true); setMessage("Đang chuyển giọng nói thành chữ…");
         try {
-          const selected = VOICE_LANGUAGES.find(item => item.code === language) ?? VOICE_LANGUAGES[0];
-          const data = new FormData(); data.append("audio",blob,"voice"); data.append("language",selected.server);
+          const data = new FormData(); data.append("audio",blob,"voice"); data.append("language","auto");
           data.append("provider", provider!);
           const result = await api<{text:string}>("voice/transcribe",{method:"POST",body:data,signal:AbortSignal.timeout(provider === "local" ? 95000 : 40000)});
           if (!alive.current || cancelled.current) return;
@@ -137,7 +127,7 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
       return;
     }
     const recognition = new Recognition();
-    recognition.lang = language === "auto" ? "vi-VN" : language;
+    recognition.lang = "vi-VN";
     recognition.continuous = true;
     recognition.interimResults = true;
     const prefix = latest.current;
@@ -179,16 +169,9 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     catch { engine.current = null; setMessage("Không thể bật micro. Hãy kiểm tra quyền truy cập."); }
   }
 
-  const activeLanguage = VOICE_LANGUAGES.find(item => item.code === language) ?? VOICE_LANGUAGES[0];
   const label = listening ? "Dừng nghe" : processing ? "Đang xử lý…" : !provider ? "Đang chuẩn bị…" : "Bắt đầu nói";
   return <div className="voice-input">
-    <div className="voice-language" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenuOpen(false); }}>
-      <button type="button" className="voice-language-trigger" disabled={listening || processing || disabled} aria-label="Chọn ngôn ngữ nhận diện giọng nói" aria-expanded={menuOpen} title={`Ngôn ngữ giọng nói: ${activeLanguage.label}`} onClick={() => setMenuOpen(!menuOpen)}>{activeLanguage.trigger} <span aria-hidden="true">⌄</span></button>
-      {menuOpen && <div className="voice-language-menu" role="group" aria-label="Ngôn ngữ nhận diện">
-        {VOICE_LANGUAGES.map(({ code, label: optionLabel }) => <button type="button" key={code} className={language === code ? "selected" : ""} onClick={() => { setLanguage(code); setMenuOpen(false); }}>{optionLabel}<span aria-hidden="true">{language === code ? "✓" : ""}</span></button>)}
-      </div>}
-    </div>
-    <button type="button" className={`voice-button${listening ? " is-listening" : ""}`} onClick={toggle} disabled={disabled || processing || !provider} aria-label={showLabel ? label : listening ? "Dừng nhận diện giọng nói" : "Nhập câu hỏi bằng giọng nói"} aria-pressed={listening} title={listening ? "Dừng nghe" : "Nhập bằng giọng nói"}>
+    <button type="button" className={`voice-button${listening ? " is-listening" : ""}`} onClick={toggle} disabled={disabled || processing || !provider} aria-label={showLabel ? label : listening ? "Dừng nhận diện giọng nói" : "Nhập câu hỏi bằng giọng nói (đa ngôn ngữ VI/EN)"} aria-pressed={listening} title={listening ? "Dừng nghe" : "Nhập bằng giọng nói (đa ngôn ngữ VI/EN)"}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg>
       {showLabel && <span>{label}</span>}
     </button>

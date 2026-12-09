@@ -22,7 +22,21 @@ export function modelDeadline(ms: number, parent?: AbortSignal) {
   return signal;
 }
 
-export function academicModel() {
+export type ModelRole = "fast" | "reasoning";
+
+type CustomProviderOptions = {
+  reasoningEffort?: string;
+  reasoning?: { enabled: boolean };
+  enable_thinking?: boolean;
+};
+
+type FetchProviderOptions = {
+  reasoning_effort?: string;
+  reasoning?: { enabled: boolean };
+  enable_thinking?: boolean;
+};
+
+export function academicModel(role: ModelRole = "reasoning") {
   // Mỗi nhà cung cấp dùng key riêng ở máy chủ, không gửi key sang trình duyệt.
   const providers: {
     id: string;
@@ -30,8 +44,9 @@ export function academicModel() {
     maxRetries: number;
     modelSettings: { timeout: { stepMs: number } };
     providerOptions?: {
-      custom: { reasoning: { enabled: false }; enable_thinking: false };
+      custom: CustomProviderOptions;
     };
+    fetchOptions?: FetchProviderOptions;
   }[] = [];
   const add = (
     name: string,
@@ -39,18 +54,30 @@ export function academicModel() {
     model: string,
     url: string,
     stepMs = 9000,
+    effort?: string,
   ) => {
     // Nhà cung cấp không có khóa sẽ không được thêm vào danh sách thử.
-    if (key?.trim())
+    if (key?.trim()) {
+      const qwenSavegate = name.startsWith("savegate") && model.startsWith("qwen/");
+      const custom: CustomProviderOptions | undefined = name === "gemini" && effort
+        ? { reasoningEffort: effort }
+        : qwenSavegate
+          ? { reasoning: { enabled: false }, enable_thinking: false }
+          : undefined;
+      const fetchOptions: FetchProviderOptions | undefined = name === "gemini" && effort
+        ? { reasoning_effort: effort }
+        : qwenSavegate
+          ? { reasoning: { enabled: false }, enable_thinking: false }
+          : undefined;
       providers.push({
         id: name,
         model: { id: `custom/${model}`, url, apiKey: key, api: "chat" },
         maxRetries: 0,
         modelSettings: { timeout: { stepMs } },
-        ...(name.startsWith("savegate") && model.startsWith("qwen/")
-          ? { providerOptions: { custom: { reasoning: { enabled: false }, enable_thinking: false } } }
-          : {}),
+        ...(custom ? { providerOptions: { custom } } : {}),
+        ...(fetchOptions ? { fetchOptions } : {}),
       });
+    }
   };
   // Mỗi dịch vụ có endpoint và model riêng; giá trị mặc định có thể đổi bằng môi trường.
   const openai = () =>
@@ -60,13 +87,22 @@ export function academicModel() {
       process.env.OPENAI_MODEL || "gpt-4.1-mini",
       "https://api.openai.com/v1",
     );
-  const gemini = () =>
+  const gemini = () => {
+    const modelName = role === "fast"
+      ? process.env.GEMINI_FAST_MODEL?.trim() || "gemini-2.5-flash-lite"
+      : process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash-lite";
+    const effort = role === "fast"
+      ? "none"
+      : process.env.GEMINI_REASONING_EFFORT?.trim() || "none";
     add(
       "gemini",
       process.env.GEMINI_API_KEY,
-      process.env.GEMINI_MODEL || "gemini-2.5-flash-lite",
+      modelName,
       "https://generativelanguage.googleapis.com/v1beta/openai",
+      12000,
+      effort,
     );
+  };
   // Thứ tự mảng quyết định dịch vụ chính và dịch vụ dự phòng khi lời gọi thất bại.
   if (process.env.AI_PRIMARY_PROVIDER === "openai") {
     openai();
@@ -90,6 +126,10 @@ export function academicModel() {
     add("savegate", key, model, url, 12000);
     if (!preferXkiro) backupGateway();
   }
+  const primary = process.env.AI_PRIMARY_PROVIDER;
+  if (primary === "savegate" || primary === "xkiro") {
+    providers.sort((a, b) => Number(b.id === primary || b.id === `${primary}-fast`) - Number(a.id === primary || a.id === `${primary}-fast`));
+  }
   if (!providers.length) requiredEnv("SAVEGATE_API_KEY");
   return providers;
 }
@@ -110,7 +150,12 @@ function recordUnavailability(stage: "ai" | "verify", provider: AcademicProvider
     if (status) break;
     cause = failure.cause;
   }
-  const gatewayFailure = status === 401 || status === 403 || status === 429 || status === 502 || status === 503;
+  const gatewayFailure =
+    status === 401 ||
+    status === 403 ||
+    status === 404 ||
+    status === 429 ||
+    (status !== undefined && status >= 500);
   const timeout = attempt.reason?.name === "TimeoutError" && ms >= 3000;
   if (!gatewayFailure && !timeout) return;
   // A gateway error affects all calls. Repeated timeouts can be isolated to
@@ -118,7 +163,11 @@ function recordUnavailability(stage: "ai" | "verify", provider: AcademicProvider
   const key = gatewayFailure ? providerKey(provider) : stageKey(stage, provider);
   const failures = (providerHealth.get(key)?.failures ?? 0) + 1;
   if (providerHealth.size >= 32 && !providerHealth.has(key)) providerHealth.delete(providerHealth.keys().next().value!);
-  providerHealth.set(key, { failures, retryAt: failures >= 2 || status === 401 || status === 403 ? Date.now() + 45000 : 0 });
+  const immediateCooldown = status === 401 || status === 403 || status === 404 || (status !== undefined && status >= 520);
+  providerHealth.set(key, {
+    failures,
+    retryAt: immediateCooldown ? Date.now() + 120_000 : failures >= 2 ? Date.now() + 45_000 : 0,
+  });
 }
 
 export async function withAcademicProvider<T>(
@@ -134,13 +183,14 @@ export async function withAcademicProvider<T>(
     providerHealth.get(stageKey(stage, provider))?.retryAt ?? 0,
   );
   const ready = providers.filter(provider => retryAt(provider) <= Date.now());
-  // Keep one probe when every gateway is briefly degraded.
-  const availableProviders = ready.length ? ready : providers.slice().sort((a, b) =>
-    retryAt(a) - retryAt(b)).slice(0, 1);
+  // Keep one probe when every gateway is briefly degraded, and cap to 2 healthy providers so budget isn't fragmented.
+  const availableProviders = ready.length
+    ? ready.slice(0, 2)
+    : providers.slice().sort((a, b) => retryAt(a) - retryAt(b)).slice(0, 1);
   for (const [index, provider] of availableProviders.entries()) {
     phase.throwIfAborted();
     const available = remainingModelTime(phase);
-    const share = index === availableProviders.length - 1 ? 1 : 0.65;
+    const share = index === availableProviders.length - 1 ? 1 : 0.78;
     const stepLimit = availableProviders.length === 1 && provider.id === "savegate"
       ? Math.max(provider.modelSettings.timeout.stepMs, 8500) : provider.modelSettings.timeout.stepMs;
     const attempt = modelDeadline(Math.min(stepLimit, available * share), phase);

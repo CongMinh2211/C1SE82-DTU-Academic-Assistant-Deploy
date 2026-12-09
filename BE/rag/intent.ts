@@ -79,7 +79,7 @@ export async function planRequest(
 ) {
   const defaultPlannerMs = Number(process.env.AI_PLANNER_TIMEOUT_MS) || 8500;
   const deadline = modelDeadline(missingEvidence ? Math.min(4500, defaultPlannerMs) : defaultPlannerMs, signal);
-  const providers = academicModel();
+  const providers = academicModel("fast");
   const configuration = providers.map(p => p.id + "|" + p.model.url + "|" + p.model.id).join(",");
   if (configuration === failedConfiguration && Date.now() < plannerUnavailableUntil) {
     throw new Error("Planner temporarily unavailable");
@@ -126,6 +126,7 @@ For lookup, split independent requirements or comparison sides into up to three 
           maxSteps: 1,
           abortSignal: attempt,
           modelSettings: { maxOutputTokens: 850, maxRetries: 0 },
+          ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: {
             schema: planSchema,
             jsonPromptInjection: true,
@@ -171,7 +172,7 @@ export async function writeStudySupport(
       headers: { authorization: "Bearer " + provider.model.apiKey, "content-type": "application/json" },
       body: JSON.stringify({ model: provider.model.id.slice("custom/".length),
         messages: [{ role: "system", content: instructions }, { role: "user", content: input }],
-        max_tokens: 950, stream: false, ...provider.providerOptions?.custom }),
+        max_tokens: 950, stream: false, ...(provider.fetchOptions ?? provider.providerOptions?.custom) }),
     });
     if (!response.ok) throw Object.assign(new Error("Study writer unavailable"), { statusCode: response.status });
     const result = await response.json();
@@ -179,7 +180,7 @@ export async function writeStudySupport(
     const draft = result.choices?.[0]?.message?.content;
     if (typeof draft === "string" && draft.trim() && draft.length < 6500)
       return draft.trim();
-  });
+  }, academicModel("reasoning"));
   return fillKnownEmailContext(text, question, history);
 }
 
@@ -218,7 +219,7 @@ export async function reviewDialogue(
       reason:
         "Uncited reply contains a URL or citation marker; use plain text and placeholders for unknown details.",
     };
-  return withAcademicProvider("verify", "dialogue", modelDeadline(6500, signal), async (provider, attempt) => {
+  return withAcademicProvider("verify", "dialogue", modelDeadline(9500, signal), async (provider, attempt) => {
     const agent = new Agent({
     id: "student-dialogue-check",
     name: "Uncited dialogue check",
@@ -235,6 +236,7 @@ Reject any uncited external factual claim: actual DTU policies, institutional fe
         maxSteps: 1,
         abortSignal: attempt,
         modelSettings: { maxOutputTokens: 350, maxRetries: 0 },
+        ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
         structuredOutput: {
           schema: z.object({
             allowed: z.boolean(),
@@ -247,7 +249,7 @@ Reject any uncited external factual claim: actual DTU policies, institutional fe
     );
     recordModelUsage(provider.id, provider.model.id, result.usage);
     return result.object;
-  });
+  }, academicModel("fast"));
 }
 
 export async function safeDialogue(

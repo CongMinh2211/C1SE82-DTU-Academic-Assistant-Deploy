@@ -14,7 +14,7 @@ for (const key of ["OPENAI_API_KEY", "GEMINI_API_KEY", "XKIRO_API_KEY"]) delete 
 
 const { db } = await import("../sqlite");
 const { answerQuestion } = await import("../rag/answer");
-const { academicModel } = await import("../rag/model");
+const { academicModel, withAcademicProvider } = await import("../rag/model");
 const { conversationMemory } = await import("../rag/conversation-memory");
 const { normalize } = await import("../rag/parser");
 
@@ -186,6 +186,26 @@ test("long conversation preserves early K29 profile, recovers valid prior eviden
   assert.ok(!capturedEvidenceTitles.at(-1)?.some(t => t.includes("300")));
 });
 
+test("a removed document cannot re-enter retrieval through an earlier citation", async () => {
+  const history: Turn[] = [
+    { role: "user", content: "Em học K29, muốn học đồng thời hai chương trình." },
+    { role: "assistant", status: "answered", content: "Điều kiện được trích dẫn [1].", citations: [{
+      id: "1", chunkId: "QD300", documentId: "QD300", revisionId: "QD300", title: "Quyết định 300/QĐ-ĐHDT",
+      version: 1, page: 18, pageEnd: 18, section: "Điều 18", scope: "Áp dụng từ khóa tuyển sinh năm 2021.",
+      quote: "Điểm trung bình tích lũy đạt từ 2.68 trở lên",
+    }] },
+  ];
+  database.prepare("UPDATE documents SET deleted_at=? WHERE id=?").run("2026-12-07", "QD300");
+  try {
+    capturedEvidenceTitles.length = 0;
+    const answer = await answerQuestion("em 2,6 thì sao", history, false, AbortSignal.timeout(15000), true);
+    assert.ok(!answer.citations.some(citation => citation.documentId === "QD300"));
+    assert.ok(capturedEvidenceTitles.every(titles => !titles.some(title => title.includes("300"))));
+  } finally {
+    database.prepare("UPDATE documents SET deleted_at=NULL WHERE id=?").run("QD300");
+  }
+});
+
 test("academicModel keeps direct provider first and appends configured gateways as fallback", () => {
   const oldGemini = process.env.GEMINI_API_KEY;
   const oldSavegate = process.env.SAVEGATE_API_KEY;
@@ -208,4 +228,58 @@ test("academicModel keeps direct provider first and appends configured gateways 
     if (oldXkiro === undefined) delete process.env.XKIRO_API_KEY; else process.env.XKIRO_API_KEY = oldXkiro;
     if (oldDisable === undefined) delete process.env.AI_DISABLE_GATEWAY_FALLBACK; else process.env.AI_DISABLE_GATEWAY_FALLBACK = oldDisable;
   }
+});
+
+test("academicModel routes fast role to lite model and disables thinking overhead on Gemini", () => {
+  const oldGemini = process.env.GEMINI_API_KEY;
+  const oldModel = process.env.GEMINI_MODEL;
+  const oldFast = process.env.GEMINI_FAST_MODEL;
+  const oldDisable = process.env.AI_DISABLE_GATEWAY_FALLBACK;
+  process.env.GEMINI_API_KEY = "test-gemini";
+  process.env.GEMINI_MODEL = "gemini-2.5-flash";
+  delete process.env.GEMINI_FAST_MODEL;
+  process.env.AI_DISABLE_GATEWAY_FALLBACK = "true";
+  try {
+    const [fast] = academicModel("fast");
+    const [reasoning] = academicModel("reasoning");
+    assert.equal(fast.model.id, "custom/gemini-2.5-flash-lite");
+    assert.equal(reasoning.model.id, "custom/gemini-2.5-flash");
+    assert.equal(fast.providerOptions?.custom?.reasoningEffort, "none");
+    assert.equal(reasoning.providerOptions?.custom?.reasoningEffort, "none");
+  } finally {
+    if (oldGemini === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldGemini;
+    if (oldModel === undefined) delete process.env.GEMINI_MODEL; else process.env.GEMINI_MODEL = oldModel;
+    if (oldFast === undefined) delete process.env.GEMINI_FAST_MODEL; else process.env.GEMINI_FAST_MODEL = oldFast;
+    if (oldDisable === undefined) delete process.env.AI_DISABLE_GATEWAY_FALLBACK; else process.env.AI_DISABLE_GATEWAY_FALLBACK = oldDisable;
+  }
+});
+
+test("withAcademicProvider cools down a gateway immediately on HTTP 521 or 404", async () => {
+  const calls: string[] = [];
+  const providers: ReturnType<typeof academicModel> = [
+    {
+      id: "dead-gateway",
+      model: { id: "custom/dead", url: "http://127.0.0.1:9/521", apiKey: "k", api: "chat" },
+      maxRetries: 0,
+      modelSettings: { timeout: { stepMs: 2000 } },
+    },
+    {
+      id: "healthy-backup",
+      model: { id: "custom/ok", url: "http://127.0.0.1:9/ok", apiKey: "k", api: "chat" },
+      maxRetries: 0,
+      modelSettings: { timeout: { stepMs: 2000 } },
+    },
+  ];
+  const run = async (provider: ReturnType<typeof academicModel>[number]) => {
+    calls.push(provider.id);
+    if (provider.id === "dead-gateway") {
+      throw Object.assign(new Error("Origin down"), { statusCode: 521 });
+    }
+    return "ok";
+  };
+  assert.equal(await withAcademicProvider("ai", "test", AbortSignal.timeout(3000), run, providers), "ok");
+  assert.deepEqual(calls, ["dead-gateway", "healthy-backup"]);
+  calls.length = 0;
+  assert.equal(await withAcademicProvider("ai", "test", AbortSignal.timeout(3000), run, providers), "ok");
+  assert.deepEqual(calls, ["healthy-backup"]);
 });
