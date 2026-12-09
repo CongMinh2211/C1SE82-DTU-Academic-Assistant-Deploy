@@ -8,55 +8,101 @@ type FlakeSpec = {
   delay: string;
   drift: string;
   opacity: number;
-  crystal?: boolean;
+  layer: "far" | "mid" | "near";
 };
 
 const PANEL_FLAKES: FlakeSpec[] = [
-  { left: "4%", size: 4, duration: "9.5s", delay: "-1.2s", drift: "16px", opacity: 0.72 },
-  { left: "9%", size: 6, duration: "12.4s", delay: "-5.6s", drift: "-18px", opacity: 0.55, crystal: true },
-  { left: "14%", size: 3, duration: "8.2s", delay: "-3.1s", drift: "12px", opacity: 0.65 },
-  { left: "19%", size: 5, duration: "11.1s", delay: "-7.4s", drift: "-14px", opacity: 0.78 },
-  { left: "24%", size: 4, duration: "10.3s", delay: "-2.0s", drift: "18px", opacity: 0.62 },
-  { left: "29%", size: 7, duration: "13.6s", delay: "-9.1s", drift: "-20px", opacity: 0.48, crystal: true },
-  { left: "34%", size: 3.5, duration: "7.8s", delay: "-4.3s", drift: "10px", opacity: 0.68 },
-  { left: "39%", size: 5, duration: "11.8s", delay: "-6.5s", drift: "22px", opacity: 0.75 },
-  { left: "45%", size: 4, duration: "9.1s", delay: "-0.8s", drift: "-15px", opacity: 0.64 },
-  { left: "50%", size: 6, duration: "13.2s", delay: "-10.2s", drift: "14px", opacity: 0.52, crystal: true },
-  { left: "55%", size: 3, duration: "7.4s", delay: "-2.9s", drift: "-12px", opacity: 0.7 },
-  { left: "60%", size: 5, duration: "10.7s", delay: "-8.3s", drift: "19px", opacity: 0.76 },
-  { left: "65%", size: 4, duration: "9.8s", delay: "-4.7s", drift: "-16px", opacity: 0.6 },
-  { left: "70%", size: 6.5, duration: "12.9s", delay: "-11.1s", drift: "15px", opacity: 0.5, crystal: true },
-  { left: "75%", size: 3.5, duration: "8.6s", delay: "-1.9s", drift: "-11px", opacity: 0.68 },
-  { left: "80%", size: 5, duration: "11.4s", delay: "-6.0s", drift: "17px", opacity: 0.74 },
-  { left: "84%", size: 4, duration: "9.3s", delay: "-3.8s", drift: "-19px", opacity: 0.66 },
-  { left: "88%", size: 6, duration: "13.8s", delay: "-8.9s", drift: "13px", opacity: 0.54, crystal: true },
-  { left: "92%", size: 3.5, duration: "8.0s", delay: "-5.1s", drift: "-14px", opacity: 0.72 },
-  { left: "96%", size: 4.5, duration: "10.5s", delay: "-7.2s", drift: "11px", opacity: 0.64 },
-  { left: "12%", size: 4.5, duration: "10.9s", delay: "-9.7s", drift: "14px", opacity: 0.6 },
-  { left: "62%", size: 4, duration: "8.9s", delay: "-0.4s", drift: "-15px", opacity: 0.68 },
+  // Lớp xa (far): 22 chấm tuyết rất nhỏ, rơi cực chậm, tạo chiều sâu mùa đông.
+  { left: "1%", size: 1.5, duration: "26.5s", delay: "-3.2s", drift: "10px", opacity: 0.38, layer: "far" },
+  { left: "6%", size: 1.8, duration: "29.0s", delay: "-18.4s", drift: "-12px", opacity: 0.44, layer: "far" },
+  { left: "10%", size: 1.4, duration: "24.8s", delay: "-9.5s", drift: "9px", opacity: 0.35, layer: "far" },
+  { left: "15%", size: 1.9, duration: "31.2s", delay: "-22.7s", drift: "-14px", opacity: 0.48, layer: "far" },
+  { left: "19%", size: 1.6, duration: "27.4s", delay: "-5.8s", drift: "13px", opacity: 0.41, layer: "far" },
+  { left: "24%", size: 1.7, duration: "25.6s", delay: "-14.1s", drift: "-9px", opacity: 0.45, layer: "far" },
+  { left: "28%", size: 1.5, duration: "30.4s", delay: "-26.3s", drift: "15px", opacity: 0.36, layer: "far" },
+  { left: "33%", size: 1.9, duration: "28.2s", delay: "-1.9s", drift: "-11px", opacity: 0.50, layer: "far" },
+  { left: "37%", size: 1.4, duration: "24.2s", delay: "-11.8s", drift: "8px", opacity: 0.34, layer: "far" },
+  { left: "42%", size: 1.8, duration: "31.8s", delay: "-20.5s", drift: "-15px", opacity: 0.47, layer: "far" },
+  { left: "46%", size: 1.6, duration: "26.1s", delay: "-7.4s", drift: "11px", opacity: 0.42, layer: "far" },
+  { left: "51%", size: 1.7, duration: "29.5s", delay: "-24.8s", drift: "-13px", opacity: 0.46, layer: "far" },
+  { left: "55%", size: 1.5, duration: "25.0s", delay: "-15.6s", drift: "14px", opacity: 0.39, layer: "far" },
+  { left: "60%", size: 1.9, duration: "30.8s", delay: "-4.1s", drift: "-10px", opacity: 0.52, layer: "far" },
+  { left: "64%", size: 1.4, duration: "27.9s", delay: "-19.2s", drift: "12px", opacity: 0.37, layer: "far" },
+  { left: "69%", size: 1.8, duration: "24.5s", delay: "-8.6s", drift: "-16px", opacity: 0.48, layer: "far" },
+  { left: "73%", size: 1.6, duration: "32.0s", delay: "-27.1s", drift: "9px", opacity: 0.40, layer: "far" },
+  { left: "78%", size: 1.7, duration: "26.8s", delay: "-12.9s", drift: "-12px", opacity: 0.44, layer: "far" },
+  { left: "82%", size: 1.5, duration: "28.7s", delay: "-21.4s", drift: "16px", opacity: 0.38, layer: "far" },
+  { left: "87%", size: 1.9, duration: "25.3s", delay: "-6.3s", drift: "-8px", opacity: 0.49, layer: "far" },
+  { left: "91%", size: 1.6, duration: "30.1s", delay: "-17.0s", drift: "11px", opacity: 0.43, layer: "far" },
+  { left: "96%", size: 1.7, duration: "27.1s", delay: "-23.5s", drift: "-14px", opacity: 0.45, layer: "far" },
+
+  // Lớp giữa (mid): 22 chấm tuyết trắng thanh mảnh, rơi chậm đều.
+  { left: "3%", size: 2.2, duration: "19.4s", delay: "-2.4s", drift: "18px", opacity: 0.68, layer: "mid" },
+  { left: "8%", size: 2.5, duration: "21.8s", delay: "-13.6s", drift: "-20px", opacity: 0.76, layer: "mid" },
+  { left: "12%", size: 2.1, duration: "17.6s", delay: "-7.9s", drift: "15px", opacity: 0.62, layer: "mid" },
+  { left: "17%", size: 2.4, duration: "22.5s", delay: "-18.1s", drift: "-22px", opacity: 0.74, layer: "mid" },
+  { left: "21%", size: 2.3, duration: "18.8s", delay: "-4.7s", drift: "17px", opacity: 0.70, layer: "mid" },
+  { left: "26%", size: 2.6, duration: "20.9s", delay: "-15.2s", drift: "-16px", opacity: 0.80, layer: "mid" },
+  { left: "31%", size: 2.1, duration: "17.2s", delay: "-10.4s", drift: "21px", opacity: 0.64, layer: "mid" },
+  { left: "35%", size: 2.5, duration: "22.9s", delay: "-19.8s", drift: "-18px", opacity: 0.78, layer: "mid" },
+  { left: "40%", size: 2.2, duration: "18.3s", delay: "-1.3s", drift: "14px", opacity: 0.66, layer: "mid" },
+  { left: "44%", size: 2.4, duration: "21.1s", delay: "-12.0s", drift: "-23px", opacity: 0.75, layer: "mid" },
+  { left: "49%", size: 2.6, duration: "19.7s", delay: "-6.8s", drift: "19px", opacity: 0.82, layer: "mid" },
+  { left: "53%", size: 2.1, duration: "22.1s", delay: "-16.5s", drift: "-15px", opacity: 0.60, layer: "mid" },
+  { left: "58%", size: 2.3, duration: "17.9s", delay: "-9.1s", drift: "24px", opacity: 0.72, layer: "mid" },
+  { left: "62%", size: 2.5, duration: "20.4s", delay: "-3.6s", drift: "-19px", opacity: 0.77, layer: "mid" },
+  { left: "67%", size: 2.2, duration: "18.5s", delay: "-14.7s", drift: "16px", opacity: 0.69, layer: "mid" },
+  { left: "71%", size: 2.4, duration: "22.7s", delay: "-20.3s", drift: "-21px", opacity: 0.73, layer: "mid" },
+  { left: "76%", size: 2.6, duration: "19.0s", delay: "-8.2s", drift: "20px", opacity: 0.81, layer: "mid" },
+  { left: "80%", size: 2.1, duration: "21.4s", delay: "-17.6s", drift: "-14px", opacity: 0.63, layer: "mid" },
+  { left: "85%", size: 2.3, duration: "17.4s", delay: "-5.1s", drift: "22px", opacity: 0.71, layer: "mid" },
+  { left: "89%", size: 2.5, duration: "20.1s", delay: "-11.3s", drift: "-17px", opacity: 0.79, layer: "mid" },
+  { left: "94%", size: 2.2, duration: "23.0s", delay: "-19.0s", drift: "15px", opacity: 0.67, layer: "mid" },
+  { left: "99%", size: 2.4, duration: "18.1s", delay: "-7.0s", drift: "-24px", opacity: 0.74, layer: "mid" },
+
+  // Lớp gần (near): 12 hạt tuyết trắng rõ hơn, chao nhẹ nổi bật chiều sâu.
+  { left: "5%", size: 2.9, duration: "15.2s", delay: "-3.8s", drift: "22px", opacity: 0.90, layer: "near" },
+  { left: "13%", size: 3.1, duration: "16.8s", delay: "-11.4s", drift: "-25px", opacity: 0.94, layer: "near" },
+  { left: "22%", size: 2.8, duration: "14.1s", delay: "-6.9s", drift: "19px", opacity: 0.88, layer: "near" },
+  { left: "30%", size: 3.3, duration: "17.4s", delay: "-14.2s", drift: "-28px", opacity: 0.96, layer: "near" },
+  { left: "38%", size: 3.0, duration: "15.7s", delay: "-1.5s", drift: "24px", opacity: 0.92, layer: "near" },
+  { left: "47%", size: 3.2, duration: "16.3s", delay: "-9.8s", drift: "-20px", opacity: 0.95, layer: "near" },
+  { left: "56%", size: 2.8, duration: "13.8s", delay: "-12.6s", drift: "26px", opacity: 0.86, layer: "near" },
+  { left: "65%", size: 3.1, duration: "17.1s", delay: "-4.4s", drift: "-23px", opacity: 0.93, layer: "near" },
+  { left: "74%", size: 2.9, duration: "14.6s", delay: "-10.7s", drift: "21px", opacity: 0.89, layer: "near" },
+  { left: "83%", size: 3.3, duration: "16.5s", delay: "-7.5s", drift: "-27px", opacity: 0.98, layer: "near" },
+  { left: "90%", size: 3.0, duration: "13.5s", delay: "-2.1s", drift: "18px", opacity: 0.91, layer: "near" },
+  { left: "97%", size: 3.2, duration: "15.9s", delay: "-13.3s", drift: "-22px", opacity: 0.95, layer: "near" },
 ];
 
 const COMPOSER_FLAKES: FlakeSpec[] = [
-  { left: "7%", size: 3.5, duration: "4.6s", delay: "-1.1s", drift: "10px", opacity: 0.75 },
-  { left: "18%", size: 5, duration: "5.8s", delay: "-3.2s", drift: "-12px", opacity: 0.65, crystal: true },
-  { left: "31%", size: 3, duration: "4.2s", delay: "-0.6s", drift: "8px", opacity: 0.7 },
-  { left: "44%", size: 4, duration: "5.3s", delay: "-2.5s", drift: "-9px", opacity: 0.72 },
-  { left: "58%", size: 3.5, duration: "4.9s", delay: "-4.0s", drift: "11px", opacity: 0.68 },
-  { left: "71%", size: 5, duration: "6.1s", delay: "-1.8s", drift: "-10px", opacity: 0.62, crystal: true },
-  { left: "83%", size: 3, duration: "4.4s", delay: "-3.6s", drift: "9px", opacity: 0.74 },
-  { left: "93%", size: 4, duration: "5.5s", delay: "-2.1s", drift: "-8px", opacity: 0.7 },
+  { left: "3%", size: 1.6, duration: "13.8s", delay: "-2.4s", drift: "8px", opacity: 0.52, layer: "far" },
+  { left: "9%", size: 2.2, duration: "10.6s", delay: "-6.1s", drift: "-10px", opacity: 0.76, layer: "mid" },
+  { left: "15%", size: 2.7, duration: "9.2s", delay: "-1.3s", drift: "12px", opacity: 0.90, layer: "near" },
+  { left: "22%", size: 1.8, duration: "14.4s", delay: "-9.5s", drift: "-7px", opacity: 0.56, layer: "far" },
+  { left: "28%", size: 2.4, duration: "11.2s", delay: "-4.8s", drift: "11px", opacity: 0.80, layer: "mid" },
+  { left: "35%", size: 1.5, duration: "13.1s", delay: "-11.2s", drift: "-9px", opacity: 0.48, layer: "far" },
+  { left: "41%", size: 2.8, duration: "8.7s", delay: "-3.6s", drift: "14px", opacity: 0.92, layer: "near" },
+  { left: "48%", size: 2.1, duration: "11.9s", delay: "-7.9s", drift: "-8px", opacity: 0.72, layer: "mid" },
+  { left: "54%", size: 1.7, duration: "14.1s", delay: "-5.3s", drift: "6px", opacity: 0.54, layer: "far" },
+  { left: "61%", size: 2.5, duration: "10.1s", delay: "-8.4s", drift: "-13px", opacity: 0.84, layer: "mid" },
+  { left: "67%", size: 2.8, duration: "8.5s", delay: "-2.0s", drift: "10px", opacity: 0.91, layer: "near" },
+  { left: "74%", size: 1.6, duration: "13.4s", delay: "-10.6s", drift: "-6px", opacity: 0.50, layer: "far" },
+  { left: "80%", size: 2.3, duration: "11.5s", delay: "-4.1s", drift: "12px", opacity: 0.78, layer: "mid" },
+  { left: "86%", size: 2.6, duration: "9.5s", delay: "-6.9s", drift: "-11px", opacity: 0.88, layer: "near" },
+  { left: "92%", size: 1.9, duration: "12.8s", delay: "-1.7s", drift: "7px", opacity: 0.60, layer: "far" },
+  { left: "97%", size: 2.2, duration: "10.8s", delay: "-8.9s", drift: "-9px", opacity: 0.74, layer: "mid" },
 ];
 
 function flakeStyle(flake: FlakeSpec): CSSProperties {
   return {
     left: flake.left,
-    width: flake.crystal ? undefined : `${flake.size}px`,
-    height: flake.crystal ? undefined : `${flake.size}px`,
-    fontSize: flake.crystal ? `${flake.size + 4}px` : undefined,
-    opacity: flake.opacity,
+    width: `${flake.size}px`,
+    height: `${flake.size}px`,
     animationDuration: flake.duration,
     animationDelay: flake.delay,
     ["--snow-drift" as string]: flake.drift,
+    ["--snow-opacity" as string]: flake.opacity,
   };
 }
 
@@ -66,11 +112,9 @@ export function ChatSnowfall() {
       {PANEL_FLAKES.map((flake, index) => (
         <span
           key={index}
-          className={flake.crystal ? "snow-flake-crystal" : "snow-flake"}
+          className={`snow-flake snow-${flake.layer}`}
           style={flakeStyle(flake)}
-        >
-          {flake.crystal ? "❄" : null}
-        </span>
+        />
       ))}
     </div>
   );
@@ -83,11 +127,9 @@ export function ComposerSnowCap() {
         {COMPOSER_FLAKES.map((flake, index) => (
           <span
             key={index}
-            className={flake.crystal ? "snow-flake-crystal composer-flake" : "snow-flake composer-flake"}
+            className={`snow-flake snow-${flake.layer} composer-flake`}
             style={flakeStyle(flake)}
-          >
-            {flake.crystal ? "❄" : null}
-          </span>
+          />
         ))}
       </div>
       <svg

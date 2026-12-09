@@ -4526,26 +4526,25 @@ html[data-text-size] .nav-item { width: 100%; min-height: 48px; height: auto; ov
   pointer-events: none;
   z-index: 3;
 }
-.snow-flake,
-.snow-flake-crystal {
+.snow-flake {
   position: absolute;
-  top: -14px;
+  top: -12px;
   pointer-events: none;
   user-select: none;
-  will-change: transform;
+  will-change: transform, opacity;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 0 0.65px rgba(147, 197, 253, 0.58), 0 1px 4px rgba(59, 130, 246, 0.26);
   animation-name: chat-snow-fall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
-.snow-flake {
-  border-radius: 999px;
-  background: radial-gradient(circle, #ffffff 42%, #8cc2ff 100%);
-  box-shadow: 0 0 5px rgba(102, 168, 255, 0.55);
+.snow-flake.snow-far {
+  filter: blur(0.45px);
 }
-.snow-flake-crystal {
-  line-height: 1;
-  color: #5ea2f8;
-  text-shadow: 0 0 4px rgba(130, 185, 255, 0.5);
+.snow-flake.snow-mid,
+.snow-flake.snow-near {
+  filter: none;
 }
 .chat-composer-snow-wrap {
   position: relative;
@@ -4556,7 +4555,7 @@ html[data-text-size] .nav-item { width: 100%; min-height: 48px; height: auto; ov
   left: 10px;
   right: 10px;
   bottom: 100%;
-  height: 42px;
+  height: 52px;
   overflow: hidden;
   pointer-events: none;
   z-index: 2;
@@ -4608,26 +4607,58 @@ html[data-text-size] .nav-item { width: 100%; min-height: 48px; height: auto; ov
 }
 @keyframes chat-snow-fall {
   0% {
-    transform: translate3d(0, -14px, 0) rotate(0deg);
+    opacity: 0;
+    transform: translate3d(0, -12px, 0);
+  }
+  7% {
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(calc(var(--snow-drift, 16px) * 0.25), 6vh, 0);
+  }
+  25% {
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(var(--snow-drift, 16px), 24vh, 0);
   }
   50% {
-    transform: translate3d(var(--snow-drift, 14px), 380px, 0) rotate(180deg);
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(calc(var(--snow-drift, 16px) * -0.45), 50vh, 0);
+  }
+  75% {
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(calc(var(--snow-drift, 16px) * 0.7), 76vh, 0);
+  }
+  91% {
+    opacity: var(--snow-opacity, 0.75);
+    transform: translate3d(calc(var(--snow-drift, 16px) * -0.25), 92vh, 0);
   }
   100% {
-    transform: translate3d(calc(var(--snow-drift, 14px) * -0.4), 820px, 0) rotate(360deg);
+    opacity: 0;
+    transform: translate3d(calc(var(--snow-drift, 16px) * 0.2), 100vh, 0);
   }
 }
 @keyframes composer-snow-drift {
   0% {
-    transform: translate3d(0, -10px, 0) rotate(0deg);
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+  15% {
+    opacity: var(--snow-opacity, 0.8);
+    transform: translate3d(calc(var(--snow-drift, 8px) * 0.35), 8px, 0);
+  }
+  50% {
+    opacity: var(--snow-opacity, 0.8);
+    transform: translate3d(calc(var(--snow-drift, 8px) * -0.4), 28px, 0);
+  }
+  85% {
+    opacity: var(--snow-opacity, 0.8);
+    transform: translate3d(var(--snow-drift, 8px), 50px, 0);
   }
   100% {
-    transform: translate3d(var(--snow-drift, 8px), 52px, 0) rotate(180deg);
+    opacity: 0;
+    transform: translate3d(calc(var(--snow-drift, 8px) * 0.6), 60px, 0);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .snow-flake,
-  .snow-flake-crystal {
+  .snow-flake {
     animation: none;
     display: none;
   }
@@ -4662,11 +4693,23 @@ html[data-theme="dark"] body {
 html[data-theme="dark"] .logo-light { display: none; }
 html[data-theme="dark"] .logo-dark { display: block; }
 html[data-theme="dark"] .dtu-logo { filter: brightness(1.14) contrast(1.04); }
-html[data-theme="dark"] .snow-flake {
-  background: radial-gradient(circle, #ffffff 55%, #bfdbfe 100%);
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.55);
+html[data-theme="dark"] .chat-snowfall::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 160px at 50% 0%, rgba(226, 240, 255, 0.08), transparent 72%);
+  pointer-events: none;
 }
-html[data-theme="dark"] .snow-flake-crystal { color: #dbeafe; }
+html[data-theme="dark"] .snow-flake {
+  background: #ffffff;
+  box-shadow: 0 0 5px rgba(255, 255, 255, 0.72), 0 0 10px rgba(191, 219, 254, 0.32);
+}
+html[data-theme="dark"] .snow-flake.snow-near {
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.92), 0 0 14px rgba(191, 219, 254, 0.52);
+}
+html[data-theme="dark"] .snow-flake.snow-far {
+  box-shadow: 0 0 3px rgba(255, 255, 255, 0.45);
+}
 
 /* Khung ứng dụng: sidebar, thanh trên cùng, menu, hộp hỗ trợ & icon. */
 html[data-theme="dark"] :is(.sidebar, .application-bar, .card, .settings-nav, .dialog, .account-menu, .user-menu, .conversation-panel, .sources-panel) {
