@@ -7,11 +7,11 @@ import { normalize } from "../BE/rag/parser";
 import type { Answer } from "../BE/rag/answer";
 import type { Turn } from "../BE/rag/dialogue";
 
-type Case = { question: string; status: string[]; terms: RegExp[]; sources?: RegExp; marker?: string; expected?: string; reference?: string };
+type Case = { question: string; status: string[]; terms: RegExp[]; forbidden?: RegExp; sources?: RegExp; marker?: string; expected?: string; reference?: string };
 type Usage = { provider: string; model: string; inputTokens: number | null; outputTokens: number | null };
 type Result = {
   id: string; turn: number; question: string; expected?: string; reference?: string; status: string; reason: string; ms: number; evidence: Answer["citations"];
-  checks: Record<string, boolean>; response: string; spans: {stage: string; step: string; ms: number; failed: boolean; error?: string}[]; usage?: Usage[];
+  checks: Record<string, boolean>; response: string; validationErrors?: string[]; spans: {stage: string; step: string; ms: number; failed: boolean; error?: string}[]; usage?: Usage[];
 };
 const independent = (await readFile(new URL("./assistant-eval-independent.txt", import.meta.url), "utf8"))
   .replace(/^\uFEFF?/, "").replace(/^#.*\r?\n/m, "").trim().split(/\r?\n[ \t]*\r?\n/);
@@ -42,10 +42,10 @@ if (new Set(single.map(x=>x.cases[0].question)).size < 100 || new Set(sequences.
   throw new Error("The benchmark requires 100 independent questions and 30 unique multi-turn scenarios.");
 
 const filter = process.env.ASSISTANT_EVAL_FILTER?.split(",");
-const holdout: { id: string; turns: (Record<"question" | "status" | "terms" | "source" | "expected" | "reference", string> & { marker?: string })[] }[] =
+const holdout: { id: string; turns: (Record<"question" | "status" | "terms" | "source" | "expected" | "reference", string> & { marker?: string; forbidden?: string })[] }[] =
   JSON.parse(await readFile(new URL("./assistant-holdout.json", import.meta.url), "utf8"));
 const scenarios = process.env.ASSISTANT_EVAL_HOLDOUT === "1" ? holdout.map(item => ({
-  id: item.id, cases: item.turns.map(turn => ({...expectation(turn.question, turn.status, turn.terms, turn.source, turn.marker), expected: turn.expected, reference: turn.reference})),
+  id: item.id, cases: item.turns.map(turn => ({...expectation(turn.question, turn.status, turn.terms, turn.source, turn.marker), expected: turn.expected, reference: turn.reference, forbidden: turn.forbidden ? new RegExp(turn.forbidden, "i") : undefined})),
 })) : [...single,...sequences];
 const list = scenarios.filter(item => !filter || filter.some(prefix => item.id === prefix || item.id.startsWith(prefix + "-")));
 if (!list.length) throw new Error("No matching benchmark cases");
@@ -75,16 +75,17 @@ async function worker() {
         const checks: Record<string, boolean> = {
           status: item.status.includes(answer.status),
           content: item.terms.every(term => term.test(normalize(answer.content).replace(/\s+/g, " "))),
-          style: !/^(?:Dịch vụ AI|Không thể xử lý câu hỏi)/i.test(answer.content) && answer.content.trim().length > 0,
+          style: !/^(?:Dịch vụ AI|Không thể xử lý câu hỏi|Mình chưa soạn được thư hoàn chỉnh|I couldn't complete the draft)/i.test(answer.content) && answer.content.trim().length > 0,
           markerIntegrity: [...answer.content.matchAll(/\[(\d+)\]/g)].every(([, id]) => answer.citations.some(c => c.id === id)),
         };
         if (item.sources) checks.reference = answer.citations.some(c => item.sources?.test(normalize(c.title)) && c.quote.trim() &&
           (!/^\d+$/.test(item.marker ?? "") || c.page === Number(item.marker)));
+        if (item.forbidden) checks.noInventedDetails = !item.forbidden.test(normalize(answer.content));
         if (item.marker === "edition") checks.exactEdition = answer.citations.some(c => c.url === item.reference);
         if (item.marker === "reuse") checks.reusedPriorSources = prior.length > 0 && JSON.stringify(prior.map(sourceKey)) === JSON.stringify(answer.citations.map(sourceKey));
         if (item.marker === "short") checks.short = answer.content.trim().split(/\s+/).length <= 90;
         return { id: scenario.id, turn: idx + 1, question: item.question, expected: item.expected, reference: item.reference, status: answer.status, reason: answer.reason,
-          ms: Math.round(performance.now() - start), evidence: answer.citations, checks, response: answer.content,
+          ms: Math.round(performance.now() - start), evidence: answer.citations, checks, response: answer.content, validationErrors: answer.validationErrors,
           spans: timing.spans, usage: (timing as { usage?: Usage[] }).usage };
       });
       history.push({ role: "user", content: item.question }, { role: "assistant", content: result.response, status: result.status, citations: result.evidence });

@@ -434,8 +434,8 @@ export function academicEmailDraft(question: string, history: Turn[]) {
 export function editingDraft(question: string, history: Turn[]) {
   const previous = history.findLast(turn => turn.role === "assistant");
   return previous?.status === "conversation" && !previous.citations?.length &&
-    /^\s*(?:\*{0,2})?(?:Tiêu đề|Subject|Kính gửi|Dear)\b/im.test(previous.content) &&
-    /(?:^|[,.;])\s*(?:em |minh )?(?:sua|doi|viet lai|rut gon|bo|them|ngan hon|make it|change|shorten|remove|add)\b/.test(normalize(question));
+    /^\s*(?:\*{0,2})?(?:Tiêu đề|Chủ đề|Subject|Kính gửi|Dear)(?=[:\s*]|$)/im.test(previous.content) &&
+    /(?:^|[,.;])\s*(?:em |minh )?(?:sua|doi|viet lai|rut gon|bo|them|ngan hon|ngan lai|gon lai|make it|change|shorten|remove|add)\b/.test(normalize(question));
 }
 
 // This template uses placeholders only. It can still be shown during a provider outage.
@@ -453,9 +453,11 @@ export function offlineWritingTemplate(question: string, history: Turn[] = []) {
     return "Tiêu đề: Xin hướng dẫn về học phần\n\nKính gửi thầy/cô,\n\nEm muốn nhờ thầy/cô hướng dẫn về tình huống học phần này: “" +
       pastTopic + "”\n\nThầy/cô có thể cho em biết em nên thực hiện bước tiếp theo thế nào không ạ?\n\nEm cảm ơn thầy/cô.\nTrân trọng,\n[Họ tên]";
   if (openingOnly) return (english ? "You could open with\n\n" : "Bạn có thể mở đầu thư như sau\n\n") + opening;
-  return english ? "Suggested email template\n\nSubject: Request for guidance on [topic]\n\n" + opening +
+  // Preserve the student's own request verbatim; the fallback has not understood it well enough to rewrite it.
+  const supplied = question.trim().replace(/[\r\n]+/g, " ").slice(0, 500);
+  return english ? `I couldn't complete the draft. Your request: “${supplied}”\n\nEmail template to complete\n\nSubject: [subject]\n\n` + opening +
     "\n\n[Briefly describe the situation and the specific help you need.]\n\nThank you for your time.\n[Name]" :
-    "Mẫu thư để bạn điền thông tin\n\nTiêu đề: Xin hướng dẫn về [nội dung]\n\n" + opening +
+    `Mình chưa soạn được thư hoàn chỉnh. Yêu cầu bạn đã cung cấp: “${supplied}”\n\nMẫu thư cần điền thêm\n\nTiêu đề: [Nội dung]\n\n` + opening +
     "\n\n[Trình bày ngắn tình huống và câu hỏi cụ thể.]\n\nEm cảm ơn thầy/cô đã dành thời gian hỗ trợ.\nTrân trọng,\n[Họ tên]";
 }
 
@@ -466,6 +468,7 @@ export function shortenMessageDraft(question: string, history: Turn[]) {
   if (!short || !/\b(?:zalo|(?:tin|loi) nhan|sms|chat message)\b/.test(requested)) return;
   const last = history.findLast(turn => turn.role === "assistant");
   if (!last || last.status !== "conversation" || last.citations?.length ||
+      /^(?:Mình chưa soạn được thư hoàn chỉnh|I couldn't complete the draft)/i.test(last.content.trim()) ||
       !/^(?:\*{0,2})?(?:Tiêu đề|Subject|Kính gửi|Dear)\b/im.test(last.content)) return;
   const lines = last.content.split("\n").filter(line => !/^(?:\*{0,2})?(?:(?:Tiêu đề|Subject)(?:\*{0,2}):|(?:Trân trọng|Kind regards|Best regards|Sincerely)[,.]?\s*$|\[(?:Họ tên|Name)\]\s*$|Mẫu thư để bạn điền thông tin$|Suggested email template$)/i.test(line.trim()));
   const message = lines.join("\n").trim().replace(/\n{3,}/g, "\n\n");

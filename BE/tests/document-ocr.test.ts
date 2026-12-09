@@ -36,3 +36,15 @@ test("chuyển tiêu đề điều khoản sang Markdown và giữ số trang PD
     { page: 7, text: "## Điều 5. Quy trình\n\nSinh viên nộp đề nghị đúng thời hạn." },
   ]);
 });
+
+test("chuyển sang dựng ảnh OCR nếu kiểm tra ảnh của trang bị lỗi", async () => {
+  const parser = {
+    getText: async () => ({ total: 1, pages: [{ num: 7, text: "Văn bản gốc trang 7 đã đủ dài để giữ lại" }] }),
+    getImage: async () => { throw new Error("image probe failed"); },
+    getScreenshot: async () => ({ pages: [{ data: new Uint8Array([7]) }] }),
+  };
+  const pages = await extractPdfPages(parser as never, async () => "Chữ OCR từ ảnh trang 7");
+  assert.equal(pages[0].page, 7);
+  assert.equal(pages[0].ocr, true);
+  assert.match(pages[0].text, /Chữ OCR từ ảnh trang 7/);
+});

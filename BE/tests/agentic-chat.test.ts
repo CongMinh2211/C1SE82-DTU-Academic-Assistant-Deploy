@@ -47,7 +47,7 @@ const server = createServer(async (req,res) => {
   } else if (input.ALL_EVIDENCE) {
     out = {complete:true,followUpSafe:true,requirements:[],checks:input.claims?.map((_,index)=>({index,supported:true,reason:"Matches the fixture."}))};
   } else if (input.EVIDENCE) {
-    out = {status:"answered",claims:input.EVIDENCE.map(e=>({text:e.text,evidence:[{sourceId:e.id}]})),followUp:""};
+    out = {status:"answered",claims:input.EVIDENCE.map(e=>({text:e.text,evidence:[{sourceId:e.id,quote:e.text.slice(0,600)}]})),followUp:""};
   } else {
     planCalls++;
     if (input.missingEvidence) correctiveCalls++;

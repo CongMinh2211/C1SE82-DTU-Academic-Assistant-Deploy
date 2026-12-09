@@ -11,12 +11,24 @@ export function conversationMemory(history: Turn[], question: string) {
   const seen = new Set<string>();
   const citedTurns = recent.flatMap((turn, index) => turn.role === "assistant" && turn.citations?.length
     ? [{ turn: index + 1, titles: [...new Set(turn.citations.map(c => c.title))].slice(0, 6) }] : []);
+  const earlierCitedAnswers: { question?: string; answer: string; titles: string[] }[] = [];
+  for (let i = earlier.length - 1; i >= 0 && earlierCitedAnswers.length < 2; i--) {
+    const turn = earlier[i];
+    if (turn.role === "assistant" && turn.status === "answered" && turn.citations?.length) {
+      earlierCitedAnswers.unshift({
+        question: earlier.slice(0, i).findLast(t => t.role === "user")?.content.slice(0, 400),
+        answer: turn.content.slice(0, 1000),
+        titles: [...new Set(turn.citations.map(c => c.title))].slice(0, 6),
+      });
+    }
+  }
+  const earlierCitedAnswer = earlierCitedAnswers.at(-1);
   const ranked = earlier.flatMap((t, index) => {
     if (t.role !== "user" || !t.content.trim()) return [];
     const quote = t.content.trim().slice(0, 400);
     const key = normalize(quote);
     const overlap = [...words(key)].filter(word => relevant.has(word)).length;
-    const profile = /\b(?:toi|em|minh|i am|i study|my programme)\b/.test(key);
+    const profile = /\b(?:toi|em|minh|i am|i study|my programme|k\d{2}|khoa\s*\d{2,4}|nganh|nam\s*[1-6]|hoc dong thoi|hai chuong trinh)\b/.test(key);
     return [{ turn: index + 1, quote, score: overlap + (profile ? 3 : 0) }];
   });
   const earlierUserStatements = ranked.sort((a, b) => b.score - a.score || b.turn - a.turn)
@@ -28,6 +40,8 @@ export function conversationMemory(history: Turn[], question: string) {
     }).slice(0, 9).sort((a, b) => a.turn - b.turn).map(({ turn, quote }) => ({ turn, quote }));
   return {
     earlierUserStatements,
+    earlierCitedAnswer,
+    earlierCitedAnswers,
     latestCatalogCourse: latestCatalogCourse(history),
     citedTurns,
     recent: recent.map(({ role, content, status }, index) => ({

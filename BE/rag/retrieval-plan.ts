@@ -2,6 +2,46 @@ import { normalize } from "./parser";
 import { matchesCapstone, matchesEducationLevel, questionCohorts, retrieve, type Evidence } from "./retrieve";
 import { preferRecentWithinScope, usableForQuestion } from "./source-validity";
 
+// Only exclude a source when both its intake restriction and the cohort's
+// enrollment year are explicitly established by cited/retrieved text or the question.
+export function matchesIntakeScope(
+  source: Evidence,
+  question: string,
+  history: { role: string; citations?: { quote: string }[] }[],
+  evidencePool: { text?: string; title?: string; scope?: string }[] = [],
+) {
+  const enrollmentYears = new Set<number>();
+  const qNorm = normalize(question);
+  for (const match of qNorm.matchAll(/\b(?:khoa tuyen sinh (?:nam )?|tuyen sinh nam )(20\d{2})\b/g)) {
+    enrollmentYears.add(Number(match[1]));
+  }
+  const cohorts = questionCohorts(question);
+  if (cohorts.length === 1) {
+    const k = cohorts[0];
+    const collect = (raw: string) => {
+      const text = normalize(raw);
+      const yearFirst = new RegExp(`\\bkhoa (?:tuyen sinh )?(?:nam )?(20\\d{2})\\s*\\(\\s*k\\s*${k}\\s*\\)`, "g");
+      const cohortFirst = new RegExp(`\\bk\\s*${k}\\b[^.\\n]{0,40}\\bkhoa (?:tuyen sinh )?(?:nam )?(20\\d{2})\\b`, "g");
+      for (const match of text.matchAll(yearFirst)) enrollmentYears.add(Number(match[1]));
+      for (const match of text.matchAll(cohortFirst)) enrollmentYears.add(Number(match[1]));
+    };
+    for (const turn of history) {
+      for (const citation of turn.citations ?? []) collect(citation.quote);
+    }
+    for (const item of evidencePool) {
+      if (item.text) collect(item.text);
+      if (item.title) collect(item.title);
+    }
+  } else if (!enrollmentYears.size) {
+    return true;
+  }
+  if (enrollmentYears.size !== 1) return true;
+  const scope = normalize(source.scope);
+  const restricted = /\bap dung (?:cho )?khoa tuyen sinh nam (20\d{2})\b/.exec(scope);
+  if (!restricted || !/\bkhoa cu theo\b/.test(scope)) return true;
+  return [...enrollmentYears][0] >= Number(restricted[1]);
+}
+
 export async function retrieveFacets(question: string, facets: string[], search = retrieve) {
   const queries = [...new Map([question, ...facets].filter(q => q.trim()).map(q => [normalize(q.trim()), q])).values()].slice(0, 4);
   // retrieve validates its cache against the complete published corpus, including new documents.

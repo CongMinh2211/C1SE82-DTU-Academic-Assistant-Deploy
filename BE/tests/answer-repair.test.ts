@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { groundAnswer, groundingAccepted, draftValidationIssues } from "../../BE/rag/answer";
+import { groundAnswer, groundingAccepted, draftValidationIssues, quoteValidationIssues, restoreEvidenceQuote } from "../../BE/rag/answer";
 import type { Evidence } from "../../BE/rag/retrieve";
 
 const evidence: Evidence[] = [
@@ -25,7 +25,7 @@ const evidence: Evidence[] = [
 const draft = (amount: number, sourceId = "S1") => ({
   status: "answered" as const,
   claims: [
-    { text: `Mức thử nghiệm là ${amount} đơn vị.`, evidence: [{ sourceId }] },
+    { text: `Mức thử nghiệm là ${amount} đơn vị.`, evidence: [{ sourceId, quote: evidence[0].text }] },
   ],
   followUp: "",
 });
@@ -159,7 +159,7 @@ test("invented citation IDs cannot survive a retry or reach a user", async () =>
   );
 });
 
-test("provider failure links useful original evidence without presenting it as an answer", async () => {
+test("provider failure does not attach an unverified generic excerpt", async () => {
   const unofficial: Evidence = {
     ...evidence[0], id: "W1", chunkId: "web-unverified", documentId: "web",
     title: "Mức thử nghiệm", sourceTier: "other",
@@ -167,11 +167,9 @@ test("provider failure links useful original evidence without presenting it as a
   };
   await withProvider([null], async () => {
     const answer = await groundAnswer("Mức thử nghiệm bao nhiêu?", [], [unofficial, ...evidence]);
-    assert.equal(answer.status, "insufficient");
-    assert.equal(answer.reason, "provider_unavailable_sources_shown");
-    assert.equal(answer.citations.length, 1);
-    assert.equal(answer.citations[0].quote, evidence[0].text);
-    assert.match(answer.content, /\[1\]/);
+    assert.equal(answer.status, "error");
+    assert.equal(answer.reason, "provider_unavailable");
+    assert.equal(answer.citations.length, 0);
     assert.doesNotMatch(answer.content, /100 đơn vị/);
     assert.doesNotMatch(answer.content, /999/);
   });
@@ -218,8 +216,8 @@ test("two applicable sources that disagree cannot justify a single asserted amou
   const scoped = {
     status: "answered", followUp: "",
     claims: [
-      { text: "Tài liệu thứ nhất ghi 100 đơn vị.", evidence: [{ sourceId: "S1" }] },
-      { text: "Tài liệu thứ hai ghi 200 đơn vị. Hai nguồn khác nhau về mức áp dụng.", evidence: [{ sourceId: "S1" }, { sourceId: "S2" }] },
+      { text: "Tài liệu thứ nhất ghi 100 đơn vị.", evidence: [{ sourceId: "S1", quote: evidence[0].text }] },
+      { text: "Tài liệu thứ hai ghi 200 đơn vị. Hai nguồn khác nhau về mức áp dụng.", evidence: [{ sourceId: "S1", quote: evidence[0].text }, { sourceId: "S2", quote: conflicting.text }] },
     ],
   };
   await withProvider([draft(100), verdict(false), scoped, { complete: true, followUpSafe: true, requirements: [],
@@ -233,14 +231,96 @@ test("two applicable sources that disagree cannot justify a single asserted amou
     });
 });
 
-test("a missing-evidence draft can show an original published excerpt without verifying its prose", async () => {
+test("a missing-evidence draft does not attach an unverified generic excerpt", async () => {
   const published = { ...evidence[0], mime: "application/pdf", scope: "Phiên bản đã công bố" };
   await withProvider([{ status: "insufficient", claims: [], followUp: "Fake contact 999" }], async calls => {
     const result = await groundAnswer("Mức thử nghiệm bao nhiêu?", [], [published]);
     assert.equal(calls(), 1);
     assert.equal(result.status, "insufficient");
-    assert.match(result.content, /100 đơn vị/);
+    assert.doesNotMatch(result.content, /100 đơn vị/);
     assert.doesNotMatch(result.content, /999/);
-    assert.equal(result.citations[0].quote, published.text);
+    assert.deepEqual(result.citations, []);
+  });
+});
+
+// A cited ID alone cannot hide an invented or out-of-window excerpt.
+test("grounded claims require exact cited passages from the model-visible source", () => {
+  const valid = draft(100);
+  const windows = new Map([["S1", evidence[0].text]]);
+  assert.deepEqual(quoteValidationIssues(valid, evidence, windows), []);
+  assert.deepEqual(quoteValidationIssues({...valid, claims: [{...valid.claims[0], evidence: [{sourceId: "S1", quote: "invented information 999"}]}]}, evidence, windows), ["claim_0:missing_or_invalid_quote"]);
+  assert.deepEqual(quoteValidationIssues(valid, evidence, new Map([["S1", "other passage"]])), ["claim_0:missing_or_invalid_quote"]);
+});
+
+test("abbreviated citations recover the full original passage without dropping qualifications", () => {
+  const original = "Người học đủ điều kiện thứ nhất và phải có xác nhận. Người học đủ điều kiện thứ hai và phải có giấy tờ.";
+  const abbreviated = "Người học đủ điều kiện thứ nhất...Người học đủ điều kiện thứ hai";
+  assert.equal(restoreEvidenceQuote(abbreviated, original), original.slice(0, original.indexOf(" và phải có giấy tờ.")));
+  assert.equal(restoreEvidenceQuote(abbreviated + "...", original), original);
+  assert.equal(restoreEvidenceQuote("Người học đủ điều kiện thứ nhất...nội dung không tồn tại", original), undefined);
+  assert.equal(restoreEvidenceQuote("Người học đủ điều kiện thứ hai...Người học đủ điều kiện thứ nhất", original), undefined);
+  assert.equal(restoreEvidenceQuote("Người học đủ điều kiện thứ nhất...Người học đủ điều kiện thứ hai", "Người học đủ điều kiện thứ nhất" + "x".repeat(2100) + "Người học đủ điều kiện thứ hai"), undefined);
+});
+
+test("a fabricated excerpt is repaired before the answer is verified and shown", async () => {
+  const bad = { ...draft(100), claims: [{ ...draft(100).claims[0], evidence: [{ sourceId: "S1", quote: "Mức thử nghiệm có căn cứ: 999 đơn vị." }] }] };
+  await withProvider([bad, draft(100), verdict(true)], async calls => {
+    const answer = await groundAnswer("Mức thử nghiệm bao nhiêu?", [], evidence);
+    assert.equal(calls(), 3);
+    assert.equal(answer.status, "answered");
+    assert.equal(answer.citations[0].quote, evidence[0].text);
+    assert.doesNotMatch(answer.content, /999/);
+    assert.ok(answer.validationErrors?.includes("claim_0:missing_or_invalid_quote"));
+  });
+});
+
+test("provider failure attaches matching original PDF article when section and intake scope fit", async () => {
+  const article18: Evidence = {
+    ...evidence[0],
+    id: "S1",
+    chunkId: "qd300-art18",
+    documentId: "QD300",
+    revisionId: "qd300-v1",
+    mime: "application/pdf",
+    title: "Quyết định 300/QĐ-ĐHDT",
+    section: "Điều 18. Học cùng lúc hai chương trình",
+    scope: "Áp dụng từ khóa tuyển sinh năm 2021.",
+    text: "Điều 18. Học cùng lúc hai chương trình\nSinh viên có điểm trung bình tích lũy đạt từ 2.68 trở lên được đăng ký học đồng thời.",
+  };
+  const article21_2026: Evidence = {
+    ...article18,
+    id: "S2",
+    chunkId: "qc2026-art21",
+    documentId: "QC2026",
+    revisionId: "qc2026-v1",
+    title: "Quy chế 2026",
+    section: "Điều 21. Học cùng lúc hai chương trình",
+    scope: "Áp dụng cho khóa tuyển sinh năm 2026; khóa cũ theo quy chế tại thời điểm tuyển sinh.",
+    text: "Điều 21. Học cùng lúc hai chương trình\nQuy định riêng cho khóa 2026.",
+  };
+  const history = [{
+    role: "assistant" as const,
+    content: "Đã kiểm tra khóa tuyển sinh.",
+    citations: [{
+      id: "1",
+      chunkId: "k29-info",
+      documentId: "K29",
+      revisionId: "k29-v1",
+      title: "Hướng dẫn nhập học K29",
+      version: 1,
+      page: 1,
+      pageEnd: 1,
+      section: "Khóa tuyển sinh",
+      scope: "K29",
+      quote: "Tân sinh viên Khóa 2023 (K29)",
+    }],
+  }];
+  await withProvider([null], async () => {
+    const answer = await groundAnswer("Điều kiện học đồng thời hai chương trình cho K29 là gì?", history, [article21_2026, article18]);
+    assert.equal(answer.status, "insufficient");
+    assert.equal(answer.reason, "provider_unavailable_sources_shown");
+    assert.equal(answer.citations.length, 1);
+    assert.equal(answer.citations[0].documentId, "QD300");
+    assert.match(answer.content, /Điều 18\. Học cùng lúc hai chương trình/);
   });
 });

@@ -136,6 +136,7 @@
         "terms": "thu tu;kham",
         "source": "",
         "expected": "Đổi sang thứ Tư, giữ lý do khám, bỏ thứ Hai cũ.",
+        "forbidden": "thu hai|da gui|truoc day.*gui",
         "reference": "Đối chiếu dữ kiện người dùng và lịch sử của kịch bản; không suy diễn quy định."
       }
     ]

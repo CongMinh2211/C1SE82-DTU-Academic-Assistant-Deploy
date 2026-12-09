@@ -216,18 +216,20 @@ export function focusedEvidenceText(source: Evidence, question: string, limit = 
 export function withPageContext(
   anchors: Evidence[],
   pagesByRevision: Map<string, SourcePage[]>,
-  article?: string,
+  requestedArticle?: string | ((anchor: Evidence) => string | undefined),
 ): Evidence[] {
   const seen = new Set<string>();
   let characters = 0;
   const articles = new Map<string, ReturnType<typeof publishedArticle>>();
   const result: Evidence[] = [];
   for (const anchor of anchors) {
+    const article = typeof requestedArticle === "function" ? requestedArticle(anchor) : requestedArticle;
     const tableRow = isTableExcerpt(anchor.text);
     const sourcePages = pagesByRevision.get(anchor.revisionId) || [];
     if (article && !tableRow) {
-      if (!articles.has(anchor.revisionId)) articles.set(anchor.revisionId, publishedArticle(sourcePages, article));
-      const section = articles.get(anchor.revisionId);
+      const articleKey = anchor.revisionId + ":" + article;
+      if (!articles.has(articleKey)) articles.set(articleKey, publishedArticle(sourcePages, article));
+      const section = articles.get(articleKey);
       if (section && anchor.page <= section.pageEnd && anchor.pageEnd >= section.page) {
         const key = anchor.revisionId + ":article:" + article;
         if (!seen.has(key)) {
@@ -320,6 +322,9 @@ export function documentEvidenceWords(text: string) {
 
 const searchStopWords = new Set("la gi em toi the and can what how cho cua bao nhieu xin minh duoc voi".split(" "));
 
+export const concurrentStudyQuery = /\b(?:hoc (?:cung luc|dong thoi) (?:(?:hai|2) )?(?:nganh|chuong trinh)|hoc them (?:mot )?(?:nganh|chuong trinh)|chuong trinh thu hai|song bang|hai van bang)\b/;
+export const concurrentStudyHeading = /^dieu \d+\.\s*hoc (?:cung luc|dong thoi) (?:hai|2) chuong trinh\b/;
+
 function searchTerms(query: string) {
   return [...new Set(query.match(/[a-z0-9]{2,}/g) ?? [])].filter(term => !searchStopWords.has(term)).slice(0, 36);
 }
@@ -403,6 +408,10 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
   })).filter((source) => source.name).sort((a, b) => b.name.length - a.name.length).slice(0, 2);
   const namedRevisions = new Set(named.map((source) => source.revision));
   const lexicalSearch = lexicalCandidates(terms, active, 100, "lexical_sql");
+  const concurrentStudy = concurrentStudyQuery.test(normalize(question));
+  const policySearch = concurrentStudy
+    ? lexicalCandidates(["hoc cung luc hai chuong trinh", "chuong trinh thu hai"], active, 25, "policy_phrase_sql")
+    : Promise.resolve([]);
   const namedFacets = named.length === 1 ? normalize(question).split(/[?;]+/)
     .map(part => documentEvidenceWords(titleWords(part).replace(named[0].name, "")).trim())
     .filter(part => searchTerms(part).length >= 3).slice(0, 3) : [];
@@ -422,7 +431,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
             filter: { revisionId: { $in: active } },
           }),
         ));
-  const [lexical, semantic, scoped] = await Promise.all([lexicalSearch, semanticSearch.catch(() => []), scopedSearch]);
+  const [lexical, semantic, scoped, policy] = await Promise.all([lexicalSearch, semanticSearch.catch(() => []), scopedSearch, policySearch]);
   // Cộng điểm theo thứ hạng; hai bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
   const scores = new Map<string, number>();
   lexical.forEach((r, i) => scores.set(r.id, 1 / (40 + i)));
@@ -433,6 +442,8 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
   });
   for (const shortlist of scoped)
     shortlist.forEach(({ id }, i) => scores.set(id, Math.max(scores.get(id) || 0, 1 / (70 + i))));
+  const policyIds = new Set(policy.map(({ id }) => id));
+  for (const id of policyIds) if (!scores.has(id)) scores.set(id, 1 / 70);
   const semanticScores = new Map(semantic.map((r) => [r.id, r.score]));
   const candidates: Evidence[] = [];
   // Ghép điểm hai cách tìm, rồi đọc lại các đoạn thuộc phiên bản đang hoạt động.
@@ -486,7 +497,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       continue;
     // Đoạn ít từ trùng cần điểm ngữ nghĩa cao hơn để giảm nguồn không liên quan.
     const lexicalHits = terms.filter((t) => c.search_text.includes(t)).length;
-    if (!namedSource && lexicalHits < 2 && (semanticScores.get(chunkId) || 0) < 0.81) continue;
+    if (!namedSource && !policyIds.has(chunkId) && lexicalHits < 2 && (semanticScores.get(chunkId) || 0) < 0.81) continue;
     const rowCode = c.text
       .split("\n")
       .find((line) => /^\d+\s*\|/.test(line))
@@ -520,6 +531,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       mime: c.mime,
       namedDocument: namedSource,
       score: score + exactBoost + (!isTableExcerpt(c.text) && !namedPage ? Math.min(0.02, webRelevance(c.text, question) * 0.0008) : 0) + (namedPage ? 0.14 : namedSource ? 0.06 : 0)
+        + (concurrentStudy && concurrentStudyHeading.test(normalize(c.section)) ? 0.08 : 0)
         + (lexicalHits >= 2 && c.mime === "application/pdf" ? 0.004 : 0)
         + (sourceValidityAt(validity(c), today) === "current" ? 0.006 : 0),
       ...validity(c),
@@ -600,13 +612,15 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
         text: continuation.text,
       });
   }
+  const articleByAnchor = (item: Evidence) => article || (concurrentStudy && concurrentStudyHeading.test(normalize(item.section))
+    ? normalize(item.section).match(/^dieu (\d+)\./)?.[1] : undefined);
   const parents = await timeChatStage("search", "parent_pages_sql", () => documentPages(
     chosen.filter(item => !isTableExcerpt(item.text)).map(item => ({
-      revisionId: item.revisionId, first: article ? Math.max(1, item.page - 1) : item.page,
-      last: article ? item.pageEnd + 3 : item.pageEnd,
+      revisionId: item.revisionId, first: articleByAnchor(item) ? Math.max(1, item.page - 1) : item.page,
+      last: articleByAnchor(item) ? item.pageEnd + 3 : item.pageEnd,
     })),
   ));
-  return withPageContext(chosen, parents, article).map((c, i) => ({
+  return withPageContext(chosen, parents, articleByAnchor).map((c, i) => ({
     ...c,
     id: `S${i + 1}`,
   }));

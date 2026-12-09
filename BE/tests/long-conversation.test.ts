@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { Turn } from "../rag/dialogue";
+
+process.env.APP_DATA_DIR = await mkdtemp(path.join(tmpdir(), "dtu-long-conv-test-"));
+process.env.DATABASE_URL = "";
+process.env.RAG_LEXICAL_ONLY = "true";
+for (const key of ["OPENAI_API_KEY", "GEMINI_API_KEY", "XKIRO_API_KEY"]) delete process.env[key];
+
+const { db } = await import("../sqlite");
+const { answerQuestion } = await import("../rag/answer");
+const { academicModel } = await import("../rag/model");
+const { conversationMemory } = await import("../rag/conversation-memory");
+const { normalize } = await import("../rag/parser");
+
+const database = db();
+
+function publish(id: string, title: string, section: string, scope: string, text: string) {
+  database.prepare("INSERT INTO documents(id,title,topic,source_kind,active_revision,created_at,updated_at) VALUES(?,?,?,'upload',?,'2024','2024')")
+    .run(id, title, "Quy chế", id);
+  database.prepare("INSERT INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,status,created_at,effective_from,effective_until) VALUES(?,?,1,?,'doc.pdf','application/pdf',?,?,'published','2024','2024-01-01','2099-12-31')")
+    .run(id, id, id, title, scope);
+  database.prepare("INSERT INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES(?,?,?,18,18,?,?,?,'{}')")
+    .run(id, id, id, section, text, normalize(title + " " + section + " " + text));
+  database.prepare("INSERT INTO chunks_fts(id,text) VALUES(?,?)").run(id, normalize(title + " " + section + " " + text));
+}
+
+publish(
+  "QD300",
+  "Quyết định 300/QĐ-ĐHDT",
+  "Điều 18. Học cùng lúc hai chương trình",
+  "Áp dụng từ khóa tuyển sinh năm 2021.",
+  "Điều 18. Học cùng lúc hai chương trình. Sinh viên đạt điểm trung bình tích lũy đạt từ 2.68 trở lên và tỷ lệ tín chỉ chưa đạt dưới 10%.",
+);
+publish(
+  "QC2026",
+  "Quy chế đào tạo trình độ đại học 2026",
+  "Điều 21. Học cùng lúc hai chương trình",
+  "Áp dụng cho khóa tuyển sinh năm 2026; khóa cũ theo quy chế tại thời điểm tuyển sinh.",
+  "Điều 21. Học cùng lúc hai chương trình. Áp dụng riêng cho khóa tuyển sinh năm 2026.",
+);
+publish(
+  "K29INFO",
+  "Thông báo nhập học K29",
+  "Khóa tuyển sinh",
+  "Thông báo nhập học K29.",
+  "Tân sinh viên Khóa 2023 (K29) nhập học đại học chính quy.",
+);
+
+type Payload = {
+  question?: string;
+  EVIDENCE?: { id: string; title: string; text: string }[];
+  ALL_EVIDENCE?: unknown;
+  claims?: unknown[];
+};
+
+const capturedEvidenceTitles: string[][] = [];
+const server = createServer(async (req, res) => {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  const messages = JSON.parse(raw).messages;
+  const user = messages.findLast((m: { role: string }) => m.role === "user");
+  const content = typeof user?.content === "string" ? user.content : user?.content?.[0]?.text;
+  let input: Payload = {};
+  try { input = JSON.parse(content); } catch { /* ignore */ }
+  let out: unknown;
+  if (input.ALL_EVIDENCE) {
+    out = {
+      complete: true,
+      followUpSafe: true,
+      requirements: [],
+      checks: input.claims?.map((_, index) => ({ index, supported: true, reason: "Matches evidence." })),
+    };
+  } else if (input.EVIDENCE) {
+    capturedEvidenceTitles.push(input.EVIDENCE.map(e => e.title));
+    const qd = input.EVIDENCE.find(e => e.title.includes("300")) ?? input.EVIDENCE[0];
+    out = {
+      status: "answered",
+      claims: [{ text: `Theo nguồn đối chiếu: ${qd.text.slice(0, 120)}`, evidence: [{ sourceId: qd.id, quote: qd.text }] }],
+      followUp: "",
+    };
+  } else if (input.question?.includes("myDTU")) {
+    out = {
+      mode: "lookup",
+      relation: "new",
+      tool: "documents",
+      reply: "",
+      context: { topic: "myDTU", cohort: "", major: "", program: "", academicYear: "" },
+      resolvedQuestion: "Cách đăng ký học phần trên myDTU",
+      searchQueries: ["đăng ký học phần myDTU"],
+    };
+  } else {
+    const update = input.question?.includes("2,8");
+    out = {
+      mode: "support",
+      relation: update ? "update" : "continue",
+      tool: "documents",
+      reply: "",
+      context: { topic: "học đồng thời", cohort: "K29", major: "Marketing", program: "", academicYear: "" },
+      resolvedQuestion: update ? "Điểm tích lũy 2,8 có đạt điều kiện học đồng thời không?" : "Điểm tích lũy 2,6 có đạt điều kiện học đồng thời không?",
+      searchQueries: ["học cùng lúc hai chương trình"],
+    };
+  }
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(JSON.stringify({
+    id: "lc-test",
+    object: "chat.completion",
+    created: 1,
+    model: "fixture",
+    choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(out) }, finish_reason: "stop" }],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+  }));
+});
+
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const addr = server.address();
+if (!addr || typeof addr === "string") throw new Error("No test port");
+process.env.SAVEGATE_API_KEY = "fixture";
+process.env.SAVEGATE_MODEL = "fixture";
+process.env.SAVEGATE_BASE_URL = `http://127.0.0.1:${addr.port}/v1`;
+
+test.after(async () => {
+  server.closeAllConnections();
+  server.close();
+  database.close();
+  await rm(process.env.APP_DATA_DIR!, { recursive: true, force: true });
+});
+
+test("long conversation preserves early K29 profile, recovers valid prior evidence past error/wrong-scope turns, and handles updates", async () => {
+  const qdQuote = "Điểm trung bình tích lũy đạt từ 2.68 trở lên";
+  const k29Quote = "Tân sinh viên Khóa 2023 (K29)";
+  const longHistory: Turn[] = [
+    { role: "user", content: "Em học K29 ngành Hệ thống thông tin quản lý, muốn học đồng thời Marketing." },
+    {
+      role: "assistant",
+      status: "answered",
+      content: "Quyết định 300 yêu cầu điểm từ 2,68 [1].",
+      citations: [
+        { id: "1", chunkId: "QD300", documentId: "QD300", revisionId: "QD300", title: "Quyết định 300/QĐ-ĐHDT", version: 1, page: 18, pageEnd: 18, section: "Điều 18", scope: "Áp dụng từ khóa tuyển sinh năm 2021.", quote: qdQuote },
+        { id: "2", chunkId: "K29INFO", documentId: "K29INFO", revisionId: "K29INFO", title: "Thông báo nhập học K29", version: 1, page: 1, pageEnd: 1, section: "Khóa tuyển sinh", scope: "Thông báo nhập học K29.", quote: k29Quote },
+      ],
+    },
+  ];
+  for (let i = 0; i < 6; i++) {
+    longHistory.push({ role: "user", content: `Trao đổi thêm lượt ${i}` }, { role: "assistant", status: "answered", content: "Ghi nhận." });
+  }
+  // Insert a wrong-scope 2026 turn followed by an error turn before the follow-up.
+  longHistory.push(
+    { role: "user", content: "Xem lại giúp em" },
+    {
+      role: "assistant",
+      status: "answered",
+      content: "Theo quy chế 2026 [1].",
+      citations: [
+        { id: "1", chunkId: "QC2026", documentId: "QC2026", revisionId: "QC2026", title: "Quy chế đào tạo trình độ đại học 2026", version: 1, page: 21, pageEnd: 21, section: "Điều 21", scope: "Áp dụng cho khóa tuyển sinh năm 2026; khóa cũ theo quy chế tại thời điểm tuyển sinh.", quote: "Áp dụng riêng cho khóa tuyển sinh năm 2026." },
+      ],
+    },
+    { role: "user", content: "kiểm tra lại" },
+    { role: "assistant", status: "error", content: "Dịch vụ AI tạm thời gián đoạn." },
+  );
+
+  const mem = conversationMemory(longHistory, "em 2,6 thì sao");
+  assert.ok(mem.earlierUserStatements.some(s => s.quote.includes("K29")));
+  assert.ok(mem.earlierCitedAnswers.some(a => a.titles.some(t => t.includes("300"))));
+
+  capturedEvidenceTitles.length = 0;
+  const ans1 = await answerQuestion("em 2,6 thì sao", longHistory, false, AbortSignal.timeout(15000), true);
+  assert.equal(ans1.status, "answered");
+  assert.ok(capturedEvidenceTitles.at(-1)?.some(t => t.includes("300")));
+  assert.ok(!capturedEvidenceTitles.at(-1)?.some(t => t.includes("2026")));
+
+  capturedEvidenceTitles.length = 0;
+  const ans2 = await answerQuestion("còn nếu em được 2,8 thì sao", longHistory, false, AbortSignal.timeout(15000), true);
+  assert.equal(ans2.status, "answered");
+  assert.ok(capturedEvidenceTitles.at(-1)?.some(t => t.includes("300")));
+  assert.ok(!capturedEvidenceTitles.at(-1)?.some(t => t.includes("2026")));
+
+  capturedEvidenceTitles.length = 0;
+  await answerQuestion("Đổi chủ đề nhé, làm sao đăng ký học phần trên myDTU?", longHistory, false, AbortSignal.timeout(15000), true);
+  assert.ok(!capturedEvidenceTitles.at(-1)?.some(t => t.includes("300")));
+});
+
+test("academicModel keeps direct provider first and appends configured gateways as fallback", () => {
+  const oldGemini = process.env.GEMINI_API_KEY;
+  const oldSavegate = process.env.SAVEGATE_API_KEY;
+  const oldXkiro = process.env.XKIRO_API_KEY;
+  const oldDisable = process.env.AI_DISABLE_GATEWAY_FALLBACK;
+  process.env.GEMINI_API_KEY = "test-gemini";
+  process.env.SAVEGATE_API_KEY = "test-savegate";
+  process.env.XKIRO_API_KEY = "test-xkiro";
+  delete process.env.AI_DISABLE_GATEWAY_FALLBACK;
+  try {
+    const ids = academicModel().map(p => p.id);
+    assert.equal(ids[0], "gemini");
+    assert.ok(ids.includes("savegate"));
+    assert.ok(ids.includes("xkiro"));
+    process.env.AI_DISABLE_GATEWAY_FALLBACK = "true";
+    assert.deepEqual(academicModel().map(p => p.id), ["gemini"]);
+  } finally {
+    if (oldGemini === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldGemini;
+    if (oldSavegate === undefined) delete process.env.SAVEGATE_API_KEY; else process.env.SAVEGATE_API_KEY = oldSavegate;
+    if (oldXkiro === undefined) delete process.env.XKIRO_API_KEY; else process.env.XKIRO_API_KEY = oldXkiro;
+    if (oldDisable === undefined) delete process.env.AI_DISABLE_GATEWAY_FALLBACK; else process.env.AI_DISABLE_GATEWAY_FALLBACK = oldDisable;
+  }
+});

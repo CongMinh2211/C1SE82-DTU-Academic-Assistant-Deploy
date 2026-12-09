@@ -161,6 +161,30 @@ test("a compact draft can become a chat message without losing details in a prov
   assert.equal(shortenMessageDraft("có quy định nào về điểm không?", [old]), undefined);
 });
 
+test("a request to shorten a previous email with a subject heading stays a writing task", async () => {
+  const { editingDraft } = await import("../rag/email-context");
+  const history: Turn[] = [{ role: "assistant", status: "conversation", content: "Dưới đây là email.\n\n**Chủ đề:** Xin tư vấn\n\nKính gửi thầy,\nEm muốn hỏi về chương trình học." }];
+  assert.equal(editingDraft("Ngắn lại để gửi Zalo cho thầy nhé", history), true);
+  assert.equal(editingDraft("Học phí năm tới bao nhiêu?", history), false);
+});
+
+test("an incomplete offline email template retains the user's request and is not presented as a finished draft", async () => {
+  const { offlineWritingTemplate, shortenMessageDraft } = await import("../rag/email-context");
+  const question = "Nhờ viết email xin giảng viên cho em nghỉ thứ Hai vì có buổi khám";
+  const fallback = offlineWritingTemplate(question)!;
+  assert.match(fallback, /chưa soạn được thư hoàn chỉnh/);
+  assert.ok(fallback.includes(question));
+  assert.equal(shortenMessageDraft("ngắn lại để gửi Zalo", [{ role: "assistant", status: "conversation", content: fallback }]), undefined);
+});
+
+test("revising a draft cannot invent that a previous message was sent", async () => {
+  const { reviewDialogue } = await import("../rag/intent");
+  const result = await reviewDialogue("Sửa ngày trong thư sang thứ Tư", "Trước đây em đã gửi thư xin nghỉ.", undefined,
+    [{ role: "user", content: "Viết giúp em email xin nghỉ học" }], "study_support");
+  assert.equal(result.allowed, false);
+  assert.match(result.reason, /sent or submitted/);
+});
+
 test("a writing draft cannot state an uncited university rule as confirmation", async () => {
   const { reviewDialogue } = await import("../rag/intent");
   const result = await reviewDialogue("Viết email xin hướng dẫn", "Theo hướng dẫn chung, trường cho phép đổi môn.", undefined, [], "study_support");

@@ -75,8 +75,8 @@ export function academicModel() {
     gemini();
     openai();
   }
-  // Giữ cấu hình cũ nếu chưa thiết lập nhà cung cấp trực tiếp nào.
-  if (!providers.length) {
+  // Thêm cổng dự phòng nếu đã cấu hình, trừ khi tắt rõ ràng qua biến môi trường.
+  if (process.env.AI_DISABLE_GATEWAY_FALLBACK !== "true") {
     const key = process.env.SAVEGATE_API_KEY;
     const url = process.env.SAVEGATE_BASE_URL || "https://api.savegate.ai/v1";
     const model = process.env.SAVEGATE_MODEL || "gpt-5.4";
@@ -84,7 +84,7 @@ export function academicModel() {
       ?? (model === "qwen/qwen3.8-max:free" ? "qwen/qwen3.5-flash:free" : "");
     const backupGateway = () => add("xkiro", process.env.XKIRO_API_KEY,
       process.env.XKIRO_MODEL?.trim() || "qwen/qwen3.7-flash:free", "https://api.xkiro.com/v1");
-    const preferXkiro = process.env.AI_PRIMARY_PROVIDER !== "savegate";
+    const preferXkiro = !providers.length && process.env.AI_PRIMARY_PROVIDER !== "savegate";
     if (preferXkiro) backupGateway();
     if (fast && fast !== model) add("savegate-fast", key, fast, url, 8000);
     add("savegate", key, model, url, 12000);
@@ -140,7 +140,7 @@ export async function withAcademicProvider<T>(
   for (const [index, provider] of availableProviders.entries()) {
     phase.throwIfAborted();
     const available = remainingModelTime(phase);
-    const share = index === availableProviders.length - 1 ? 1 : 0.8;
+    const share = index === availableProviders.length - 1 ? 1 : 0.65;
     const stepLimit = availableProviders.length === 1 && provider.id === "savegate"
       ? Math.max(provider.modelSettings.timeout.stepMs, 8500) : provider.modelSettings.timeout.stepMs;
     const attempt = modelDeadline(Math.min(stepLimit, available * share), phase);

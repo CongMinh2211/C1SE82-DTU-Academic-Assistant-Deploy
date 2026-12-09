@@ -45,6 +45,16 @@ export async function recognizeImage(image: Uint8Array): Promise<string> {
   });
 }
 
+function withTimeout<T>(task: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    task.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
 // Chỉ OCR trang thiếu chữ hoặc chứa ảnh lớn; giữ số trang PDF thật để dẫn nguồn.
 export async function extractPdfPages(parser: Parser, recognize = recognizeImage): Promise<SourcePage[]> {
   const result = await parser.getText();
@@ -54,14 +64,29 @@ export async function extractPdfPages(parser: Parser, recognize = recognizeImage
   // Xử lý từng trang riêng để giữ đúng số trang phục vụ trích dẫn về sau.
   for (const page of result.pages) {
     const original = page.text.trim();
-    // Bỏ bước giải mã ảnh nhúng khi đã biết trang là bản scan.
-    const needsOcr = original.length < 25 || (await parser.getImage({
-      partial: [page.num], imageThreshold: 160, imageBuffer: false, imageDataUrl: false,
-    })).pages.some((p) => p.images.length > 0);
+    // Bỏ bước giải mã ảnh nhúng khi đã biết trang là bản scan; đặt timeout nếu thư viện PDF bị treo.
+    let hasLargeImage = false;
+    if (original.length >= 25) {
+      try {
+        const probe = await withTimeout(
+          parser.getImage({ partial: [page.num], imageThreshold: 160, imageBuffer: false, imageDataUrl: false }),
+          8000,
+          `Hết thời gian kiểm tra ảnh trang ${page.num}.`,
+        );
+        hasLargeImage = probe.pages.some((p) => p.images.length > 0);
+      } catch {
+        hasLargeImage = true;
+      }
+    }
+    const needsOcr = original.length < 25 || hasLargeImage;
     if (!needsOcr) { pages.push({ page: page.num, text: pdfMarkdown(page.text) }); continue; }
     // Giới hạn số trang OCR cho mỗi tài liệu để tránh một tệp chiếm worker quá lâu.
     if (++ocrPages > 80) throw new Error("Tài liệu vượt giới hạn 80 trang cần OCR; hãy chia nhỏ tài liệu.");
-    const rendered = await parser.getScreenshot({ partial: [page.num], desiredWidth: 1800, imageBuffer: true, imageDataUrl: false });
+    const rendered = await withTimeout(
+      parser.getScreenshot({ partial: [page.num], desiredWidth: 1800, imageBuffer: true, imageDataUrl: false }),
+      20000,
+      `Hết thời gian dựng ảnh trang ${page.num}.`,
+    );
     if (!rendered.pages[0]?.data?.length) throw new Error(`Không thể đọc ảnh trang ${page.num}.`);
     const scanned = await recognize(rendered.pages[0].data);
     // Tránh bỏ sót chữ nằm trong hình khi trang đã có một phần văn bản gốc.
