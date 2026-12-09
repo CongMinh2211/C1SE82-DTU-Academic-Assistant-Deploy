@@ -100,17 +100,17 @@ export async function courseExamAnswer(examQuestion: string, web: boolean, signa
 }
 
 export async function knownAnswer(question: string, history: Turn[], web: boolean, signal: AbortSignal | undefined,
-  accountName: string | undefined, gradeDraftHistory: Turn[]): Promise<Answer | undefined> {
+  accountName: string | undefined, gradeDraftHistory: Turn[], aiAgentActive = false): Promise<Answer | undefined> {
   const quickReply = quickConversation(question);
   if (quickReply) return {
     content: quickReply, status: "conversation", citations: [], retrieval: [],
     reason: "conversational", webStatus: "not_needed",
   };
   const english = isEnglish(question);
-  const retake = reviewedRetake(question, history);
+  const retake = aiAgentActive ? null : reviewedRetake(question, history);
   if (retake) return retake;
   const faqQuestion = faqExplanationQuestion(question, history);
-  if (asksForPreviousExample(question)) {
+  if (!aiAgentActive && asksForPreviousExample(question)) {
     const anchor = substantiveAcademicQuestions(history).at(-1);
     const example = anchor && reviewedDtuAnswer(anchor, undefined, "example");
     if (example) return example;
@@ -149,7 +149,7 @@ export async function knownAnswer(question: string, history: Turn[], web: boolea
       content: "Ví dụ minh họa: nếu mục tên hiển thị trong hồ sơ ghi **Nguyễn Văn A**, bạn hỏi “Tôi tên gì?” thì mình sẽ đọc tên **Nguyễn Văn A** từ hồ sơ.",
     };
   }
-  const creditScope = history.length ? null : creditScopeAnswer(question);
+  const creditScope = aiAgentActive || history.length ? null : creditScopeAnswer(question);
   if (creditScope) return creditScope;
   const form = registrationFormContext(question, history);
   if (form === "html" || form === "html-page") return {
@@ -159,55 +159,58 @@ export async function knownAnswer(question: string, history: Turn[], web: boolea
   if (form) {
     const source = reviewedDtuAnswer("mẫu đăng ký học phần");
     if (source && form === "course-details") return { ...source, content: courseRegistrationFormDetails };
-    if (source) return form === "course-pdf" ? source : {
+    if (source) return form === "course-pdf" ? (aiAgentActive ? undefined : source) : {
       ...source, content: registrationFormHtml(true), reason: "html_form_draft",
     };
   }
-  const examReview = reviewedExamFollowUp(question, history);
-  if (examReview) return examReview;
   const previousAcademicQuestion = substantiveAcademicQuestions(history).at(-1);
-  const termSchedule = semesterExamOverview(question, previousAcademicQuestion);
-  if (termSchedule) return termSchedule;
-  const capstoneDefense = reviewedCapstoneDefense(question, history);
-  if (capstoneDefense) return capstoneDefense;
-  const examSchedule = await reviewedGraduationExamSchedule(question, previousAcademicQuestion);
-  if (examSchedule) return examSchedule;
-  const thesisCase = reviewedThesisCase(question, previousAcademicQuestion);
-  if (thesisCase) return thesisCase;
-  if (previousUser && /^nop (?:don |ho so )?o dau[\s?.!]*$/.test(normalize(question).trim())
-      && /\b(?:ho so (?:xet )?tot nghiep|bao luu|phuc khao|(?:mau|don) (?:xin )?hoan thi)\b/.test(normalize(previousUser.content))) {
-    const procedure = reviewedDtuAnswer(previousUser.content);
-    if (procedure?.status === "answered") return procedure;
-  }
-  const reviewedQuestion = faqQuestion || reviewedCohortFollowUp(question, history) || question;
-  const simpleExplanation = faqQuestion && /\b(?:chua hieu|de hieu hon)\b/.test(normalize(question))
-    ? reviewedDtuAnswer(reviewedQuestion, undefined, "simple") : null;
-  const approvedFaq = simpleExplanation ?? reviewedDtuAnswer(reviewedQuestion, undefined, !!faqQuestion);
-  if (approvedFaq) {
-    if (!faqQuestion || approvedFaq.reason === "reviewed_dtu_explanation") return approvedFaq;
-    const parts = approvedFaq.content.split(/\n+/).map((part) => part.trim()).filter(Boolean);
-    return {
-      ...approvedFaq,
-      content: [
-        english ? "Here are the points from the previous answer." : "Mình tách lại câu trả lời trước thành các ý dễ theo dõi.",
-        ...parts,
-      ].join("\n\n"),
-    };
+  if (!aiAgentActive) {
+    const examReview = reviewedExamFollowUp(question, history);
+    if (examReview) return examReview;
+    const termSchedule = semesterExamOverview(question, previousAcademicQuestion);
+    if (termSchedule) return termSchedule;
+    const capstoneDefense = reviewedCapstoneDefense(question, history);
+    if (capstoneDefense) return capstoneDefense;
+    const examSchedule = await reviewedGraduationExamSchedule(question, previousAcademicQuestion);
+    if (examSchedule) return examSchedule;
+    const thesisCase = reviewedThesisCase(question, previousAcademicQuestion);
+    if (thesisCase) return thesisCase;
+    if (previousUser && /^nop (?:don |ho so )?o dau[\s?.!]*$/.test(normalize(question).trim())
+        && /\b(?:ho so (?:xet )?tot nghiep|bao luu|phuc khao|(?:mau|don) (?:xin )?hoan thi)\b/.test(normalize(previousUser.content))) {
+      const procedure = reviewedDtuAnswer(previousUser.content);
+      if (procedure?.status === "answered") return procedure;
+    }
+    const reviewedQuestion = faqQuestion || reviewedCohortFollowUp(question, history) || question;
+    const simpleExplanation = faqQuestion && /\b(?:chua hieu|de hieu hon)\b/.test(normalize(question))
+      ? reviewedDtuAnswer(reviewedQuestion, undefined, "simple") : null;
+    const approvedFaq = simpleExplanation ?? reviewedDtuAnswer(reviewedQuestion, undefined, !!faqQuestion);
+    if (approvedFaq) {
+      if (!faqQuestion || approvedFaq.reason === "reviewed_dtu_explanation") return approvedFaq;
+      const parts = approvedFaq.content.split(/\n+/).map((part) => part.trim()).filter(Boolean);
+      return {
+        ...approvedFaq,
+        content: [
+          english ? "Here are the points from the previous answer." : "Mình tách lại câu trả lời trước thành các ý dễ theo dõi.",
+          ...parts,
+        ].join("\n\n"),
+      };
+    }
   }
   // Tra danh bạ trước bước hỏi làm rõ để tên hoặc lượt bổ sung tên không bị bỏ qua.
   // Giữ đúng giảng viên ở lượt yêu cầu giải thích, chỉ khi câu trả lời trước có link hồ sơ cá nhân.
   const previousAssistant = [...history].reverse().find(turn => turn.role === "assistant");
-  const previousQuestion = [...history].reverse().find(turn => turn.role === "user");
   const asksMore = /^(giải thích rõ hơn|tôi chưa hiểu|cho ví dụ cụ thể)/i.test(question.trim());
-  const lecturerQuestion = asksMore && previousQuestion && previousAssistant &&
+  const lecturerQuestion = asksMore && previousUser && previousAssistant &&
     /https:\/\/is\.duytan\.edu\.vn\/international-school\/\d+-[a-z0-9-]+/i.test(previousAssistant.content)
-      ? previousQuestion.content : question;
+      ? previousUser.content : question;
   const lecturer = await lecturerProfileAnswer(lecturerQuestion, web, signal);
   if (lecturer) return lecturer;
   const portal = portalAnswer(question);
-  if (portal) return portal;
-  const directions = practicalDirections(faqQuestion || question);
-  if (directions) return directions;
+  if (portal && (!aiAgentActive || portal.reason === "private_portal_access")) return portal;
+  if (!aiAgentActive) {
+    const directions = practicalDirections(faqQuestion || question);
+    if (directions) return directions;
+  }
   const missingDetail = missingQuestionDetail(question, history);
   if (missingDetail) return { status:"clarification", content:missingDetail, citations:[], retrieval:[], reason:"needs_detail", webStatus:"not_needed" };
   const faculty = facultyDirectoryAnswer(question);
@@ -217,8 +220,10 @@ export async function knownAnswer(question: string, history: Turn[], web: boolea
   if (examDirectory) return examDirectory;
   const paymentGuide = await paymentGuideAnswer(question);
   if (paymentGuide) return paymentGuide;
-  const guide = await mydtuGuideAnswer(question);
-  if (guide) return guide;
+  if (!aiAgentActive) {
+    const guide = await mydtuGuideAnswer(question);
+    if (guide) return guide;
+  }
   const campus = campusAnswer(question, history);
   if (campus) return campus;
   // Với câu hỏi tiếp về học phí, dùng tham số người dùng đã nêu trước đó để tìm bảng chính xác.

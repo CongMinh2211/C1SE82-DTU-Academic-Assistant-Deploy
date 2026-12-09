@@ -4,9 +4,10 @@ import { currentlyUsable, usableForQuestion } from "./source-validity";
 import { rows } from "../db";
 import { normalize } from "./parser";
 import type { Answer } from "./answer";
+import type { Evidence } from "./retrieve";
 import { timeChatStage } from "./chat-timing";
 
-type ApprovedFaq = {
+export type ApprovedFaq = {
   id?: string;
   topic?: string;
   updated_at?: string;
@@ -33,6 +34,48 @@ export function faqQuestionKey(value: string) {
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export function faqEvidence(question: string, candidates: ApprovedFaq[]): Evidence[] {
+  const key = faqQuestionKey(question);
+  if (!key) return [];
+  const exact = candidates.filter((item) => faqQuestionKey(item.question) === key && item.text.trim());
+  const matches = exact.length === 1
+    ? exact
+    : (() => {
+        const qTokens = new Set(key.split(" ").filter((t) => t.length >= 2));
+        if (qTokens.size < 2) return [];
+        return candidates
+          .map((item) => {
+            const fTokens = faqQuestionKey(item.question).split(" ").filter((t) => t.length >= 2);
+            const overlap = fTokens.filter((t) => qTokens.has(t)).length;
+            const ratio = fTokens.length ? overlap / Math.max(fTokens.length, qTokens.size) : 0;
+            return { item, overlap, ratio };
+          })
+          .filter((row) => row.item.text.trim() && row.overlap >= 3 && row.ratio >= 0.55)
+          .sort((a, b) => b.ratio - a.ratio || b.overlap - a.overlap)
+          .slice(0, 2)
+          .map((row) => row.item);
+      })();
+  return matches.map((source, index) => ({
+    id: `F${index + 1}`,
+    chunkId: source.chunk_id,
+    documentId: source.document_id,
+    revisionId: source.revision_id,
+    title: source.title,
+    version: source.version,
+    page: source.page,
+    pageEnd: source.page_end,
+    section: source.section,
+    text: source.text,
+    scope: source.scope,
+    score: 0.055,
+    ...(source.source_url ? { url: source.source_url } : {}),
+    ...(source.issued_on ? { issuedOn: source.issued_on } : {}),
+    ...(source.effective_from ? { effectiveFrom: source.effective_from } : {}),
+    ...(source.effective_until ? { effectiveUntil: source.effective_until } : {}),
+    ...(source.scope_key ? { scopeKey: source.scope_key } : {}),
+  }));
 }
 
 export function approvedFaqAnswer(

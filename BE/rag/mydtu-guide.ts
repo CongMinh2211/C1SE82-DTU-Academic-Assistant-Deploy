@@ -5,6 +5,7 @@ import { row } from "../db";
 import { normalize } from "./parser";
 import { isEnglish } from "./dialogue";
 import type { Answer } from "./answer";
+import type { Evidence } from "./retrieve";
 
 // Các trang được đối chiếu với PDF gốc, không gán trang nếu nguồn chưa xuất bản.
 export function guidePage(question: string) {
@@ -86,6 +87,82 @@ export function guidePage(question: string) {
       tip: "Vào mục Thông tin cá nhân để xem hoặc cập nhật các thông tin được phép.",
     };
   return null;
+}
+
+export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> {
+  const target = guidePage(question);
+  if (!target) return [];
+  const key = normalize(question);
+  const explicitlyHistorical = /\b2021\b/.test(key) && /\bmy ?dtu\b/.test(key);
+  if (!explicitlyHistorical && /\b(?:hien nay|moi nhat|hien tai|today|current|latest|20(?!21)\d{2})\b/.test(key)) return [];
+  const source = await row<{
+    id: string;
+    document_id: string;
+    revision_id: string;
+    page: number;
+    page_end: number;
+    section: string;
+    text: string;
+    title: string;
+    scope: string;
+    version: number;
+    issued_on?: string | null;
+    effective_from?: string | null;
+    effective_until?: string | null;
+    scope_key?: string | null;
+  }>(
+    `SELECT c.id,c.document_id,c.revision_id,c.page,c.page_end,c.section,c.text,r.title_snapshot title,r.scope_snapshot scope,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM chunks c JOIN revisions r ON r.id=c.revision_id JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id WHERE d.deleted_at IS NULL AND r.status='published' AND r.title_snapshot=? AND c.page=? ORDER BY length(c.text) DESC LIMIT 1`,
+    "Hướng dẫn sử dụng myDTU cho sinh viên - 2021",
+    target.page,
+  );
+  if (!source || !currentlyUsable(source)) return [];
+  if (!explicitlyHistorical && source.scope_key && !(await isPreferredSource(source, question))) return [];
+  const results: Evidence[] = [{
+    id: "M1",
+    chunkId: source.id,
+    documentId: source.document_id,
+    revisionId: source.revision_id,
+    title: source.title,
+    version: source.version,
+    page: source.page,
+    pageEnd: source.page_end,
+    section: source.section,
+    text: `${target.tip.replace(/\[\d+\]/g, "").trim()}\n\n${source.text}`.trim(),
+    scope: source.scope,
+    score: 0.06,
+    ...(source.issued_on ? { issuedOn: source.issued_on } : {}),
+    ...(source.effective_from ? { effectiveFrom: source.effective_from } : {}),
+    ...(source.effective_until ? { effectiveUntil: source.effective_until } : {}),
+    ...(source.scope_key ? { scopeKey: source.scope_key } : {}),
+  }];
+  if ("endPage" in target && target.endPage) {
+    const next = await row<typeof source>(
+      `SELECT c.id,c.document_id,c.revision_id,c.page,c.page_end,c.section,c.text,r.title_snapshot title,r.scope_snapshot scope,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM chunks c JOIN revisions r ON r.id=c.revision_id JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id WHERE d.deleted_at IS NULL AND r.status='published' AND r.id=? AND c.page=? ORDER BY length(c.text) DESC LIMIT 1`,
+      source.revision_id,
+      25,
+    );
+    if (next) {
+      results.push({
+        id: "M2",
+        chunkId: next.id,
+        documentId: next.document_id,
+        revisionId: next.revision_id,
+        title: next.title,
+        version: next.version,
+        page: next.page,
+        pageEnd: target.endPage,
+        section: next.section,
+        text: next.text,
+        scope: next.scope,
+        score: 0.055,
+        ...(next.issued_on ? { issuedOn: next.issued_on } : {}),
+        ...(next.effective_from ? { effectiveFrom: next.effective_from } : {}),
+        ...(next.effective_until ? { effectiveUntil: next.effective_until } : {}),
+        ...(next.scope_key ? { scopeKey: next.scope_key } : {}),
+      });
+    }
+  }
+  return results;
 }
 
 export async function mydtuGuideAnswer(

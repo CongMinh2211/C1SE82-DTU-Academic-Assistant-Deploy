@@ -10,11 +10,12 @@ import { normalize } from "./parser";
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { z } from "zod";
-import { academicModel, groundedDraftBudget, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
+import { academicModel, groundedDraftBudget, hasAcademicProvider, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
+import { retrieveCuratedSources } from "./curated-sources";
 import { recordChatQuality, recordModelUsage, timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
 import { asksCapabilities, asksGeneralHelp, dialogueFallback, hasSubstantiveCitedReply, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent } from "./dialogue";
-import { mydtuGuideAnswer } from "./mydtu-guide";
+import { mydtuGuideAnswer, mydtuGuideEvidence } from "./mydtu-guide";
 import type { Turn } from "./dialogue";
 
 import { asksForWebEvidence, explicitTopicShift, numberedNoticeLookup, standaloneAcademicLookup, substantiveAcademicQuestions, tuitionFollowUp, rewriteAcademicFollowUp, vagueWithoutContext } from "./context";
@@ -28,7 +29,7 @@ import { canonicalAcademicQuestion } from "./academic-query-language";
 
 import type { AnswerLanguage } from "./translate-answer";
 import { reviewedGraduationProgress, reviewedDtuAnswer, reviewedGradeEmail, reviewedRetake } from "./reviewed-dtu-answer";
-import { approvedFaqAnswer, eligibleFaqs, reviewedQuestionExamples } from "./faq-answer";
+import { approvedFaqAnswer, eligibleFaqs, faqEvidence, reviewedQuestionExamples } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
 
@@ -71,7 +72,8 @@ Give a short direct answer to the specific question, without extra programme com
 When asked for conditions, requirements or steps, cover the whole relevant list and related mandatory notes present in EVIDENCE. For alternatives, explain each alternative separately, including every cumulative qualification, threshold, timing and exception attached to it; do not replace specific criteria with phrases such as "other conditions". Preserve distinctions between being eligible for a decision and that decision already having been made. Do not present a few matching clauses as a complete list, or substitute conditions for starting a thesis for conditions for graduation. Group related conditions into claims if needed. For broad questions, provide supported conditions with their scope and identify unconfirmed parts. Return insufficient if no relevant condition is supported.
 If a useful part is supported and another cannot be verified, use partial and include only supported claims. If no useful part is supported, use insufficient or clarification with claims=[]. For all three statuses, followUp must identify the specific gap or ask the single necessary question. Do not replace this with a generic 'not enough sources'. Ask only details not already given. If cohort/major are already known, don't ask them again. Say 'I could not confirm the amount of the late payment penalty' rather than asserting that no penalty exists. Explain a scope conflict without inventing a resolution. Do not require a user-provided URL; search is the assistant's job. Do not invent a department email, phone, fee, deadline or process. For an answered question followUp may offer a short relevant next action or ask a useful question, but must not introduce additional factual assertions.
 Answer the supported part first. Do not routinely ask for cohort such as K29 or K30. State source applicability and provide a useful overview. Ask for missing details only when essential to a personalized determination. For the same subject and scope, prefer the newest officially published evidence that is known to be currently applicable; respect an explicitly requested historical period. If effective dates or scope cannot be verified, say so rather than presenting the source as definitely current. If the question is already specific but sources or the provider are unavailable, say so briefly and accurately; do not ask for information already provided or imply that rephrasing can fix a service error.
-Only answered and partial may have claims. Every claim needs evidence. In a partial answer never imply completeness: keep the precise gap in followUp. Do not use partial to list random clauses from an otherwise complete available policy. For answered status normally leave followUp empty: the UI already offers ways to continue. Never introduce unsolicited alternative programmes/codes or new topics in followUp. For clarification, ask the missing detail directly without adding introductory factual assertions; restating details already supplied by the user is fine. Never give a guessed answer before a clarification. Never claim information is externally verified merely because it came from uploaded PDFs. Web evidence must keep its fetched date and scope. Document excerpts may be internally inconsistent: report the conflict rather than resolve it by guessing.`;
+Only answered and partial may have claims. Every claim needs evidence. In a partial answer never imply completeness: keep the precise gap in followUp. Do not use partial to list random clauses from an otherwise complete available policy. For answered status normally leave followUp empty: the UI already offers ways to continue. Never introduce unsolicited alternative programmes/codes or new topics in followUp. For clarification, ask the missing detail directly without adding introductory factual assertions; restating details already supplied by the user is fine. Never give a guessed answer before a clarification. Never claim information is externally verified merely because it came from uploaded PDFs. Web evidence must keep its fetched date and scope. Document excerpts may be internally inconsistent: report the conflict rather than resolve it by guessing.
+When a student updates a fact mid-conversation (switching elective vs compulsory, changing cohort such as K29 to 2026 intake, updating GPA or exam round), evaluate strictly against the student's latest stated facts and matching EVIDENCE without repeating superseded earlier conclusions. When EVIDENCE confirms general DTU rules but lacks the student's specific major curriculum or personal record, return status="partial" with the verified rules and state the exact missing item in followUp; adapt presentation (concise summary, comparison, plain-language explanation, or a clearly labeled hypothetical example) when the student requests it.`;
 export function draftValidationIssues(draft: Draft, evidence: Evidence[]) {
   // Chỉ trả lời đầy đủ hoặc một phần mới được chứa thông tin cần kiểm chứng.
   if (draft.status !== "answered" && draft.status !== "partial")
@@ -316,8 +318,9 @@ export async function answerQuestion(
   accountName?: string,
   gradeDraftHistory = history,
 ): Promise<Answer> {
-  // Ưu tiên các hướng dẫn và FAQ đã kiểm chứng trước khi gọi mô hình AI.
+  // Khi có nhà cung cấp AI, mọi câu hỏi học vụ đi qua luồng Agent chung với nguồn đã đối chiếu.
   signal?.throwIfAborted();
+  const aiAgentActive = hasAcademicProvider();
   const originalHistory = history;
   const originalQuestion = question;
   question = expandAcademicShorthand(canonicalAcademicQuestion(question));
@@ -328,7 +331,7 @@ export async function answerQuestion(
   const summary = conversationSummary(question, originalHistory);
   if (summary && (!documentOnly || summary.citations.every(c => c.documentId !== "web"))) {
     const topics = substantiveAcademicQuestions(originalHistory);
-    if (!documentOnly && chatOverview(question) === "summary" && new Set(topics.map(normalize)).size === 1) {
+    if (!aiAgentActive && !documentOnly && chatOverview(question) === "summary" && new Set(topics.map(normalize)).size === 1) {
       const compact = reviewedDtuAnswer(topics[0], undefined, "summary");
       if (compact && originalHistory.some(turn => turn.role === "assistant" &&
           !["insufficient", "clarification", "error"].includes(turn.status ?? "") &&
@@ -414,27 +417,29 @@ export async function answerQuestion(
     if (asksCapabilities(question)) return capabilityAnswer(english, isRepair(question, recent));
     const draft = reviewedGradeEmail(question, gradeDraftHistory);
     if (draft) return draft;
-    const comparison = courseComparison(question);
+    const comparison = aiAgentActive ? undefined : courseComparison(question);
     if (comparison) return comparison;
     const quick = quickConversation(question);
     if (quick) return { content: quick, status: "conversation", citations: [], retrieval: [], reason: "conversational", webStatus: "not_needed" };
   }
   if (!documentOnly && !asksForWebEvidence(question) && !obviousStudyTask(question, recent)) {
     const directory = portalAnswer(question);
-    const reviewed = directory?.reason === "official_tuition_navigation" ? directory : reviewedGraduationProgress(question, recent);
-    if (reviewed) return reviewed;
+    if (directory?.reason === "private_portal_access") return directory;
+    if (!aiAgentActive) {
+      const reviewed = directory?.reason === "official_tuition_navigation" ? directory : reviewedGraduationProgress(question, recent);
+      if (reviewed) return reviewed;
+    }
   }
   const faqs = await eligibleFaqs();
-  const exact = !recent.length ? approvedFaqAnswer(question, faqs) : null;
+  const exact = !aiAgentActive && !recent.length ? approvedFaqAnswer(question, faqs) : null;
   if (exact) return exact;
-  // For a standalone portal navigation question, use the exact page in the published guide.
-  if (!recent.length && !asksForWebEvidence(question) && !obviousStudyTask(question, recent)) {
+  // For a standalone portal navigation question, use the exact page in the published guide when offline.
+  if (!aiAgentActive && !recent.length && !asksForWebEvidence(question) && !obviousStudyTask(question, recent)) {
     const guide = await mydtuGuideAnswer(question);
     if (guide) return guide;
   }
-  // Published answers for a single intent already have reviewed source and scope.
-  // Keep compound questions, comparisons and topic changes available to the planner.
-  if (!documentOnly && !obviousStudyTask(question, recent) && !/\b(?:va|hoac|so sanh|doi chieu|khac nhau|and|versus|compare)\b/.test(normalize(question)) && !/[;\n]/.test(question)) {
+  // Published answers for a single intent stay as an offline fallback when no AI provider is configured.
+  if (!aiAgentActive && !documentOnly && !obviousStudyTask(question, recent) && !/\b(?:va|hoac|so sanh|doi chieu|khac nhau|and|versus|compare)\b/.test(normalize(question)) && !/[;\n]/.test(question)) {
     const reviewed = reviewedRetake(question, recent) ?? reviewedDtuAnswer(question);
     if (reviewed) return reviewed;
   }
@@ -531,7 +536,7 @@ export async function answerQuestion(
   const permittedCohorts = questionCohorts(contextQuestion);
   const searchQueries = drift ? [] : plan.searchQueries.filter(q =>
     questionCohorts(q).every(cohort => permittedCohorts.includes(cohort)));
-  if (plan.mode === "lookup" && planned?.relation !== "compare" && searchQueries.length < 2) {
+  if (!aiAgentActive && plan.mode === "lookup" && planned?.relation !== "compare" && searchQueries.length < 2) {
     const reviewed = approvedFaqAnswer(contextQuestion, faqs);
     if (reviewed) return reviewed;
   }
@@ -543,10 +548,28 @@ export async function answerQuestion(
   }
   const scopedHistory = planned?.relation === "new" ? [] : history;
   const retrieveScopedEvidence = async (resolved: string, queries: string[]) => {
-    const raw = withinEventYear(await retrieveFacets(resolved, queries));
-    const filtered = raw.filter(source => matchesIntakeScope(source, resolved, scopedHistory, raw));
+    const dbRaw = withinEventYear(await retrieveFacets(resolved, queries));
+    const supplementRaw = documentOnly || asksForWebEvidence(resolved)
+      ? []
+      : withinEventYear([
+          ...(await mydtuGuideEvidence(resolved)),
+          ...faqEvidence(resolved, faqs),
+          ...retrieveCuratedSources(resolved, scopedHistory, universityDate()),
+        ]);
+    const dbKeys = new Set(dbRaw.map(item => `${item.url ?? ""}::${item.page}`));
+    const dbChunks = new Set(dbRaw.map(item => item.chunkId));
+    const dedupedSupplement = supplementRaw.filter(item =>
+      !dbChunks.has(item.chunkId) && !(item.url && dbKeys.has(`${item.url}::${item.page}`)));
+    const combinedRaw = [...dbRaw, ...dedupedSupplement];
+    const filtered = combinedRaw.filter(source => matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
     if ((planned?.relation === "continue" || planned?.relation === "update" || Boolean(previousAnswerIntent(question))) && !eventYear && !asksForWebEvidence(question)) {
       const today = universityDate();
+      const resolvedNorm = normalize(resolved);
+      const requestedMonths = [
+        ...(/\b(?:thang 0?9|t0?9|09\/2026|9\/2026)\b/.test(resolvedNorm) ? ["9", "09"] : []),
+        ...(/\b(?:thang 11|t11|11\/2026)\b/.test(resolvedNorm) ? ["11"] : []),
+        ...(/\b(?:thang 12|t12|12\/2026)\b/.test(resolvedNorm) ? ["12"] : []),
+      ];
       const priorChunkIds = [...new Set(scopedHistory.flatMap(turn => (turn.citations ?? [])
         .filter(citation => citation.documentId !== "web").map(citation => citation.chunkId)))].slice(-100);
       const activeChunks = new Set(priorChunkIds.length ? (await rows<{ id: string }>(
@@ -558,19 +581,28 @@ export async function answerQuestion(
         const turn = scopedHistory[i];
         if (!hasSubstantiveCitedReply(turn)) continue;
         const valid = (turn.citations ?? [])
-          .filter(citation => citation.quote?.trim()
-            && (citation.documentId === "web" || activeChunks.has(citation.chunkId))
-            && (!requestedCohorts.length || !questionCohorts(citation.title + " " + citation.scope).length ||
-              questionCohorts(citation.title + " " + citation.scope).some(cohort => requestedCohorts.includes(cohort)))
-            && (!citation.effectiveUntil || citation.effectiveUntil >= today)
-            && (!citation.effectiveFrom || citation.effectiveFrom <= today))
+          .filter(citation => {
+            if (!citation.quote?.trim()) return false;
+            if (citation.documentId !== "web" && !activeChunks.has(citation.chunkId)) return false;
+            if (requestedCohorts.length) {
+              const citeCohorts = questionCohorts(citation.title + " " + citation.scope);
+              if (citeCohorts.length && !citeCohorts.some(cohort => requestedCohorts.includes(cohort))) return false;
+            }
+            if (planned?.relation === "update" && requestedMonths.length) {
+              const citeMonth = /\bthang\s+(0?\d{1,2})\b/.exec(normalize(citation.title + " " + citation.scope))?.[1];
+              if (citeMonth && !requestedMonths.includes(citeMonth.replace(/^0/, "")) && !requestedMonths.includes(citeMonth)) return false;
+            }
+            if (citation.effectiveUntil && citation.effectiveUntil < today) return false;
+            if (citation.effectiveFrom && citation.effectiveFrom > today) return false;
+            return true;
+          })
           .map((citation, index) => ({
             ...citation,
             id: `P${index + 1}`,
             text: citation.quote,
             score: 0,
           }))
-          .filter(source => matchesIntakeScope(source, resolved, scopedHistory, raw));
+          .filter(source => matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
         if (valid.length) {
           const seen = new Set(valid.map(item => item.chunkId));
           return [...valid, ...filtered.filter(item => !seen.has(item.chunkId))];
@@ -581,7 +613,7 @@ export async function answerQuestion(
   };
   const ground = (resolved: string, evidence: Evidence[], budget = signal) =>
     groundAnswer(question, scopedHistory, evidence, { resolvedQuestion: resolved, context: planned?.context, signal: budget });
-  if (planned?.mode === "lookup" && planned.relation !== "compare" && searchQueries.length < 2 && !asksForWebEvidence(contextQuestion)) {
+  if (!aiAgentActive && planned?.mode === "lookup" && planned.relation !== "compare" && searchQueries.length < 2 && !asksForWebEvidence(contextQuestion)) {
     const guide = await mydtuGuideAnswer(contextQuestion);
     if (guide) return guide;
   }
@@ -595,19 +627,19 @@ export async function answerQuestion(
       fallback: reason => eventYear && reason === "no_document_evidence" ? eventGap("not_requested") : fallback(english, reason),
     });
   }
-  if (planned?.relation === "compare") {
+  if (!aiAgentActive && planned?.relation === "compare") {
     const comparison = courseComparison(contextQuestion);
     if (comparison) return comparison;
   }
   const structured = planned?.tool === "structured" || planned?.tool === "calculator";
   if (!writingTurn && (!planned || ((structured || plan.mode === "support" || plan.mode === "capabilities") && planned.relation !== "compare" && searchQueries.length < 2))) {
     const draftHistory = planned?.relation === "new" ? [] : gradeDraftHistory;
-    const direct = await knownAnswer(question, scopedHistory.slice(-12), web, signal, accountName, draftHistory);
+    const direct = await knownAnswer(question, scopedHistory.slice(-12), web, signal, accountName, draftHistory, aiAgentActive);
     if (direct) return direct;
     if (structured && contextQuestion !== question) {
       const resolvedExam = resolveExamQuestion(contextQuestion, []);
       if (resolvedExam) return courseExamAnswer(resolvedExam, web, signal);
-      const resolved = await knownAnswer(contextQuestion, [], web, signal, accountName, draftHistory);
+      const resolved = await knownAnswer(contextQuestion, [], web, signal, accountName, draftHistory, aiAgentActive);
       if (resolved) return resolved;
     }
   }
@@ -622,8 +654,8 @@ export async function answerQuestion(
     };
   }
   try {
-    // Tra lại các đường trả lời theo nguồn sau khi đã chuyển câu hỏi đa ngôn ngữ.
-    if (plan.mode === "lookup" && planned?.relation !== "compare" && searchQueries.length < 2 && contextQuestion !== question) {
+    // Tra lại các đường trả lời theo nguồn khi chạy chế độ offline cho câu hỏi đa ngôn ngữ.
+    if (!aiAgentActive && plan.mode === "lookup" && planned?.relation !== "compare" && searchQueries.length < 2 && contextQuestion !== question) {
       const direct = practicalDirections(contextQuestion) || portalAnswer(contextQuestion);
       if (direct) return direct;
     }
@@ -709,9 +741,9 @@ export async function answerQuestion(
   }
   // A numbered notice gives both searches an exact anchor. Merge their evidence before drafting.
   const localFirst = web && planned?.tool !== "web" && !noticeLookup && !asksForWebEvidence(contextQuestion);
-  const searchWeb = () =>
+  const searchWeb = (webSignal = signal) =>
     timeChatStage("search", "web", () =>
-      searchUniversityWeb(contextQuestion, signal, searchQueries, question + " " + contextQuestion)).catch(() => null);
+      searchUniversityWeb(contextQuestion, webSignal, searchQueries, question + " " + contextQuestion)).catch(() => null);
   const searchPromise = web && !localFirst ? searchWeb() : null;
   const evidence = await retrieveScopedEvidence(contextQuestion, searchQueries);
   signal?.throwIfAborted();
@@ -724,14 +756,17 @@ export async function answerQuestion(
       resolvedQuestion: contextQuestion,
       context: planned?.context,
       webStatus: "not_needed",
-      signal: modelDeadline(24_000, signal),
+      signal: modelDeadline(20_000, signal),
     });
     if (localAnswer.status === "answered") return localAnswer;
     // Searching again cannot fix a provider failure after relevant internal evidence was found.
     if (localAnswer.reason === "provider_unavailable_sources_shown" && localAnswer.citations.length) return localAnswer;
     if (localAnswer.reason === "provider_unavailable" && remainingModelTime(signal) < 20_000) return localAnswer;
+    if (localAnswer.reason === "grounded_partial" && remainingModelTime(signal) < 15_000) {
+      return { ...localAnswer, webStatus: "not_needed" };
+    }
   }
-  const search = await (searchPromise ?? (localFirst ? searchWeb() : null));
+  const search = await (searchPromise ?? (localFirst ? searchWeb(modelDeadline(6_000, signal)) : null));
   if (localAnswer?.reason === "grounded_partial" && signal?.reason?.name === "TimeoutError")
     return { ...localAnswer, webStatus: "unavailable" };
   signal?.throwIfAborted();
@@ -740,6 +775,7 @@ export async function answerQuestion(
   }
   let webStatus = "not_requested";
   let webCoverage: "global" | "university_only" | undefined;
+  let hasNewWebEvidence = false;
   if (web) {
     if (search) {
       const sources = search.sources.filter(s => matchesCapstone(contextQuestion, s.title, s.text)
@@ -765,13 +801,16 @@ export async function answerQuestion(
           discoveredBy: s.discoveredBy,
           score: 0,
         })));
+      hasNewWebEvidence = eligibleWeb.length > 0;
       webStatus = eligibleWeb.length ? "fetched" : "no_results";
       evidence.push(...eligibleWeb);
     } else {
       webStatus = "unavailable";
     }
   }
-  if (localAnswer && webStatus !== "fetched") return localAnswer;
+  if (localAnswer && (!hasNewWebEvidence || remainingModelTime(signal) < 11_000)) {
+    return { ...localAnswer, webStatus, webCoverage };
+  }
   if (!evidence.length) {
     if (eventYear) return { ...eventGap(webStatus), webCoverage };
     const empty = { ...fallback(english, "no_evidence", webStatus), webCoverage };

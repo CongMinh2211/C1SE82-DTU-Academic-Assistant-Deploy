@@ -36,6 +36,14 @@ type FetchProviderOptions = {
   enable_thinking?: boolean;
 };
 
+export function hasAcademicProvider() {
+  try {
+    return academicModel("reasoning").length > 0 || academicModel("fast").length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function academicModel(role: ModelRole = "reasoning") {
   // Mỗi nhà cung cấp dùng key riêng ở máy chủ, không gửi key sang trình duyệt.
   const providers: {

@@ -48,6 +48,12 @@ const server = createServer(async (req,res) => {
     out = {complete:true,followUpSafe:true,requirements:[],checks:input.claims?.map((_,index)=>({index,supported:true,reason:"Matches the fixture."}))};
   } else if (input.EVIDENCE) {
     out = {status:"answered",claims:input.EVIDENCE.map(e=>({text:e.text,evidence:[{sourceId:e.id,quote:e.text.slice(0,600)}]})),followUp:""};
+  } else if (input.question === "Học phí xem ở đâu?") {
+    planCalls++;
+    out = {mode:"lookup",relation:"new",tool:"documents",reply:"",
+      context:{topic:"học phí",cohort:"",major:"",program:"",academicYear:""},
+      resolvedQuestion:"Xem học phí ở đâu trên MyDTU?",
+      searchQueries:["xem học phí MyDTU"]};
   } else {
     planCalls++;
     if (input.missingEvidence) correctiveCalls++;
@@ -165,7 +171,11 @@ test("same entity changes from exam to curriculum, to study, and to a plan revis
   assert.equal((revised.content.match(/\*\*Ngày \d+/g) || []).length, 2);
   assert.equal(planCalls, before);
   assert.equal((await answerQuestion("nguồn đâu", history, false)).citations[0].section, "CMU-SE 403");
-  assert.equal((await answerQuestion("Học phí xem ở đâu?", history, false)).reason, "official_tuition_navigation");
+  const tuition = await answerQuestion("Học phí xem ở đâu?", history, false);
+  assert.equal(tuition.status, "answered");
+  assert.equal(tuition.reason, "grounded");
+  assert.ok(tuition.citations.some(c => c.url?.includes("mydtu.duytan.edu.vn")));
+  assert.doesNotMatch(tuition.content, /CMU-SE 403/);
 });
 
 test("the catalog tool generalizes and never reuses another course after a topic change", async () => {
