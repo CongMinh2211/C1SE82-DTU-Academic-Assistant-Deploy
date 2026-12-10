@@ -28,7 +28,7 @@ import { practicalDirections } from "./practical-directions";
 import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 
-import { responseLanguageLabel, type AnswerLanguage } from "./translate-answer";
+import { answerLanguageForQuestion, responseLanguageLabel, type AnswerLanguage } from "./translate-answer";
 import { reviewedGraduationProgress, reviewedDtuAnswer, reviewedGradeEmail, reviewedRetake } from "./reviewed-dtu-answer";
 import { approvedFaqAnswer, eligibleFaqs, faqEvidence, reviewedQuestionExamples } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
@@ -237,23 +237,64 @@ export type Answer = {
   validationErrors?: string[];
 };
 
+type ConcreteLanguage = Exclude<AnswerLanguage, "auto">;
+const fallbackCopy = {
+  unverified: {
+    vi: "Mình chưa kiểm chứng được bản nháp với nguồn đã tìm. Bạn có thể báo góp ý để nhóm kiểm tra lượt trả lời này.",
+    en: "The draft could not be verified against the sources. You can report this answer for review.",
+    hi: "खोजे गए स्रोतों के आधार पर प्रारूप को सत्यापित नहीं किया जा सका। आप समीक्षा के लिए इस उत्तर की रिपोर्ट कर सकते हैं।",
+    ko: "찾은 출처를 바탕으로 초안을 검증하지 못했습니다. 검토를 위해 이 답변에 대한 피드백을 남겨주세요.",
+    zh: "未能根据已查到的来源核验该草稿。您可以提交反馈以便团队复查。",
+  },
+  insufficient: {
+    vi: "Mình chưa có đủ căn cứ để xác nhận điều bạn hỏi.",
+    en: "I do not have enough evidence to confirm the requested detail.",
+    hi: "आपके प्रश्न की पुष्टि करने के लिए मेरे पास पर्याप्त प्रमाण नहीं हैं।",
+    ko: "질문하신 내용을 확인하기에 충분한 근거를 찾지 못했습니다.",
+    zh: "目前没有足够的依据来确认您询问的具体内容。",
+  },
+  noDoc: {
+    vi: "Mình chưa tìm thấy tài liệu đã xuất bản phù hợp với câu hỏi trong kho.",
+    en: "I could not find a matching published document in the library.",
+    hi: "पुस्तकालय में आपके प्रश्न से मेल खाने वाला कोई प्रकाशित दस्तावेज़ नहीं मिला।",
+    ko: "자료실에서 질문에 맞는 공개 문서를 찾지 못했습니다.",
+    zh: "在已发布的文档库中未找到与您问题相匹配的资料。",
+  },
+  webDown: {
+    vi: "Mình chưa tìm thấy nguồn phù hợp trong kho và việc tìm trên web đang gián đoạn.",
+    en: "I could not find a matching document in the library and web lookup was interrupted.",
+    hi: "पुस्तकालय में उपयुक्त दस्तावेज़ नहीं मिला और वेब खोज अस्थायी रूप से बाधित है।",
+    ko: "자료실에서 적합한 문서를 찾지 못했으며 웹 검색도 일시적으로 중단되었습니다.",
+    zh: "文档库中未找到匹配资料，且网页搜索暂时中断。",
+  },
+  noSource: {
+    vi: "Mình chưa tìm thấy nguồn đủ tin cậy cho phạm vi bạn hỏi trong các nguồn đã tra.",
+    en: "I could not find a reliable source matching the requested scope in the sources searched.",
+    hi: "खोजे गए स्रोतों में आपके प्रश्न के दायरे के अनुरूप कोई विश्वसनीय स्रोत नहीं मिला।",
+    ko: "조회한 자료 중에서 요청하신 범위에 맞는 신뢰할 수 있는 출처를 찾지 못했습니다.",
+    zh: "在已查询的来源中未找到符合您提问范围的可靠资料。",
+  },
+} as const;
+
 function fallback(
   english: boolean,
   reason: string,
   webStatus = "not_requested",
+  language?: ConcreteLanguage,
 ): Answer {
-  const message = /^(?:invalid_evidence|grounding_rejected|invalid_document_citation)$/.test(reason)
-    ? ["Mình chưa kiểm chứng được bản nháp với nguồn đã tìm. Bạn có thể báo góp ý để nhóm kiểm tra lượt trả lời này.", "The draft could not be verified against the sources. You can report this answer for review."]
+  const lang: ConcreteLanguage = language ?? (english ? "en" : "vi");
+  const key = /^(?:invalid_evidence|grounding_rejected|invalid_document_citation)$/.test(reason)
+    ? "unverified"
     : reason === "insufficient"
-      ? ["Mình chưa có đủ căn cứ để xác nhận điều bạn hỏi.", "I do not have enough evidence to confirm the requested detail."]
+      ? "insufficient"
       : reason === "no_document_evidence"
-        ? ["Mình chưa tìm thấy tài liệu đã xuất bản phù hợp với câu hỏi trong kho.", "I could not find a matching published document in the library."]
+        ? "noDoc"
         : webStatus === "unavailable"
-          ? ["Mình chưa tìm thấy nguồn phù hợp trong kho và việc tìm trên web đang gián đoạn.", "I could not find a matching document in the library and web lookup was interrupted."]
-          : ["Mình chưa tìm thấy nguồn đủ tin cậy cho phạm vi bạn hỏi trong các nguồn đã tra.", "I could not find a reliable source matching the requested scope in the sources searched."];
+          ? "webDown"
+          : "noSource";
   return {
     status: "insufficient",
-    content: message[english ? 1 : 0],
+    content: fallbackCopy[key][lang],
     citations: [],
     retrieval: [],
     reason,
@@ -290,24 +331,51 @@ function sourceFallback(question: string, evidence: Evidence[], english: boolean
   };
 }
 // A source request reopens saved citations, so it cannot accidentally find a different edition.
-function conversationSources(history: Turn[], english: boolean, documentOnly: boolean, sourceTurn?: number): Answer {
+function conversationSources(history: Turn[], english: boolean, documentOnly: boolean, sourceTurn?: number, language?: ConcreteLanguage): Answer {
+  const lang: ConcreteLanguage = language ?? (english ? "en" : "vi");
   const recent = history.slice(-12);
   const selected = sourceTurn ? recent[sourceTurn - 1] : undefined;
   const previous = selected?.role === "assistant" && selected.citations?.length
     ? selected : history.findLast(turn => turn.role === "assistant" && turn.status !== "processing");
   const citations = (previous?.citations ?? []).filter(citation => !documentOnly || citation.documentId !== "web")
     .map((citation, index) => ({ ...citation, id: String(index + 1) }));
-  const intro = previous?.status === "insufficient"
-    ? english ? "Sources attached to that reply:" : "Nguồn được đính kèm ở câu trả lời đó"
-    : english ? "Sources used in that reply:" : "Nguồn mình đã dùng trong câu trả lời đó";
+  const introInsufficient: Record<ConcreteLanguage, string> = {
+    vi: "Nguồn được đính kèm ở câu trả lời đó",
+    en: "Sources attached to that reply:",
+    hi: "उस उत्तर के साथ संलग्न स्रोत:",
+    ko: "해당 답변에 첨부된 출처:",
+    zh: "该回答附带的参考来源：",
+  };
+  const introUsed: Record<ConcreteLanguage, string> = {
+    vi: "Nguồn mình đã dùng trong câu trả lời đó",
+    en: "Sources used in that reply:",
+    hi: "उस उत्तर में उपयोग किए गए स्रोत:",
+    ko: "해당 답변에 사용된 출처:",
+    zh: "该回答使用的参考来源：",
+  };
+  const pageLabel = (page: string) => ({
+    vi: " · Trang " + page,
+    en: " · Page " + page,
+    hi: " · पृष्ठ " + page,
+    ko: " · 페이지 " + page,
+    zh: " · 第 " + page + " 页",
+  })[lang];
+  const emptyMsg: Record<ConcreteLanguage, string> = {
+    vi: "Câu trả lời đó không sử dụng tài liệu nào để trích dẫn.",
+    en: "That reply did not use any source.",
+    hi: "उस उत्तर में किसी स्रोत दस्तावेज़ का उपयोग नहीं किया गया था।",
+    ko: "해당 답변에는 인용된 출처 문서가 없습니다.",
+    zh: "该回答未使用任何参考来源文档。",
+  };
+  const intro = previous?.status === "insufficient" ? introInsufficient[lang] : introUsed[lang];
   const content = citations.length
     ? [intro, ...citations.map(c => {
         const page = c.pageEnd > c.page ? c.page + "–" + c.pageEnd : String(c.page);
         const location = / · Hàng \d+$/.test(c.section) ? " · " + c.section : c.documentId === "web" && c.page === 1 && c.pageEnd === 1
-          ? "" : english ? " · Page " + page : " · Trang " + page;
+          ? "" : pageLabel(page);
         return "• " + c.title + location + " [" + c.id + "]";
       })].join("\n\n")
-    : english ? "That reply did not use any source." : "Câu trả lời đó không sử dụng tài liệu nào để trích dẫn.";
+    : emptyMsg[lang];
   return { status: "conversation", reason: "prior_answer_sources", content, citations, retrieval: [], webStatus: "not_needed" };
 }
 
@@ -345,7 +413,8 @@ export async function answerQuestion(
     return { status:"conversation", ...summary, retrieval:[], reason:"conversation_summary", webStatus:"not_needed" };
   }
   const recent = history.slice(-12);
-  const english = isEnglish(question);
+  const effectiveLanguage: ConcreteLanguage = targetLanguage ?? answerLanguageForQuestion("auto", originalQuestion);
+  const english = effectiveLanguage === "en";
   const noticeLookup = numberedNoticeLookup(question);
   const datedEvent = normalize(question);
   const requestedYear = /\b(?:nam|year|in) (20\d{2})\b/.exec(datedEvent)?.[1];
@@ -378,9 +447,11 @@ export async function answerQuestion(
     !/\b(?:giai thich|tom tat|vi du|dich|kiem tra|doi chieu|xac minh|cap nhat|moi nhat|hieu luc|so sanh|explain|summari[sz]e|translate|verify|update|compare)\b/.test(sourceCommand);
   const examSourceRequest = asksForExamSources(question) &&
     Boolean(resolveExamQuestion("Môn đó thi ngày nào?", history));
-  if (sourceReplay || refersToPreviousSources || examSourceRequest) return conversationSources(history, english, documentOnly);
+  const localizedSourceCommand = /^(?:출처(?:가|는)?\s*(?:어디|뭐|알려)|참고\s*자료|来源(?:在哪|是什么)?|出处(?:在哪|是什么)?|参考来源|स्रोत\s*(?:कहाँ|क्या|दिखाएँ))[\s?!？！.。।]*$/u.test(originalQuestion.trim());
+  if (sourceReplay || refersToPreviousSources || examSourceRequest || localizedSourceCommand)
+    return conversationSources(history, english, documentOnly, undefined, effectiveLanguage);
   if (/^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo )?)?(?:nguon|link|trich dan|duong dan)(?: o dau| dau| nao| nay| do| vay| a| ban| nhe)*$|^(?:show (?:me )?|where(?: is|\x27s) )(?:the )?sources?(?: for that)?$/.test(sourceCommand)) {
-    return conversationSources(history, english, documentOnly);
+    return conversationSources(history, english, documentOnly, undefined, effectiveLanguage);
   }
   const previousQuestion = recent.findLast(t => t.role === "user");
   if (!documentOnly && !asksForWebEvidence(question)) {
@@ -417,8 +488,14 @@ export async function answerQuestion(
   }
   if (!documentOnly) {
     if (asksGeneralHelp(question)) {
-      const content = "Bạn cứ gửi thắc mắc học vụ bằng cách bạn thường nhắn. Ví dụ, bạn có thể hỏi “Rớt môn tự chọn thì làm sao?”, nhờ tìm lịch thi theo mã môn hoặc soạn email xin phúc khảo. Với thông tin của trường, mình sẽ dẫn nguồn để bạn đối chiếu.";
-      return { content, localizedContent: { vi: content }, status: "conversation", citations: [],
+      const generalHelpLocales: Record<ConcreteLanguage, string> = {
+        vi: "Bạn cứ gửi thắc mắc học vụ bằng cách bạn thường nhắn. Ví dụ, bạn có thể hỏi “Rớt môn tự chọn thì làm sao?”, nhờ tìm lịch thi theo mã môn hoặc soạn email xin phúc khảo. Với thông tin của trường, mình sẽ dẫn nguồn để bạn đối chiếu.",
+        en: "Just ask your academic question naturally. For example, you can ask what to do after failing an elective course, look up an exam schedule by course code, or draft an exam appeal email. For university facts, I will attach sources you can check.",
+        hi: "आप अपना शैक्षणिक प्रश्न सामान्य भाषा में पूछ सकते हैं। उदाहरण के लिए, वैकल्पिक विषय में फेल होने पर क्या करें, कोर्स कोड से परीक्षा समय-सारिणी देखें, या पुनर्मूल्यांकन के लिए ईमेल तैयार कराएँ। विश्वविद्यालय से जुड़ी जानकारी के लिए मैं स्रोत साथ दूँगा।",
+        ko: "평소처럼 편하게 학사 질문을 보내주세요. 예를 들어 선택과목 F학점 처리 방법, 과목 코드별 시험 일정 조회, 성적 이의신청 이메일 작성 등을 요청할 수 있습니다. 학교 규정과 정보는 확인 가능한 출처와 함께 안내해 드립니다.",
+        zh: "你可以像平时聊天一样直接发送学业问题。例如询问选修课挂科怎么处理、按课程代码查考试时间，或让我帮忙起草复查成绩邮件。涉及学校规定和信息时，我会附上可核对的来源。",
+      };
+      return { content: generalHelpLocales[effectiveLanguage], localizedContent: generalHelpLocales, status: "conversation", citations: [],
         retrieval: [], reason: "capabilities", webStatus: "not_needed" };
     }
     if (asksCapabilities(question)) return capabilityAnswer(english, isRepair(question, recent));
@@ -430,7 +507,7 @@ export async function answerQuestion(
     if (draft) return draft;
     const comparison = aiAgentActive ? undefined : courseComparison(question);
     if (comparison) return comparison;
-    const quick = quickConversation(question);
+    const quick = quickConversation(originalQuestion, targetLanguage);
     if (quick) return { content: quick, status: "conversation", citations: [], retrieval: [], reason: "conversational", webStatus: "not_needed" };
   }
   if (!documentOnly && !asksForWebEvidence(question) && !obviousStudyTask(question, recent)) {
@@ -488,22 +565,22 @@ export async function answerQuestion(
       const scoped = matches.filter(item => revisions.has(item.revisionId));
       recordChatQuality({ routing: { mode: "lookup", tool: "documents", recentTurns: 0, facets: 1, correctedContext: false } });
       const ground = (resolvedQuestion: string, evidence: Evidence[], budget = signal) =>
-        groundAnswer(question, [], evidence, { resolvedQuestion, webStatus: "not_needed", signal: budget, targetLanguage });
+        groundAnswer(question, [], evidence, { resolvedQuestion, webStatus: "not_needed", signal: budget, targetLanguage: effectiveLanguage });
       const retrieveNamed = async (resolvedQuestion: string, queries: string[]) => {
         const raw = withinEventYear(await retrieveFacets(resolvedQuestion, queries));
         return raw.filter(item => matchesIntakeScope(item, resolvedQuestion, [], raw));
       };
       const answer = await ground(question, scoped);
-      return await correctEvidence(question, scoped, answer, [], signal, ground, retrieveNamed, questionCohorts(question), targetLanguage) ?? answer;
+      return await correctEvidence(question, scoped, answer, [], signal, ground, retrieveNamed, questionCohorts(question), effectiveLanguage) ?? answer;
     }
   }
   let planned: Awaited<ReturnType<typeof planRequest>> | undefined;
   try {
-    if (!writingTurn && !eventYear) planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs), targetLanguage);
+    if (!writingTurn && !eventYear) planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs), effectiveLanguage);
   } catch {
     signal?.throwIfAborted();
   }
-  if (planned?.mode === "sources") return conversationSources(history, english, documentOnly, planned.sourceTurn);
+  if (planned?.mode === "sources") return conversationSources(history, english, documentOnly, planned.sourceTurn, effectiveLanguage);
   // Without a contextual plan, a generic follow-up can otherwise retrieve a different topic.
   if (!planned && previousAnswerIntent(question) && previousQuestion) {
     if (!aiAgentActive && !documentOnly) {
@@ -659,7 +736,7 @@ export async function answerQuestion(
     return filtered;
   };
   const ground = (resolved: string, evidence: Evidence[], budget = signal) =>
-    groundAnswer(question, scopedHistory, evidence, { resolvedQuestion: resolved, context: planned?.context, signal: budget, targetLanguage });
+    groundAnswer(question, scopedHistory, evidence, { resolvedQuestion: resolved, context: planned?.context, signal: budget, targetLanguage: effectiveLanguage });
   if (!aiAgentActive && planned?.mode === "lookup" && planned.relation !== "compare" && searchQueries.length < 2 && !asksForWebEvidence(contextQuestion)) {
     const guide = await mydtuGuideAnswer(contextQuestion);
     if (guide) return guide;
@@ -670,8 +747,8 @@ export async function answerQuestion(
       resolve: async () => contextQuestion,
       retrieve: resolved => retrieveScopedEvidence(resolved, searchQueries),
       ground,
-      correct: eventYear ? undefined : (resolved, evidence, prior) => correctEvidence(resolved, evidence, prior, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts, targetLanguage),
-      fallback: reason => eventYear && reason === "no_document_evidence" ? eventGap("not_requested") : fallback(english, reason),
+      correct: eventYear ? undefined : (resolved, evidence, prior) => correctEvidence(resolved, evidence, prior, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts, effectiveLanguage),
+      fallback: reason => eventYear && reason === "no_document_evidence" ? eventGap("not_requested") : fallback(english, reason, "not_requested", effectiveLanguage),
     });
   }
   if (!aiAgentActive && planned?.relation === "compare") {
@@ -727,14 +804,14 @@ export async function answerQuestion(
       const dialogueSignal = template && (shortDraft || !scopedHistory.length) ? modelDeadline(4500, signal) : signal;
       try {
         if (plan.mode === "support" && (!planned || !reply.trim()))
-          reply = await writeStudySupport(question, scopedHistory, dialogueSignal, undefined, contextQuestion, targetLanguage);
+          reply = await writeStudySupport(question, scopedHistory, dialogueSignal, undefined, contextQuestion, effectiveLanguage);
         let check = await reviewDialogue(
           question,
           reply,
           dialogueSignal,
           scopedHistory,
           plan.mode === "support" ? "study_support" : "dialogue",
-          targetLanguage,
+          effectiveLanguage,
         );
         dialogueReview.push(check);
         if (!check.allowed && plan.mode === "support") {
@@ -744,7 +821,7 @@ export async function answerQuestion(
             dialogueSignal,
             check.reason,
             contextQuestion,
-            targetLanguage,
+            effectiveLanguage,
           );
           check = await reviewDialogue(
             question,
@@ -752,7 +829,7 @@ export async function answerQuestion(
             dialogueSignal,
             scopedHistory,
             "study_support",
-            targetLanguage,
+            effectiveLanguage,
           );
           dialogueReview.push(check);
         }
@@ -807,7 +884,7 @@ export async function answerQuestion(
       context: planned?.context,
       webStatus: "not_needed",
       signal: modelDeadline(20_000, signal),
-      targetLanguage,
+      targetLanguage: effectiveLanguage,
     });
     if (localAnswer.status === "answered") return localAnswer;
     // Searching again cannot fix a provider failure after relevant internal evidence was found.
@@ -869,8 +946,8 @@ export async function answerQuestion(
     if (eventYear) return { ...eventGap(webStatus), webCoverage };
     const diag = getRetrievalDiagnostics();
     recordRetrievalDiagnostics({ outcome: diag?.unpublishedMatches.length ? "unpublished_pending" : "no_matching_source" });
-    const empty = { ...fallback(english, "no_evidence", webStatus), webCoverage };
-    return await correctEvidence(contextQuestion, evidence, empty, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts, targetLanguage) ?? empty;
+    const empty = { ...fallback(english, "no_evidence", webStatus, effectiveLanguage), webCoverage };
+    return await correctEvidence(contextQuestion, evidence, empty, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts, effectiveLanguage) ?? empty;
   }
   const answer = await groundAnswer(question, scopedHistory, evidence, {
     resolvedQuestion: contextQuestion,
@@ -879,11 +956,11 @@ export async function answerQuestion(
     webCoverage,
     maxAttempts: localAnswer ? 1 : 2,
     signal,
-    targetLanguage,
+    targetLanguage: effectiveLanguage,
   });
   if (localAnswer?.reason === "grounded_partial" && answer.status !== "answered" && answer.reason !== "grounded_partial")
     return { ...localAnswer, webStatus, webCoverage };
-  return eventYear || localAnswer ? answer : await correctEvidence(contextQuestion, evidence, answer, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts, targetLanguage) ?? answer;
+  return eventYear || localAnswer ? answer : await correctEvidence(contextQuestion, evidence, answer, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts, effectiveLanguage) ?? answer;
 }
 
 async function correctEvidence(
@@ -1029,7 +1106,7 @@ export async function groundAnswer(
   if (!evidence.length) {
     const diag = getRetrievalDiagnostics();
     recordRetrievalDiagnostics({ outcome: diag?.unpublishedMatches.length ? "unpublished_pending" : "no_matching_source" });
-    return { ...fallback(english, "no_evidence", webStatus), webCoverage };
+    return { ...fallback(english, "no_evidence", webStatus, effectiveLanguage), webCoverage };
   }
   const retrieval = evidence
     .filter((e) => e.documentId !== "web")
@@ -1151,7 +1228,7 @@ export async function groundAnswer(
               : "no_matching_source",
         });
         const original = sourceFallback(contextQuestion, selectedEvidence, english, true, history);
-        return { ...fallback(english, "insufficient", webStatus), ...original, retrieval, webCoverage };
+        return { ...fallback(english, "insufficient", webStatus, effectiveLanguage), ...original, retrieval, webCoverage };
       }
       if (
         draft &&
@@ -1186,7 +1263,7 @@ export async function groundAnswer(
           continue;
         }
         return {
-          ...fallback(english, dialogueCheck.allowed ? draft.status : "grounding_rejected", webStatus),
+          ...fallback(english, dialogueCheck.allowed ? draft.status : "grounding_rejected", webStatus, effectiveLanguage),
           webCoverage,
           retrieval,
           status: draft.status,
@@ -1277,6 +1354,13 @@ export async function groundAnswer(
       const excerpts = providerFailed
         ? sourceFallback(contextQuestion, evidence, english, false, history)
         : null;
+      const providerDraftMsg: Record<ConcreteLanguage, string> = {
+        vi: "Dịch vụ AI chưa trả được bản nháp có thể kiểm chứng. Bạn có thể thử lại sau.",
+        en: "The AI service did not return a usable draft. Please try again shortly.",
+        hi: "AI सेवा सत्यापन योग्य प्रारूप नहीं लौटा सकी। कृपया थोड़ी देर बाद पुनः प्रयास करें।",
+        ko: "AI 서비스가 검증 가능한 초안을 반환하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        zh: "AI 服务未能返回可核验的草稿，请稍后重试。",
+      };
       return {
         ...fallback(
           english,
@@ -1284,6 +1368,7 @@ export async function groundAnswer(
             ? "invalid_evidence"
             : "grounding_rejected",
           webStatus,
+          effectiveLanguage,
         ),
         validationErrors,
         webCoverage,
@@ -1292,7 +1377,7 @@ export async function groundAnswer(
         ...excerpts,
         ...(providerFailed && !excerpts ? {
           status: "error",
-          content: english ? "The AI service did not return a usable draft. Please try again shortly." : "Dịch vụ AI chưa trả được bản nháp có thể kiểm chứng. Bạn có thể thử lại sau.",
+          content: providerDraftMsg[effectiveLanguage],
         } : {}),
       };
     }
@@ -1340,14 +1425,19 @@ export async function groundAnswer(
       retrieval,
       validationErrors,
     };
+    const providerUnavailableMsg: Record<ConcreteLanguage, string> = {
+      vi: "Dịch vụ AI tạm thời chưa thể trả lời. Bạn thử gửi lại câu hỏi sau ít phút nhé.",
+      en: "The AI service is temporarily unavailable. Please try sending your question again shortly.",
+      hi: "AI सेवा अस्थायी रूप से अनुपलब्ध है। कृपया कुछ देर बाद अपना प्रश्न फिर भेजें।",
+      ko: "AI 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 질문을 다시 보내주세요.",
+      zh: "AI 服务暂时不可用，请稍后重新发送您的问题。",
+    };
     return {
-      ...fallback(english, "provider_unavailable", webStatus),
+      ...fallback(english, "provider_unavailable", webStatus, effectiveLanguage),
       webCoverage,
       retrieval,
       validationErrors,
-      content: english
-        ? "The AI service is temporarily unavailable. Please try sending your question again shortly."
-        : "Dịch vụ AI tạm thời chưa thể trả lời. Bạn thử gửi lại câu hỏi sau ít phút nhé.",
+      content: providerUnavailableMsg[effectiveLanguage],
       status: "error",
     };
   }

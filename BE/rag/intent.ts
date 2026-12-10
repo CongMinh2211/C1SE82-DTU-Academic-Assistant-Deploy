@@ -11,11 +11,42 @@ import { isEnglish, introducesUncitedValues, type Turn } from "./dialogue";
 import { recordModelUsage } from "./chat-timing";
 import { responseLanguageLabel, type AnswerLanguage } from "./translate-answer";
 
+type ConcreteLanguage = Exclude<AnswerLanguage, "auto">;
+const greetingByLang: Record<ConcreteLanguage, string> = {
+  vi: "Chào bạn! Mình là trợ lý hỗ trợ sinh viên. Bạn đang cần giúp gì về việc học hoặc thông tin liên quan đến DTU?",
+  en: "Hi! I'm here to help with your studies and information about DTU. What would you like to know?",
+  hi: "नमस्ते! मैं DTU में आपकी पढ़ाई और शैक्षणिक जानकारी में मदद करने के लिए यहाँ हूँ। आप क्या जानना चाहते हैं?",
+  ko: "안녕하세요! DTU 학업 및 학교 관련 정보를 도와드리는 학사 도우미입니다. 무엇을 도와드릴까요?",
+  zh: "你好！我是 DTU 学业助手，可以帮你查询学业规定和学校信息。你想了解什么？",
+};
+const identityByLang: Record<ConcreteLanguage, string> = {
+  vi: "Mình là Trợ lý học vụ DTU. Mình có thể tra cứu thông tin của trường, giải thích quy định và giúp bạn chuẩn bị công việc học tập.",
+  en: "I'm the DTU Academic Assistant. I can help you find university information, understand academic requirements, and prepare for your studies.",
+  hi: "मैं DTU शैक्षणिक सहायक हूँ। मैं विश्वविद्यालय की जानकारी खोजने, शैक्षणिक नियमों को समझने और आपकी पढ़ाई की तैयारी में मदद कर सकता हूँ।",
+  ko: "저는 DTU 학사 도우미입니다. 학교 정보 조회, 학사 규정 안내 및 학습 준비를 도와드릴 수 있습니다.",
+  zh: "我是 DTU 学业助手，可以帮你查询学校信息、解读学业规定并协助准备学习事项。",
+};
+const thanksByLang: Record<ConcreteLanguage, string> = {
+  vi: "Không có gì đâu bạn! Cần hỗ trợ thêm điều gì thì cứ hỏi mình nhé.",
+  en: "You're welcome! Let me know if you need anything else.",
+  hi: "कोई बात नहीं! यदि आपको और किसी सहायता की आवश्यकता हो तो पूछें।",
+  ko: "천만에요! 더 궁금한 점이 있으면 언제든 물어보세요.",
+  zh: "不客气！如果还有其他需要帮助的地方，随时问我。",
+};
+const moneyHypotheticalByLang: Record<ConcreteLanguage, string> = {
+  vi: "Nếu được chọn, mình sẽ dùng tiền để làm thêm học liệu miễn phí và hỗ trợ sinh viên có điều kiện học tốt hơn.",
+  en: "If I could choose, I would use it to create free study materials and help students learn more comfortably.",
+  hi: "अगर मुझे चुनने का मौका मिले, तो मैं इसे मुफ़्त अध्ययन सामग्री बनाने और छात्रों की मदद करने में लगाऊँगा।",
+  ko: "선택할 수 있다면 무료 학습 자료를 만들고 학생들이 더 좋은 환경에서 공부하도록 돕는 데 쓰고 싶습니다.",
+  zh: "如果可以选择，我会用它来制作免费学习资料，帮助学生获得更好的学习条件。",
+};
+
 // Chỉ nhận lời chào độc lập để câu hỏi học vụ đi kèm vẫn được tra cứu.
-export function greetingReply(question: string) {
+export function greetingReply(question: string, targetLanguage?: ConcreteLanguage) {
+  const raw = question.trim();
   const text = normalize(question).trim();
   if (/^(?:xin chao|chao(?: ban| bot| ad)?|alo)[\s!,.?👋😊🙂]*$/.test(text))
-    return "Chào bạn! Mình là trợ lý hỗ trợ sinh viên. Bạn đang cần giúp gì về việc học hoặc thông tin liên quan đến DTU?";
+    return greetingByLang[targetLanguage ?? "vi"];
   if (
     /^(?:hi|hello|hey(?: there)?|good (?:morning|afternoon|evening))[\s!,.?👋😊🙂]*$/.test(
       text,
@@ -24,30 +55,49 @@ export function greetingReply(question: string) {
       text,
     )
   )
-    return "Hi! I'm here to help with your studies and information about DTU. What would you like to know?";
+    return greetingByLang[targetLanguage ?? "en"];
+  if (/^(?:안녕|안녕하세요|안녕하십니까|반갑습니다|하이)[\s!,.?👋😊🙂]*$/u.test(raw))
+    return greetingByLang[targetLanguage ?? "ko"];
+  if (/^(?:你好|您好|嗨|哈喽|早上好|下午好|晚上好)[\s!！,，.。?？👋😊🙂]*$/u.test(raw))
+    return greetingByLang[targetLanguage ?? "zh"];
+  if (/^(?:नमस्ते|नमस्कार|हैलो|हेलो|हाय)[\s!,.?।👋😊🙂]*$/u.test(raw))
+    return greetingByLang[targetLanguage ?? "hi"];
   return null;
 }
 
-export function quickConversation(question: string) {
-  const greeting = greetingReply(question);
+export function quickConversation(question: string, targetLanguage?: ConcreteLanguage) {
+  const greeting = greetingReply(question, targetLanguage);
   if (greeting) return greeting;
+  const raw = question.trim();
   const text = normalize(question).trim();
   if (/^(?:(?:xin chao|chao|hi|hello)[,!. ]+)?(?:ban|bot|tro ly) (?:ten (?:la )?gi|la ai)(?: vay| a| ha)?[\s?!.,]*$/.test(text))
-    return "Mình là Trợ lý học vụ DTU. Mình có thể tra cứu thông tin của trường, giải thích quy định và giúp bạn chuẩn bị công việc học tập.";
+    return identityByLang[targetLanguage ?? "vi"];
   if (/^(?:what(?: is|'s) your name|who are you)[\s?!.,]*$/.test(text))
-    return "I'm the DTU Academic Assistant. I can help you find university information, understand academic requirements, and prepare for your studies.";
+    return identityByLang[targetLanguage ?? "en"];
+  if (/^(?:넌 누구야|너는 누구야|당신은 누구세요|이름이 뭐야|이름이 뭐예요)[\s?!.,]*$/u.test(raw))
+    return identityByLang[targetLanguage ?? "ko"];
+  if (/^(?:你是谁|你叫什么名字|请问你是谁)[\s?!？！.,。]*$/u.test(raw))
+    return identityByLang[targetLanguage ?? "zh"];
+  if (/^(?:आप कौन हैं|तुम्हारा नाम क्या है|आपका नाम क्या है)[\s?!.,।]*$/u.test(raw))
+    return identityByLang[targetLanguage ?? "hi"];
   const result = calculateExpression(question);
   if (result) return result;
   if (/^neu (?:ban )?co tien (?:thi )?(?:ban )?(?:se )?lam (?:gi|go)[\s?!.,]*$/.test(text))
-    return "Nếu được chọn, mình sẽ dùng tiền để làm thêm học liệu miễn phí và hỗ trợ sinh viên có điều kiện học tốt hơn.";
+    return moneyHypotheticalByLang[targetLanguage ?? "vi"];
   if (
     /^(?:cam on|thanks?|thank you)(?:\s+(?:ban|nha|nhe|nhieu|rat|a|you|so|much))*[\s!,.?😊🙂]*$/.test(
       text,
     )
-  )
-    return /^(?:thanks?|thank you)/.test(text)
-      ? "You're welcome! Let me know if you need anything else."
-      : "Không có gì đâu bạn! Cần hỗ trợ thêm điều gì thì cứ hỏi mình nhé.";
+  ) {
+    const inferred: ConcreteLanguage = /^(?:thanks?|thank you)/.test(text) ? "en" : "vi";
+    return thanksByLang[targetLanguage ?? inferred];
+  }
+  if (/^(?:감사합니다|고맙습니다|고마워|고마워요)[\s!,.?😊🙂]*$/u.test(raw))
+    return thanksByLang[targetLanguage ?? "ko"];
+  if (/^(?:谢谢|非常感谢|多谢|感谢)[\s!！,，.。?？😊🙂]*$/u.test(raw))
+    return thanksByLang[targetLanguage ?? "zh"];
+  if (/^(?:धन्यवाद|शुक्रिया|थैंक्स)[\s!,.?।😊🙂]*$/u.test(raw))
+    return thanksByLang[targetLanguage ?? "hi"];
   return null;
 }
 

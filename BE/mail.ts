@@ -8,7 +8,8 @@ const emailSchema = z.string().trim().email().max(254);
 export type MailMessage = { to: string; subject: string; text: string; html: string };
 
 function resendConfig(env: Record<string, string | undefined> = process.env) {
-  const apiKey = env.RESEND_API_KEY?.trim(), from = env.EMAIL_FROM?.trim();
+  const apiKey = env.RESEND_API_KEY?.trim();
+  const from = env.EMAIL_FROM?.trim() || env.RESEND_FROM?.trim() || env.SMTP_FROM?.trim();
   return apiKey && from ? { apiKey, from } : null;
 }
 
@@ -78,9 +79,10 @@ export async function sendMail(message: MailMessage) {
         body: JSON.stringify({ from: resend.from, to: [to], subject: message.subject, text: message.text,
           html: message.html.replace(/<img\b[^>]*src="cid:dtu-academic-logo"[^>]*>/g, "") }),
       });
-      const result = await response.json() as { id?: unknown };
+      const result = await response.json().catch(() => ({})) as { id?: unknown; name?: unknown };
       if (!response.ok || typeof result.id !== "string" || !result.id) {
-        console.error("mail_delivery_failed", { provider: "resend", status: response.status });
+        const errorName = typeof result.name === "string" && /^[a-z0-9_.-]+$/i.test(result.name) ? result.name : undefined;
+        console.error("mail_delivery_failed", { provider: "resend", status: response.status, ...(errorName ? { errorName } : {}) });
         throw new Error("Mail provider rejected message");
       }
       return;

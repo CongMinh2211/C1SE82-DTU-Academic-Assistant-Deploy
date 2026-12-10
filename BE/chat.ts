@@ -157,12 +157,14 @@ export async function chat(request: Request) {
     const started = Date.now();
     const budgetMs = previous.length > 12 || input.question.length > 200 ? 44000 : 35000;
     const deadline = modelDeadline(budgetMs, clientSignal);
+    let resolvedTargetLanguage: Exclude<import("./rag/translate-answer").AnswerLanguage, "auto"> = "vi";
     try {
       // Dừng xử lý nếu người dùng hủy yêu cầu hoặc vượt thời gian cho phép.
       const runSignal = deadline;
       const { translateAnswer, answerLanguageForQuestion } = await import("./rag/translate-answer");
       const preference = input.answerLanguage ? undefined : await row<{answer_language: import("./rag/translate-answer").AnswerLanguage}>("SELECT answer_language FROM user_language_preferences WHERE user_id=?", user.id);
       const targetLanguage = answerLanguageForQuestion(input.answerLanguage || preference?.answer_language || "auto", input.question);
+      resolvedTargetLanguage = targetLanguage;
       const { answerQuestion } = await import("./rag/answer");
       const rawAnswer = await answerQuestion(
         input.question,
@@ -272,16 +274,33 @@ export async function chat(request: Request) {
       return await conversationDetail(conversationId, user.id);
     } catch {
       timing.reason = clientSignal?.aborted ? "cancelled" : deadline.aborted ? "chat_timeout" : "retrieval_or_provider_failure";
+      const errorCopy = {
+        cancelled: {
+          vi: "Yêu cầu đã dừng trước khi hoàn tất. Bạn có thể gửi lại câu hỏi.",
+          en: "The request was stopped before finishing. You can send your question again.",
+          hi: "पूरा होने से पहले अनुरोध रोक दिया गया। आप अपना प्रश्न फिर से भेज सकते हैं।",
+          ko: "완료되기 전에 요청이 중단되었습니다. 질문을 다시 보내주세요.",
+          zh: "请求在完成前已停止，您可以重新发送问题。",
+        },
+        timeout: {
+          vi: "Mình chưa kịp xác minh câu trả lời. Bạn có thể thử gửi lại.",
+          en: "I ran out of time while verifying the answer. Please try sending your question again.",
+          hi: "उत्तर सत्यापित करने का समय समाप्त हो गया। कृपया अपना प्रश्न फिर से भेजें।",
+          ko: "답변을 검증하는 데 시간이 초과되었습니다. 질문을 다시 보내주세요.",
+          zh: "核验回答超时，请重新发送您的问题。",
+        },
+        failure: {
+          vi: "Không thể xử lý câu hỏi lúc này. Vui lòng thử lại sau.",
+          en: "Could not process your question right now. Please try again shortly.",
+          hi: "अभी आपका प्रश्न संसाधित नहीं हो सका। कृपया थोड़ी देर बाद पुनः प्रयास करें।",
+          ko: "지금은 질문을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+          zh: "暂时无法处理您的问题，请稍后重试。",
+        },
+      } as const;
+      const errorKey = clientSignal?.aborted ? "cancelled" : deadline.aborted ? "timeout" : "failure";
       await db()
         .prepare("UPDATE messages SET content=?,status='error' WHERE id=?")
-        .run(
-          clientSignal?.aborted
-            ? "Yêu cầu đã dừng trước khi hoàn tất. Bạn có thể gửi lại câu hỏi."
-            : deadline.aborted
-              ? "Mình chưa kịp xác minh câu trả lời. Bạn có thể thử gửi lại."
-              : "Không thể xử lý câu hỏi lúc này. Vui lòng thử lại sau.",
-          input.requestId,
-        );
+        .run(errorCopy[errorKey][resolvedTargetLanguage], input.requestId);
       await db()
         .prepare(
           "UPDATE traces SET status='error',reason=?,latency_ms=?,quality_json=? WHERE id=?",

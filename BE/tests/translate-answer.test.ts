@@ -9,11 +9,35 @@ test("bản dịch phải giữ nguyên số, nguồn và đường dẫn", () =
   assert.equal(preservesReferences(a,"Fee 2.000 VND [1] https://example.edu.vn/"),true);
   assert.equal(preservesReferences(a,"Fee 3.000 VND [1] https://example.edu.vn/"),false);
   assert.equal(preservesReferences(a,"Fee 2.000 VND https://example.edu.vn/"),false);
-  // Cho phép đổi dấu thập phân và trật tự tỷ lệ GPA theo ngữ pháp tiếng Hàn/Anh nhưng giữ nguyên chữ số.
-  assert.equal(preservesReferences("ĐTBTL từ 2,00/4,00 trở lên [1]", "누적 평점 4.00 만점 기준 2.00 이상 [1]"), true);
+  // Cho phép đổi dấu thập phân và trật tự tỷ lệ GPA theo ngữ pháp tiếng Hàn/Anh/Trung/Hindi nhưng giữ nguyên giá trị số.
+  assert.equal(preservesReferences("ĐTBTL từ 2,00/4,00 trở lên [1]", "누적 평점 4.0 만점 기준 2.00 이상 [1]"), true);
   assert.equal(preservesReferences("ĐTBTL từ 2,00/4,00 trở lên [1]", "GPA 2.00/4.00 or higher [1]"), true);
   assert.equal(preservesReferences("ĐTBTL từ 2,00/4,00 trở lên [1]", "GPA 2.50/4.00 or higher [1]"), false);
+  assert.equal(preservesReferences("Học phí 2.000 đồng [1]", "Fee 2 VND [1]"), false);
   assert.equal(preservesReferences("Hạn nộp 20/11/2026 [1]", "Deadline 20/12/2026 [1]"), false);
+});
+
+test("hội thoại ngắn và hỏi nguồn hoạt động trực tiếp bằng đủ 5 ngôn ngữ không cần dịch", async () => {
+  for (const [lang, greet] of [
+    ["vi", "xin chào"],
+    ["en", "hello"],
+    ["hi", "नमस्ते"],
+    ["ko", "안녕하세요"],
+    ["zh", "你好"],
+  ] as const) {
+    const reply = await answerQuestion("xin chào", [], false, undefined, false, undefined, [], lang);
+    assert.equal(reply.status, "conversation");
+    assert.ok(alreadyInLanguage(reply.content, lang), `Expected greeting in ${lang}: ${reply.content}`);
+    const nativeGreet = await answerQuestion(greet, [], false);
+    assert.equal(nativeGreet.status, "conversation");
+    assert.ok(alreadyInLanguage(nativeGreet.content, lang), `Expected auto greeting in ${lang}: ${nativeGreet.content}`);
+    const sources = await answerQuestion("nguồn đâu", [
+      { role: "user", content: "test" },
+      { role: "assistant", status: "answered", content: "ok [1]", citations: [{ id: "1", chunkId: "c1", documentId: "d1", revisionId: "r1", title: "Quy định 3197", version: 1, page: 11, pageEnd: 11, section: "", quote: "q", scope: "s" }] },
+    ], false, undefined, false, undefined, [], lang);
+    assert.equal(sources.reason, "prior_answer_sources");
+    assert.ok(alreadyInLanguage(sources.content, lang), `Expected sources in ${lang}: ${sources.content}`);
+  }
 });
 
 test("nhận diện tiếng Hàn từ chối đoạn còn nguyên tiếng Việt nhưng chấp nhận tiếng Hàn tự nhiên", () => {

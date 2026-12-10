@@ -40,6 +40,12 @@ export function answerLanguageForQuestion(configured: AnswerLanguage, question: 
 }
 // Mọi số, URL và mã trích dẫn phải được giữ nguyên để tránh dịch sai học phí, ngày hay nguồn.
 export function preservesReferences(original: string, translated: string): boolean {
+  const normalizeNum = (num: string) => {
+    const dotted = num.replace(/,/g, ".");
+    // Chuẩn hóa số thập phân 1–2 chữ số sau dấu chấm (4.00 ↔ 4.0, 2.00 ↔ 2), giữ nguyên số nghìn (2.000).
+    if (/^\d+\.\d{1,2}$/.test(dotted)) return String(Number(dotted));
+    return dotted;
+  };
   const tokens = (text: string) => {
     const raw = text.match(/https?:\/\/[^\s<>]+|\[\d+\]|\d+(?:[.,:/-]\d+)*/g) || [];
     const normalized: string[] = [];
@@ -48,13 +54,13 @@ export function preservesReferences(original: string, translated: string): boole
         normalized.push(token);
         continue;
       }
-      // Cho phép đổi dấu thập phân/ngăn cách nghìn (2,00/4,00 ↔ 2.00/4.00 hoặc 4.00 만점 중 2.00).
+      // Cho phép đổi dấu thập phân/ngăn cách nghìn (2,00/4,00 ↔ 2.00/4.00 hoặc 4.0 만점 중 2.00).
       if (/^\d+[.,]\d+\/\d+[.,]\d+$/.test(token)) {
-        const [left, right] = token.replace(/,/g, ".").split("/");
-        normalized.push(left, right);
+        const [left, right] = token.split("/");
+        normalized.push(normalizeNum(left), normalizeNum(right));
         continue;
       }
-      normalized.push(token.replace(/,/g, "."));
+      normalized.push(normalizeNum(token));
     }
     return normalized.sort();
   };
@@ -70,18 +76,19 @@ export function alreadyInLanguage(text: string, target: AnswerLanguage): boolean
   const vietnamese = (sample.match(/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi) || []).length;
   if (target === "ko") {
     const hangul = (sample.match(/\p{Script=Hangul}/gu) || []).length;
-    return hangul >= 4 && vietnamese <= Math.max(8, Math.floor(hangul * 0.4));
+    return hangul >= 2 && vietnamese <= Math.max(8, Math.floor(hangul * 0.4));
   }
   if (target === "zh") {
     const han = (sample.match(/\p{Script=Han}/gu) || []).length;
-    return han >= 4 && !/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(sample) && vietnamese <= Math.max(8, Math.floor(han * 0.5));
+    return han >= 2 && !/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(sample) && vietnamese <= Math.max(8, Math.floor(han * 0.5));
   }
   if (target === "hi") {
     const deva = (sample.match(/[\u0900-\u097F]/g) || []).length;
-    return deva >= 8 && vietnamese <= Math.max(8, Math.floor(deva * 0.4));
+    return deva >= 4 && vietnamese <= Math.max(8, Math.floor(deva * 0.4));
   }
   if (target === "vi") return vietnamese >= 3 && /(?<![\p{L}\p{M}])(?:bạn|của|được|không|theo|học|trường|thông|có|và|bảo vệ|phòng thi|hội đồng|ví dụ|nguồn|mình|đã|trong|câu|trả lời|hướng dẫn|trang|sinh viên|đăng ký|quy định|tài liệu)(?![\p{L}\p{M}])/iu.test(sample);
-  return vietnamese === 0 && /\b(?:the|your|you|and|please|information|available|cannot|have|where|hello|student|students|course|credits|required|minimum|must|with|for)\b/i.test(sample);
+  const englishWords = (sample.match(/\b(?:the|your|you|and|please|information|available|cannot|have|where|hello|student|students|course|credits|required|minimum|must|with|for|sources|used|reply|page|in|that|to|is|are|from|check|verify)\b/gi) || []).length;
+  return englishWords >= 1 && vietnamese <= Math.floor(englishWords * 0.6);
 }
 export async function translateAnswer(original: string, target: AnswerLanguage, signal?: AbortSignal, remainingMs = 12000): Promise<{text:string; translated:boolean}> {
   if (target === "auto" || alreadyInLanguage(original, target)) return {text:original,translated:false};

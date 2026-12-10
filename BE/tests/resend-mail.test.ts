@@ -8,6 +8,7 @@ test("Resend HTTPS accepts only a confirmed provider response and never leaks er
   process.env.RESEND_API_KEY = "test-only-resend-key";
   process.env.EMAIL_FROM = "DTU <verified@example.test>";
   assert.equal(mailReady({RESEND_API_KEY:"key", EMAIL_FROM:"verified@example.test"}),true);
+  assert.equal(mailReady({RESEND_API_KEY:"key", SMTP_FROM:"DTU <verified@example.test>"}),true);
   assert.equal(mailReady({RESEND_API_KEY:"key"}),false);
   let mode = "success";
   globalThis.fetch = (async (url, init) => {
