@@ -80,7 +80,7 @@ export function alreadyInLanguage(text: string, target: AnswerLanguage): boolean
     const deva = (sample.match(/[\u0900-\u097F]/g) || []).length;
     return deva >= 8 && vietnamese <= Math.max(8, Math.floor(deva * 0.4));
   }
-  if (target === "vi") return vietnamese >= 3 && /(?<![\p{L}\p{M}])(?:bạn|của|được|không|theo|học|trường|thông|có|và|bảo vệ|phòng thi|hội đồng|ví dụ)(?![\p{L}\p{M}])/iu.test(sample);
+  if (target === "vi") return vietnamese >= 3 && /(?<![\p{L}\p{M}])(?:bạn|của|được|không|theo|học|trường|thông|có|và|bảo vệ|phòng thi|hội đồng|ví dụ|nguồn|mình|đã|trong|câu|trả lời|hướng dẫn|trang|sinh viên|đăng ký|quy định|tài liệu)(?![\p{L}\p{M}])/iu.test(sample);
   return vietnamese === 0 && /\b(?:the|your|you|and|please|information|available|cannot|have|where|hello|student|students|course|credits|required|minimum|must|with|for)\b/i.test(sample);
 }
 export async function translateAnswer(original: string, target: AnswerLanguage, signal?: AbortSignal, remainingMs = 12000): Promise<{text:string; translated:boolean}> {

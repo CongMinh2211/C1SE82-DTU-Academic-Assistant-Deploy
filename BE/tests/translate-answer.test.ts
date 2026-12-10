@@ -100,4 +100,7 @@ test("a short sourced Vietnamese reply about a defense room skips the translator
   const text = "Nhóm **C1SE.11** bảo vệ tại **phòng 505G**, Hội đồng 1 [1], Tòa G, cơ sở 120 Hoàng Minh Thảo [2].";
   assert.deepEqual(await translateAnswer(text, "vi"), { text, translated: false });
   assert.equal(alreadyInLanguage("Meet at Hoa Khanh Nam in room 505G [1].", "vi"), false);
+  const sourceReplay = "Nguồn mình đã dùng trong câu trả lời đó\n\n• Hướng dẫn cấp giấy xác nhận sinh viên online · Trang 2 [1]";
+  assert.equal(alreadyInLanguage(sourceReplay, "vi"), true);
+  assert.deepEqual(await translateAnswer(sourceReplay, "vi"), { text: sourceReplay, translated: false });
 });
