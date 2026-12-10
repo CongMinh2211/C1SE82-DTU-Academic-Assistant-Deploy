@@ -295,6 +295,7 @@ function fallback(
   return {
     status: "insufficient",
     content: fallbackCopy[key][lang],
+    localizedContent: { [lang]: fallbackCopy[key][lang] },
     citations: [],
     retrieval: [],
     reason,
@@ -376,7 +377,7 @@ function conversationSources(history: Turn[], english: boolean, documentOnly: bo
         return "• " + c.title + location + " [" + c.id + "]";
       })].join("\n\n")
     : emptyMsg[lang];
-  return { status: "conversation", reason: "prior_answer_sources", content, citations, retrieval: [], webStatus: "not_needed" };
+  return { status: "conversation", reason: "prior_answer_sources", content, localizedContent: { [lang]: content }, citations, retrieval: [], webStatus: "not_needed" };
 }
 
 export async function answerQuestion(
@@ -508,7 +509,7 @@ export async function answerQuestion(
     const comparison = aiAgentActive ? undefined : courseComparison(question);
     if (comparison) return comparison;
     const quick = quickConversation(originalQuestion, targetLanguage);
-    if (quick) return { content: quick, status: "conversation", citations: [], retrieval: [], reason: "conversational", webStatus: "not_needed" };
+    if (quick) return { content: quick, localizedContent: { [effectiveLanguage]: quick }, status: "conversation", citations: [], retrieval: [], reason: "conversational", webStatus: "not_needed" };
   }
   if (!documentOnly && !asksForWebEvidence(question) && !obviousStudyTask(question, recent)) {
     const directory = portalAnswer(question);
@@ -1378,6 +1379,7 @@ export async function groundAnswer(
         ...(providerFailed && !excerpts ? {
           status: "error",
           content: providerDraftMsg[effectiveLanguage],
+          localizedContent: { [effectiveLanguage]: providerDraftMsg[effectiveLanguage] },
         } : {}),
       };
     }
@@ -1438,6 +1440,7 @@ export async function groundAnswer(
       retrieval,
       validationErrors,
       content: providerUnavailableMsg[effectiveLanguage],
+      localizedContent: { [effectiveLanguage]: providerUnavailableMsg[effectiveLanguage] },
       status: "error",
     };
   }
