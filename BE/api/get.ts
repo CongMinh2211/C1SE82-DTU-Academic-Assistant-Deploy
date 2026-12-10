@@ -270,14 +270,55 @@ export const getResource = async (request: Request) => {
         path[2],
       );
       if (!revision) throw new HttpError(404, "Không tìm thấy nguồn.");
-      const chunks = await rows(
-        "SELECT id,page,section,text FROM chunks WHERE revision_id=? ORDER BY page,rowid",
+      const chunks = await rows<{ id: string; page: number; section: string; text: string; search_text: string }>(
+        "SELECT id,page,section,text,search_text FROM chunks WHERE revision_id=? ORDER BY page,rowid",
         path[2],
       );
+      const pages = JSON.parse(revision.pages_json || "[]") as { page: number; text: string; ocr?: boolean }[];
+      const { normalize } = await import("../rag/parser");
+      const titleTokens = [...new Set(
+        normalize(revision.title_snapshot)
+          .split(/[^a-z0-9]+/)
+          .filter((token) => token.length >= 3 && !/^(?:huong|dan|quy|dinh|che|thong|bao|tai|lieu|cho|sinh|vien|dai|hoc|duy|tan|nam|khoa|ban|cua|ve|va|cac|theo)$/.test(token)),
+      )];
+      const textPages: number[] = [];
+      const ocrPages: number[] = [];
+      const lowTextPages: number[] = [];
+      for (const page of pages) {
+        const len = (page.text || "").trim().length;
+        if (page.ocr) ocrPages.push(page.page);
+        if (len < 40) lowTextPages.push(page.page);
+        else if (!page.ocr) textPages.push(page.page);
+      }
+      const sections = [...new Set(chunks.map((c) => c.section.trim()).filter(Boolean))].slice(0, 20);
+      const searchableChunks = chunks
+        .filter((c) => {
+          if (c.section.trim()) return true;
+          if (!titleTokens.length) return true;
+          const haystack = `${normalize(c.section)} ${c.search_text || ""}`;
+          return titleTokens.some((token) => haystack.includes(token));
+        })
+        .slice(0, 8)
+        .map((c) => ({
+          id: c.id,
+          page: c.page,
+          section: c.section,
+          preview: c.text.replace(/\s+/g, " ").trim().slice(0, 140),
+        }));
       return {
         ...revision,
-        pages: JSON.parse(revision.pages_json || "[]"),
-        chunks,
+        pages,
+        chunks: chunks.map(({ id, page, section, text }) => ({ id, page, section, text })),
+        indexSummary: {
+          totalPages: pages.length,
+          textPages,
+          ocrPages,
+          lowTextPages,
+          chunkCount: chunks.length,
+          sections,
+          searchableByTitleOrSection: searchableChunks.length,
+          sampleChunks: searchableChunks,
+        },
       };
     }
     if (path[1] === "jobs-summary") {

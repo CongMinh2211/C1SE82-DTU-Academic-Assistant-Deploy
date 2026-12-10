@@ -160,6 +160,9 @@ export async function chat(request: Request) {
     try {
       // Dừng xử lý nếu người dùng hủy yêu cầu hoặc vượt thời gian cho phép.
       const runSignal = deadline;
+      const { translateAnswer, answerLanguageForQuestion } = await import("./rag/translate-answer");
+      const preference = input.answerLanguage ? undefined : await row<{answer_language: import("./rag/translate-answer").AnswerLanguage}>("SELECT answer_language FROM user_language_preferences WHERE user_id=?", user.id);
+      const targetLanguage = answerLanguageForQuestion(input.answerLanguage || preference?.answer_language || "auto", input.question);
       const { answerQuestion } = await import("./rag/answer");
       const rawAnswer = await answerQuestion(
         input.question,
@@ -169,6 +172,7 @@ export async function chat(request: Request) {
         input.documentOnly,
         user.name,
         gradeDraftHistory,
+        targetLanguage,
       );
       // Bổ sung tài khoản ngân hàng có nguồn và phạm vi học kỳ phù hợp khi cần.
       const answer = input.documentOnly ? rawAnswer : attachBankDetails(input.question, rawAnswer);
@@ -181,17 +185,36 @@ export async function chat(request: Request) {
         if (recovered) timing.recoveredValidationErrors = errors;
         else timing.validationErrors = errors;
       }
-      const english = isEnglish(input.question);
+      const webNoteByLang = {
+        unavailable: {
+          vi: "\n\nTìm kiếm web tạm thời không khả dụng.",
+          en: "\n\nWeb search is temporarily unavailable.",
+          ko: "\n\n웹 검색을 일시적으로 사용할 수 없습니다.",
+          hi: "\n\nवेब खोज अस्थायी रूप से अनुपलब्ध है।",
+          zh: "\n\n网页搜索暂时不可用。",
+        },
+        no_results: {
+          vi: "\n\nChưa tìm thấy trang web liên quan đủ phù hợp để trích dẫn.",
+          en: "\n\nNo suitable web source was found to cite.",
+          ko: "\n\n인용할 만한 적합한 웹 출처를 찾지 못했습니다.",
+          hi: "\n\nउद्धृत करने के लिए कोई उपयुक्त वेब स्रोत नहीं मिला।",
+          zh: "\n\n未找到适合引用的相关网页来源。",
+        },
+        university_only: {
+          vi: "\n\nTìm kiếm toàn web đang gián đoạn; câu trả lời dùng các nguồn còn truy cập được.",
+          en: "\n\nWeb search is partially unavailable; this answer uses accessible sources.",
+          ko: "\n\n전체 웹 검색이 일시적으로 제한되어 현재 확인 가능한 출처만 사용했습니다.",
+          hi: "\n\nसंपूर्ण वेब खोज आंशिक रूप से अनुपलब्ध है; यह उत्तर उपलब्ध स्रोतों पर आधारित है।",
+          zh: "\n\n全网搜索部分不可用，本回答仅使用当前可访问的来源。",
+        },
+      } as const;
       const webNote =
         !diagnostic && !input.documentOnly && input.useWeb && ["unavailable", "no_results"].includes(answer.webStatus)
-          ? `\n\n${answer.webStatus === "unavailable" ? (english ? "Web search is temporarily unavailable." : "Tìm kiếm web tạm thời không khả dụng.") : (english ? "No suitable web source was found to cite." : "Chưa tìm thấy trang web liên quan đủ phù hợp để trích dẫn.")}`
+          ? webNoteByLang[answer.webStatus as "unavailable" | "no_results"][targetLanguage]
           : !input.documentOnly && input.useWeb && answer.webCoverage === "university_only"
-            ? (english ? "\n\nWeb search is partially unavailable; this answer uses accessible sources." : "\n\nTìm kiếm toàn web đang gián đoạn; câu trả lời dùng các nguồn còn truy cập được.")
+            ? webNoteByLang.university_only[targetLanguage]
             : "";
-      // Dịch sau khi câu trả lời đã gắn nguồn; khi không kiểm chứng được bản dịch, giữ nguyên bản gốc.
-      const { translateAnswer, answerLanguageForQuestion } = await import("./rag/translate-answer");
-      const preference = input.answerLanguage ? undefined : await row<{answer_language: import("./rag/translate-answer").AnswerLanguage}>("SELECT answer_language FROM user_language_preferences WHERE user_id=?", user.id);
-      const targetLanguage = answerLanguageForQuestion(input.answerLanguage || preference?.answer_language || "auto", input.question);
+      // Dịch dự phòng nếu câu trả lời chưa đúng ngôn ngữ đích; câu trả lời AI đã sinh trực tiếp đúng ngôn ngữ sẽ bỏ qua bước dịch.
       const reviewedTranslation = !webNote && answer.content === rawAnswer.content
         ? answer.localizedContent?.[targetLanguage]
         : undefined;

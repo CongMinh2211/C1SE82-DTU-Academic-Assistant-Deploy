@@ -14,11 +14,59 @@ export function RevisionPreview({ revisionId }: { revisionId: string }) {
     title_snapshot: string;
     mime: string;
     pages: { page: number; text: string; ocr?: boolean }[];
+    indexSummary?: {
+      totalPages: number;
+      textPages: number[];
+      ocrPages: number[];
+      lowTextPages: number[];
+      chunkCount: number;
+      sections: string[];
+      searchableByTitleOrSection: number;
+      sampleChunks: { id: string; page: number; section: string; preview: string }[];
+    };
   }>(`admin/revision/${revisionId}`);
+  const summary = r.data?.indexSummary;
   return (
     <>
       <ResourceState {...r} retry={r.refresh} />
       <h3>{r.data?.title_snapshot}</h3>
+      {summary && (
+        <section className="stack" aria-label="Tình trạng lập chỉ mục">
+          <p className="muted">
+            Tổng {summary.totalPages} trang · {summary.textPages.length} trang có chữ · {summary.ocrPages.length} trang OCR ·{" "}
+            {summary.lowTextPages.length} trang ít chữ/cần OCR · {summary.chunkCount} đoạn đã lập chỉ mục.
+          </p>
+          {summary.lowTextPages.length > 0 && (
+            <p role="note">
+              Trang ít chữ hoặc có thể là ảnh cần OCR: {summary.lowTextPages.slice(0, 20).join(", ")}
+              {summary.lowTextPages.length > 20 ? "…" : ""}.
+            </p>
+          )}
+          {summary.sections.length > 0 && (
+            <details>
+              <summary>Đề mục tìm lại được ({summary.sections.length})</summary>
+              <ul>
+                {summary.sections.map((section) => (
+                  <li key={section}>{section}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {summary.sampleChunks.length > 0 && (
+            <details>
+              <summary>Đoạn tìm lại được theo tiêu đề/đề mục ({summary.searchableByTitleOrSection})</summary>
+              <ul>
+                {summary.sampleChunks.map((chunk) => (
+                  <li key={chunk.id}>
+                    <strong>Trang {chunk.page}</strong>
+                    {chunk.section ? ` · ${chunk.section}` : ""}: {chunk.preview}…
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
       {r.data?.pages.map((p) => (
         <section key={p.page}>
           <h4>{r.data?.mime === "application/pdf" ? `Trang ${p.page}` : "Nội dung tài liệu (không định vị trang)"}</h4>

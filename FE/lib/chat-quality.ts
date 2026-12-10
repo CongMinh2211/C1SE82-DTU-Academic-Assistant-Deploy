@@ -24,11 +24,19 @@ export type QualityReview = {
   scores: Partial<Record<QualityAxis, "pass" | "fail">>;
   failureStage?: QualityStage;
 };
+export type RetrievalDiagnostics = {
+  queryCount: number;
+  matchedPublished: { title: string; page: number; pageEnd?: number; section?: string; score: number; named?: boolean }[];
+  filteredReasons: Record<string, number>;
+  unpublishedMatches: { title: string; status: string }[];
+  outcome?: "found_published" | "unpublished_pending" | "no_matching_source" | "found_doc_missing_passage";
+};
 export type ChatQualityTrace = {
   spans: { stage: string; step: string; ms: number; failed: boolean; error?: string }[];
   usage: { provider: string; model: string; inputTokens: number | null; outputTokens: number | null }[];
   routing?: { mode: string; relation?: string; tool?: string; recentTurns: number; facets: number; correctedContext: boolean };
   correction?: "recovered" | "no_new_source" | "unresolved" | "deadline";
+  retrievalDiagnostics?: RetrievalDiagnostics;
   citations?: number;
   verified?: boolean;
   suspectedStage?: QualityStage;

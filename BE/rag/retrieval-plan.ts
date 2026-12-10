@@ -51,7 +51,7 @@ export async function retrieveFacets(question: string, facets: string[], search 
   if (batches.every(batch => batch.status === "rejected")) throw (batches[0] as PromiseRejectedResult).reason;
   const cohorts = questionCohorts(question);
   const merged = new Map<string, { source: Evidence; rank: number }>();
-  const heads = new Set<string>();
+  const perFacet: Evidence[][] = [];
   for (const batch of batches) {
     if (batch.status !== "fulfilled") continue;
     const candidates = batch.value.filter(e => {
@@ -60,12 +60,44 @@ export async function retrieveFacets(question: string, facets: string[], search 
         && matchesEducationLevel(question, e.title) && matchesCapstone(question, e.title, e.text)
         && (!cohorts.length || !sourceCohorts.length || sourceCohorts.some(c => cohorts.includes(c)));
     });
-    if (candidates.length) heads.add(candidates[0].chunkId);
+    if (candidates.length) perFacet.push(candidates);
     candidates.forEach((source, i) => {
       const previous = merged.get(source.chunkId);
-      merged.set(source.chunkId, { source: previous?.source ?? source, rank: (previous?.rank ?? 0) + 1 / (41 + i) });
+      merged.set(source.chunkId, {
+        source: previous && previous.source.score >= source.score ? previous.source : source,
+        rank: (previous?.rank ?? 0) + 1 / (41 + i),
+      });
     });
   }
-  const ranked = [...merged.values()].sort((a, b) => Number(heads.has(b.source.chunkId)) - Number(heads.has(a.source.chunkId)) || b.rank - a.rank);
-  return preferRecentWithinScope(ranked.slice(0, 12).map(r => r.source)).map((e, i) => ({ ...e, id: `E${i + 1}` }));
+  // Cân bằng bằng chứng theo từng ý để một tài liệu dài không chiếm hết top 6 của câu hỏi nhiều vế.
+  const selected: Evidence[] = [];
+  const seen = new Set<string>();
+  const docCounts = new Map<string, number>();
+  const distinctDocs = new Set([...merged.values()].map(item => item.source.documentId)).size;
+  const topSlotCap = distinctDocs >= 2 ? 3 : 6;
+  const tryAdd = (source: Evidence, enforceCap: boolean) => {
+    if (seen.has(source.chunkId)) return false;
+    const docCount = docCounts.get(source.documentId) ?? 0;
+    if (enforceCap && selected.length < 6 && docCount >= topSlotCap) return false;
+    seen.add(source.chunkId);
+    docCounts.set(source.documentId, docCount + 1);
+    selected.push(source);
+    return true;
+  };
+  for (let depth = 0; depth < 2 && selected.length < 6; depth++) {
+    for (const list of perFacet) {
+      const pick = list.find(item => !seen.has(item.chunkId) && ((docCounts.get(item.documentId) ?? 0) < topSlotCap || selected.length >= 6));
+      if (pick) tryAdd(pick, true);
+    }
+  }
+  const ranked = [...merged.values()].sort((a, b) => b.rank - a.rank).map(r => r.source);
+  for (const source of ranked) {
+    if (selected.length >= 12) break;
+    tryAdd(source, true);
+  }
+  for (const source of ranked) {
+    if (selected.length >= 12) break;
+    tryAdd(source, false);
+  }
+  return preferRecentWithinScope(selected.slice(0, 12)).map((e, i) => ({ ...e, id: `E${i + 1}` }));
 }

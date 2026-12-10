@@ -9,6 +9,19 @@ test("bản dịch phải giữ nguyên số, nguồn và đường dẫn", () =
   assert.equal(preservesReferences(a,"Fee 2.000 VND [1] https://example.edu.vn/"),true);
   assert.equal(preservesReferences(a,"Fee 3.000 VND [1] https://example.edu.vn/"),false);
   assert.equal(preservesReferences(a,"Fee 2.000 VND https://example.edu.vn/"),false);
+  // Cho phép đổi dấu thập phân và trật tự tỷ lệ GPA theo ngữ pháp tiếng Hàn/Anh nhưng giữ nguyên chữ số.
+  assert.equal(preservesReferences("ĐTBTL từ 2,00/4,00 trở lên [1]", "누적 평점 4.00 만점 기준 2.00 이상 [1]"), true);
+  assert.equal(preservesReferences("ĐTBTL từ 2,00/4,00 trở lên [1]", "GPA 2.00/4.00 or higher [1]"), true);
+  assert.equal(preservesReferences("ĐTBTL từ 2,00/4,00 trở lên [1]", "GPA 2.50/4.00 or higher [1]"), false);
+  assert.equal(preservesReferences("Hạn nộp 20/11/2026 [1]", "Deadline 20/12/2026 [1]"), false);
+});
+
+test("nhận diện tiếng Hàn từ chối đoạn còn nguyên tiếng Việt nhưng chấp nhận tiếng Hàn tự nhiên", () => {
+  assert.equal(alreadyInLanguage("졸업논문(KLTN)을 수행하려면 누적 평점이 2.00/4.00 이상이어야 합니다 [1].", "ko"), true);
+  assert.equal(
+    alreadyInLanguage("번역을 확인하지 못해 아래에 원문을 표시합니다.\n\nSinh viên muốn làm Khóa luận tốt nghiệp cần đạt điểm trung bình tích lũy và không bị kỷ luật [1].", "ko"),
+    false,
+  );
 });
 test("chế độ tự động không gọi AI và giữ nguyên câu trả lời", async () => {
   assert.deepEqual(await translateAnswer("Nội dung [1]", "auto"),{text:"Nội dung [1]",translated:false});

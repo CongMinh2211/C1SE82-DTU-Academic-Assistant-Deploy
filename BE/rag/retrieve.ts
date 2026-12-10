@@ -10,7 +10,7 @@ import { universityDate } from "./date";
 import { QueryVectorCache } from "./query-vector-cache";
 import { vectors, vectorIndex } from "./vectors";
 import { documentPages } from "./document-pages";
-import { timeChatStage } from "./chat-timing";
+import { recordRetrievalDiagnostics, timeChatStage } from "./chat-timing";
 export type Evidence = {
   id: string;
   chunkId: string;
@@ -145,6 +145,16 @@ export function expand(question: string) {
     [/\b(?:rules|regulations|policy)\b/g, "noi quy quy dinh quy che"],
     [/\b(?:classroom|laboratory|lab)\b/g, "lop hoc phong hoc phong may"],
     [/\b(?:advisor|adviser)\b/g, "co van hoc tap"],
+    // Đồng nghĩa thực tế cho hướng dẫn myDTU, Sakai, Zoom và thủ tục sinh viên (tránh chèn từ chung như "sinh vien" hay "tin chi").
+    [/\bmic(?:ro)?\b/g, "micro am thanh loa"],
+    [/\b(?:dien thoai|smartphone|mobile|ios|android|ung dung|app)\b/g, "dien thoai di dong ung dung mobile"],
+    [/\b(?:mail truong|email truong|mail sv|mail sinh vien|dtu\.edu\.vn)\b/g, "email"],
+    [/\b(?:nvqs|nghia vu quan su|hoan nghia vu)\b/g, "tam hoan nghia vu quan su giay xac nhan"],
+    [/\b(?:het khoa|qua khoa|tra no)\b/g, "het khoa"],
+    [/\b(?:nop bai|bai tap|assignment)\b/g, "nop bai tap bai lam sakai"],
+    [/\b(?:dkhp|dang ky mon)\b/g, "dang ky hoc phan"],
+    [/\b(?:sakai|lms|e-?learning)\b/g, "sakai lms"],
+    [/\b(?:mydtu|cong thong tin)\b/g, "mydtu"],
   ];
   return (
     text +
@@ -370,6 +380,69 @@ export function exactExamEvidence(question: string, exam: NonNullable<ReturnType
   });
 }
 
+const titleStopWords = new Set([
+  "huong", "dan", "quy", "dinh", "che", "thong", "bao", "tai", "lieu", "cho", "sinh", "vien",
+  "dai", "hoc", "duy", "tan", "dtu", "nam", "khoa", "ban", "cua", "ve", "va", "cac", "theo",
+  "voi", "trong", "khi", "lam", "sao", "nhu", "the", "nao", "em", "minh", "toi", "khong",
+  "duoc", "can", "muon", "xin", "xem", "hoi", "tren", "bang", "nhung", "mot", "hai", "hay",
+  "hoac", "nhieu", "file", "pdf", "docx", "xlsx", "link", "trang", "so", "muc", "dieu",
+]);
+const anchorTitleTerms = new Set([
+  "zoom", "sakai", "mydtu", "vietinbank", "mbbank", "bidv", "agribank", "vnpay", "momo",
+  "lms", "elearning", "nvqs", "kltn", "datn", "turnitin", "coursera", "outlook", "teams",
+  "gdqp", "gdtc", "bhyt",
+]);
+export function scoreTitleMatch(question: string, title: string): number {
+  const qNorm = normalize(question);
+  const qExpanded = normalize(expand(question));
+  const tNorm = normalize(title);
+  if (!qNorm || !tNorm) return 0;
+  const qTokens = new Set(
+    qNorm.split(/[^a-z0-9]+/).filter((token) => (token.length >= 3 || /^k\d{2}$/.test(token)) && !titleStopWords.has(token)),
+  );
+  const qExpandedTokens = new Set(
+    qExpanded.split(/[^a-z0-9]+/).filter((token) => (token.length >= 3 || /^k\d{2}$/.test(token)) && !titleStopWords.has(token)),
+  );
+  const tTokens = [...new Set(
+    tNorm.split(/[^a-z0-9]+/).filter((token) => (token.length >= 3 || /^k\d{2}$/.test(token)) && !titleStopWords.has(token)),
+  )];
+  if (!qExpandedTokens.size || !tTokens.length) return 0;
+  let anchorHits = 0;
+  let directHits = 0;
+  let expandedHits = 0;
+  for (const token of tTokens) {
+    if (qTokens.has(token)) {
+      directHits++;
+      if (anchorTitleTerms.has(token)) anchorHits++;
+    } else if (qExpandedTokens.has(token)) {
+      expandedHits++;
+      if (anchorTitleTerms.has(token)) anchorHits++;
+    }
+  }
+  let phraseBonus = 0;
+  for (const phrase of ["dang ky", "tai khoan", "su dung", "ngoai tru", "khao sat", "thu vien", "hoc bong", "ren luyen", "nghia vu quan su", "tam hoan", "bao hiem", "nop bai"]) {
+    const matchedDirect = qNorm.includes(phrase) && tNorm.includes(phrase);
+    const matchedExpanded = !matchedDirect && qExpanded.includes(phrase) && tNorm.includes(phrase);
+    if (matchedDirect || matchedExpanded) {
+      phraseBonus += matchedDirect ? 0.022 : 0.012;
+      if (["ngoai tru", "khao sat", "thu vien", "hoc bong", "ren luyen", "nghia vu quan su", "bao hiem"].includes(phrase)) {
+        anchorHits++;
+      }
+    }
+  }
+  const totalHits = directHits + expandedHits;
+  if (anchorHits > 0) {
+    return Math.min(0.11, 0.03 + directHits * 0.015 + expandedHits * 0.008 + phraseBonus);
+  }
+  if (directHits >= 2 && (directHits >= 3 || directHits / tTokens.length >= 0.4)) {
+    return Math.min(0.065, 0.02 + directHits * 0.012 + phraseBonus);
+  }
+  if (totalHits >= 3 && totalHits / tTokens.length >= 0.5) {
+    return Math.min(0.05, 0.018 + totalHits * 0.008 + phraseBonus);
+  }
+  return 0;
+}
+
 async function retrieveEvidence(question: string): Promise<Evidence[]> {
   const exam = examQuery(question);
   if (exam) {
@@ -378,21 +451,45 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
   }
 
   // Chỉ đưa các phiên bản đang hoạt động vào tập tìm kiếm của sinh viên.
-  const activeRows = (
-    await timeChatStage("search", "active_revisions_sql", () => rows<{
-      active_revision: string; document_title: string; revision_title: string;
-      issued_on: string | null; effective_from: string | null; effective_until: string | null; scope_key: string | null;
-      scope_snapshot: string; source_url: string | null; version: number;
-    }>(
-      "SELECT d.active_revision,d.title document_title,r.title_snapshot revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
-    ))
-  ).filter(r => usable(r, question));
+  const allActiveRows = await timeChatStage("search", "active_revisions_sql", () => rows<{
+    active_revision: string; document_title: string; revision_title: string;
+    issued_on: string | null; effective_from: string | null; effective_until: string | null; scope_key: string | null;
+    scope_snapshot: string; source_url: string | null; version: number;
+  }>(
+    "SELECT d.active_revision,d.title document_title,r.title_snapshot revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
+  ));
+  const activeRows = allActiveRows.filter(r => usable(r, question));
+  const unusableActiveCount = allActiveRows.length - activeRows.length;
+  // Kiểm tra tên tài liệu chưa xuất bản / đang chờ duyệt để ghi chẩn đoán cho quản trị (tuyệt đối không lộ nội dung).
+  const pendingRows = await timeChatStage("search", "pending_titles_sql", () => rows<{
+    document_title: string; revision_title: string; status: string;
+  }>(
+    "SELECT d.title document_title,r.title_snapshot revision_title,r.status FROM documents d JOIN revisions r ON r.document_id=d.id WHERE d.deleted_at IS NULL AND (d.active_revision IS NULL OR d.active_revision<>r.id) AND r.status IN ('ready','queued','running','failed') AND r.version=(SELECT MAX(version) FROM revisions WHERE document_id=d.id)",
+  )).catch(() => []);
+  const unpublishedMatches = pendingRows
+    .map((item) => ({
+      title: item.document_title || item.revision_title,
+      status: item.status,
+      score: Math.max(scoreTitleMatch(question, item.document_title), scoreTitleMatch(question, item.revision_title)),
+    }))
+    .filter((item) => item.score >= 0.035)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map(({ title, status }) => ({ title, status }));
   // Nếu không còn phiên bản phù hợp, dừng ngay để không truy vấn toàn bộ kho vector.
   const active = activeRows.map((r) => r.active_revision);
-  if (!active.length) return [];
+  if (!active.length) {
+    recordRetrievalDiagnostics({
+      queryCount: 1,
+      filteredReasons: unusableActiveCount ? { unusable_validity: unusableActiveCount } : {},
+      unpublishedMatches,
+    });
+    return [];
+  }
   // Kiểm tra trạng thái nguồn mỗi lượt; khóa đổi ngay khi duyệt, gỡ hay sửa ngày/phạm vi.
   const fingerprint = activeRows.map(r => [r.active_revision,r.document_title,r.revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
-  return retrievalCache.get(question.trim().replace(/\s+/g, " "), [universityDate(), fingerprint], async () => {
+  const filteredReasons: Record<string, number> = unusableActiveCount ? { unusable_validity: unusableActiveCount } : {};
+  const results = await retrievalCache.get(question.trim().replace(/\s+/g, " "), [universityDate(), fingerprint], async () => {
   // Mở rộng cách diễn đạt và tách khóa/mã ngành nhằm hỗ trợ cả từ khóa lẫn ngữ nghĩa.
   const query = expand(question),
     cohorts = questionCohorts(question),
@@ -407,7 +504,21 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       .sort((a, b) => b.length - a.length)[0],
   })).filter((source) => source.name).sort((a, b) => b.name.length - a.name.length).slice(0, 2);
   const namedRevisions = new Set(named.map((source) => source.revision));
+  // Nhận diện nguồn theo từ khóa tiêu đề đặc trưng (VD: myDTU, Sakai, hai PDF Zoom) để tìm sâu bên trong tài liệu đó.
+  const titleScored = activeRows
+    .map((source) => ({
+      revision: source.active_revision,
+      boost: Math.max(scoreTitleMatch(question, source.document_title), scoreTitleMatch(question, source.revision_title)),
+    }))
+    .filter((item) => item.boost > 0)
+    .sort((a, b) => b.boost - a.boost)
+    .slice(0, 4);
+  const titleBoostByRevision = new Map(titleScored.map((item) => [item.revision, item.boost]));
+  const titleMatchedIds = titleScored.map((item) => item.revision);
   const lexicalSearch = lexicalCandidates(terms, active, 100, "lexical_sql");
+  const titleScopedSearch = titleMatchedIds.length
+    ? lexicalCandidates(terms, titleMatchedIds, 25, "title_scoped_sql")
+    : Promise.resolve([]);
   const concurrentStudy = concurrentStudyQuery.test(normalize(question));
   const policySearch = concurrentStudy
     ? lexicalCandidates(["hoc cung luc hai chuong trinh", "chuong trinh thu hai"], active, 25, "policy_phrase_sql")
@@ -431,10 +542,11 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
             filter: { revisionId: { $in: active } },
           }),
         ));
-  const [lexical, semantic, scoped, policy] = await Promise.all([lexicalSearch, semanticSearch.catch(() => []), scopedSearch, policySearch]);
+  const [lexical, titleScoped, semantic, scoped, policy] = await Promise.all([lexicalSearch, titleScopedSearch, semanticSearch.catch(() => []), scopedSearch, policySearch]);
   // Cộng điểm theo thứ hạng; hai bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
   const scores = new Map<string, number>();
   lexical.forEach((r, i) => scores.set(r.id, 1 / (40 + i)));
+  titleScoped.forEach((r, i) => scores.set(r.id, (scores.get(r.id) || 0) + 1 / (45 + i)));
   // Chỉ cộng điểm cho kết quả vector đạt ngưỡng tối thiểu; điểm này không phải xác suất đúng.
   semantic.forEach((r, i) => {
     if (r.score >= 0.66)
@@ -459,7 +571,8 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
   const article = normalize(question).match(/\b(?:dieu|article)\s+(\d+)\b/)?.[1];
   const pageMention = normalize(question).match(/\b(?:trang|page)\s+(\d{1,4})\b/);
   const requestedPage = pageMention ? Number(pageMention[1]) : 0;
-  const namedChunks = await Promise.all(named.map(({ revision }) =>
+  const seedRevisions = [...new Set([...named.map((s) => s.revision), ...titleMatchedIds.slice(0, 2)])];
+  const namedChunks = await Promise.all(seedRevisions.map((revision) =>
     rows<ChunkRow>(
       `${select} AND c.revision_id=? ORDER BY CASE WHEN c.page<=? AND c.page_end>=? THEN 0 WHEN c.section=? OR c.section LIKE ? THEN 1 ELSE 2 END,c.page,c.rowid LIMIT 5`,
       revision, requestedPage, requestedPage, sectionHint, article ? `Điều ${article}.%` : "",
@@ -481,10 +594,17 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
     }
   }
   const today = vietnamToday();
+  const bumpFiltered = (reason: string) => {
+    filteredReasons[reason] = (filteredReasons[reason] ?? 0) + 1;
+  };
   for (const [chunkId, score] of scores) {
     const c = byId.get(chunkId);
-    if (!c || !usable(c, question) || !matchesEducationLevel(question, c.title) || !matchesCapstone(question, c.title, c.text)) continue;
+    if (!c) continue;
+    if (!usable(c, question)) { bumpFiltered("unusable_validity"); continue; }
+    if (!matchesEducationLevel(question, c.title)) { bumpFiltered("education_level"); continue; }
+    if (!matchesCapstone(question, c.title, c.text)) { bumpFiltered("capstone_mismatch"); continue; }
     const namedSource = namedRevisions.has(c.revision_id);
+    const titleBoost = titleBoostByRevision.get(c.revision_id) ?? 0;
     const namedPage = namedSource && c.page <= requestedPage && c.page_end >= requestedPage;
     if (
       tuitionQuestion(question) &&
@@ -493,11 +613,18 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       !cohorts.some((cohort) =>
         new RegExp(`\\bk${cohort}\\b`).test(normalize(c.title)),
       )
-    )
+    ) {
+      bumpFiltered("tuition_cohort_mismatch");
       continue;
-    // Đoạn ít từ trùng cần điểm ngữ nghĩa cao hơn để giảm nguồn không liên quan.
-    const lexicalHits = terms.filter((t) => c.search_text.includes(t)).length;
-    if (!namedSource && !policyIds.has(chunkId) && lexicalHits < 2 && (semanticScores.get(chunkId) || 0) < 0.81) continue;
+    }
+    // Tính từ trùng trên cả tiêu đề, đề mục và nội dung đoạn để câu ngắn như "bật mic Zoom" không bị loại oan.
+    const searchable = `${normalize(c.title + " " + c.section)} ${c.search_text}`;
+    const lexicalHits = terms.filter((t) => searchable.includes(t)).length;
+    const minLexicalHits = titleBoost > 0 ? 1 : 2;
+    if (!namedSource && !policyIds.has(chunkId) && lexicalHits < minLexicalHits && (semanticScores.get(chunkId) || 0) < 0.81) {
+      bumpFiltered("low_lexical_overlap");
+      continue;
+    }
     const rowCode = c.text
       .split("\n")
       .find((line) => /^\d+\s*\|/.test(line))
@@ -508,13 +635,16 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       majorCodes.length &&
       rowCode &&
       !majorCodes.includes(rowCode.replace(/\s/g, "").toLowerCase())
-    )
+    ) {
+      bumpFiltered("major_code_mismatch");
       continue;
+    }
     // Tăng nhẹ thứ hạng dòng có mã chính xác, nhưng không tự tạo nội dung hay học phí.
     const exactBoost =
       rowCode && majorCodes.includes(rowCode.replace(/\s/g, "").toLowerCase())
         ? 0.1
         : 0;
+    const sectionBoost = c.section && scoreTitleMatch(question, c.section) > 0 ? 0.025 : 0;
     candidates.push({
       id: "",
       chunkId: c.id,
@@ -530,7 +660,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       ...(c.source_url ? { url: c.source_url } : {}),
       mime: c.mime,
       namedDocument: namedSource,
-      score: score + exactBoost + (!isTableExcerpt(c.text) && !namedPage ? Math.min(0.02, webRelevance(c.text, question) * 0.0008) : 0) + (namedPage ? 0.14 : namedSource ? 0.06 : 0)
+      score: score + exactBoost + (!isTableExcerpt(c.text) && !namedPage ? Math.min(0.02, webRelevance(c.text, question) * 0.0008) : 0) + (namedPage ? 0.14 : namedSource ? 0.06 : titleBoost) + sectionBoost
         + (concurrentStudy && concurrentStudyHeading.test(normalize(c.section)) ? 0.08 : 0)
         + (lexicalHits >= 2 && c.mime === "application/pdf" ? 0.004 : 0)
         + (sourceValidityAt(validity(c), today) === "current" ? 0.006 : 0),
@@ -557,6 +687,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
     if (!old || old < c.issued_on) newest.set(c.scope_key, c.issued_on);
   }
   const preferred = candidates.filter(c => !c.scopeKey || !c.issuedOn || !c.effectiveFrom || !c.effectiveUntil || !newest.has(c.scopeKey) || c.issuedOn === newest.get(c.scopeKey));
+  if (preferred.length < candidates.length) bumpFiltered("superseded_scope_key");
   const sorted = preferRecentWithinScope(preferred);
   const facets = namedFacets.length > 1 && !requestedPage && !article && !tuitionQuestion(question)
     ? namedFacets.flatMap((facet, index) => {
@@ -569,8 +700,10 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       })
     : [];
   const chosen = [...new Map([...facets, ...sorted].map(item => [item.chunkId, item])).values()].slice(0, 10);
-  // Bổ sung đoạn tiếp theo khi điều khoản vắt qua trang; chỉ lấy từ cùng phiên bản đang công bố.
-  const anchors = chosen.filter((item) => item.section && !isTableExcerpt(item.text));
+  // Bổ sung đoạn liền kề khi quy trình/điều khoản vắt qua trang, kể cả tài liệu hướng dẫn không gắn tên đề mục (section='').
+  const sectionedAnchors = chosen.filter((item) => item.section && !isTableExcerpt(item.text));
+  const plainGuideAnchors = chosen.filter((item) => !item.section && !isTableExcerpt(item.text)).slice(0, 2);
+  const anchors = [...new Map([...sectionedAnchors, ...plainGuideAnchors].map((item) => [`${item.revisionId}::${item.pageEnd}`, item])).values()];
   const continuations = anchors.length
     ? await rows<Pick<ChunkRow, "id" | "revision_id" | "page" | "page_end" | "text">>(
         `WITH anchor_pages(revision_id, end_page) AS (
@@ -588,7 +721,8 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
           SELECT c.id FROM chunks c WHERE c.revision_id=r.id AND c.document_id=d.id AND c.page=a.end_page + 1
           ORDER BY c.rowid LIMIT 1
         )
-        WHERE tail.section<>'' AND following.section=tail.section`,
+        WHERE (tail.section<>'' AND following.section=tail.section)
+           OR (tail.section='' AND following.section='' AND length(tail.text)>=120)`,
         ...anchors.flatMap((item) => [item.revisionId, item.pageEnd]),
       )
     : [];
@@ -625,4 +759,18 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
     id: `S${i + 1}`,
   }));
   });
+  recordRetrievalDiagnostics({
+    queryCount: 1,
+    matchedPublished: results.slice(0, 6).map((item) => ({
+      title: item.title,
+      page: item.page,
+      ...(item.pageEnd !== item.page ? { pageEnd: item.pageEnd } : {}),
+      ...(item.section ? { section: item.section } : {}),
+      score: Math.round(item.score * 10000) / 10000,
+      ...(item.namedDocument ? { named: true } : {}),
+    })),
+    filteredReasons,
+    unpublishedMatches,
+  });
+  return results;
 }

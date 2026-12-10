@@ -1,12 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { ChatQualityTrace } from "@/lib/chat-quality";
+import type { ChatQualityTrace, RetrievalDiagnostics } from "@/lib/chat-quality";
 import type { ChatStage } from "@/lib/contracts";
 
 type Stage = "search" | "ai" | "verify";
 type Span = { stage: Stage; step: string; offsetMs: number; ms: number; failed: boolean; error?: string };
 type Usage = { provider: string; model: string; inputTokens: number | null; outputTokens: number | null };
-type Timing = { started: number; spans: Span[]; usage: Usage[]; status?: string; reason?: string; validationErrors?: string[]; recoveredValidationErrors?: string[]; quality?: Pick<ChatQualityTrace, "routing" | "correction">; onStage?: (stage: ChatStage) => void };
+type Timing = { started: number; spans: Span[]; usage: Usage[]; status?: string; reason?: string; validationErrors?: string[]; recoveredValidationErrors?: string[]; quality?: Pick<ChatQualityTrace, "routing" | "correction" | "retrievalDiagnostics">; onStage?: (stage: ChatStage) => void };
 
 const activeTiming = new AsyncLocalStorage<Timing>();
 const milliseconds = (value: number) => Math.round(value * 1000) / 1000;
@@ -24,6 +24,7 @@ export async function withChatTiming<T>(requestId: string, run: (timing: Timing)
       modelCalls,
       ...(timing.validationErrors?.length ? { validationErrors: timing.validationErrors } : {}),
       ...(timing.recoveredValidationErrors?.length ? { recoveredValidationErrors: timing.recoveredValidationErrors } : {}),
+      ...(timing.quality?.retrievalDiagnostics ? { retrievalDiagnostics: timing.quality.retrievalDiagnostics } : {}),
       totalMs: milliseconds(performance.now() - timing.started), spans: timing.spans, usage: timing.usage,
     }));
   }
@@ -63,9 +64,52 @@ export function recordModelUsage(provider: string, model: string, value: unknown
   });
 }
 
-export function recordChatQuality(patch: Pick<ChatQualityTrace, "routing" | "correction">) {
+export function recordChatQuality(patch: Pick<ChatQualityTrace, "routing" | "correction" | "retrievalDiagnostics">) {
   const timing = activeTiming.getStore();
   if (timing) timing.quality = { ...timing.quality, ...patch };
+}
+
+export function recordRetrievalDiagnostics(patch: Partial<RetrievalDiagnostics>) {
+  const timing = activeTiming.getStore();
+  if (!timing) return;
+  const current: RetrievalDiagnostics = timing.quality?.retrievalDiagnostics ?? {
+    queryCount: 0,
+    matchedPublished: [],
+    filteredReasons: {},
+    unpublishedMatches: [],
+  };
+  const filteredReasons = { ...current.filteredReasons };
+  for (const [reason, count] of Object.entries(patch.filteredReasons ?? {})) {
+    filteredReasons[reason] = (filteredReasons[reason] ?? 0) + count;
+  }
+  const matchedMap = new Map(
+    current.matchedPublished.map((item) => [`${item.title}::${item.page}`, item]),
+  );
+  for (const item of patch.matchedPublished ?? []) {
+    const key = `${item.title}::${item.page}`;
+    const existing = matchedMap.get(key);
+    if (!existing || item.score > existing.score) matchedMap.set(key, item);
+  }
+  const unpublishedMap = new Map(
+    current.unpublishedMatches.map((item) => [`${item.title}::${item.status}`, item]),
+  );
+  for (const item of patch.unpublishedMatches ?? []) {
+    unpublishedMap.set(`${item.title}::${item.status}`, item);
+  }
+  timing.quality = {
+    ...timing.quality,
+    retrievalDiagnostics: {
+      queryCount: current.queryCount + (patch.queryCount ?? 0),
+      matchedPublished: [...matchedMap.values()].sort((a, b) => b.score - a.score).slice(0, 8),
+      filteredReasons,
+      unpublishedMatches: [...unpublishedMap.values()].slice(0, 5),
+      outcome: patch.outcome ?? current.outcome,
+    },
+  };
+}
+
+export function getRetrievalDiagnostics(): RetrievalDiagnostics | undefined {
+  return activeTiming.getStore()?.quality?.retrievalDiagnostics;
 }
 
 export function qualitySnapshot(timing: Timing, result?: { citations: number; verified: boolean }): ChatQualityTrace {
