@@ -72,7 +72,13 @@ test("thứ tự dự phòng và nhà cung cấp thiếu key", () => {
       academicModel().map((provider) => provider.id),
       ["gemini"],
     );
+    process.env.GEMINI_FALLBACK_MODEL = "gemini-2.5-flash-lite";
+    assert.deepEqual(
+      academicModel().map((provider) => provider.id),
+      ["gemini", "gemini-fallback"],
+    );
   } finally {
+    delete process.env.GEMINI_FALLBACK_MODEL;
     keys.forEach((key, i) => {
       if (before[i] === undefined) delete process.env[key];
       else process.env[key] = before[i];

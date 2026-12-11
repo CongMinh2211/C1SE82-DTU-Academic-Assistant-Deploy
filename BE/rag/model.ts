@@ -110,6 +110,19 @@ export function academicModel(role: ModelRole = "reasoning") {
       12000,
       effort,
     );
+    // Optional second Gemini model (e.g. gemini-2.5-flash-lite) has an independent
+    // quota/load pool and recovers fast when the primary Gemini model hits 429/503.
+    const fallbackModel = process.env.GEMINI_FALLBACK_MODEL?.trim();
+    if (fallbackModel && fallbackModel !== modelName) {
+      add(
+        "gemini-fallback",
+        process.env.GEMINI_API_KEY,
+        fallbackModel,
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+        9000,
+        "none",
+      );
+    }
   };
   // Thứ tự mảng quyết định dịch vụ chính và dịch vụ dự phòng khi lời gọi thất bại.
   if (process.env.AI_PRIMARY_PROVIDER === "openai") {
@@ -172,9 +185,10 @@ function recordUnavailability(stage: "ai" | "verify", provider: AcademicProvider
   const failures = (providerHealth.get(key)?.failures ?? 0) + 1;
   if (providerHealth.size >= 32 && !providerHealth.has(key)) providerHealth.delete(providerHealth.keys().next().value!);
   const immediateCooldown = status === 401 || status === 403 || status === 404 || (status !== undefined && status >= 520);
+  const cooldownMs = status === 429 || status === 503 ? 30_000 : 45_000;
   providerHealth.set(key, {
     failures,
-    retryAt: immediateCooldown ? Date.now() + 120_000 : failures >= 2 ? Date.now() + 45_000 : 0,
+    retryAt: immediateCooldown ? Date.now() + 120_000 : failures >= 2 ? Date.now() + cooldownMs : 0,
   });
 }
 
@@ -190,19 +204,22 @@ export async function withAcademicProvider<T>(
     providerHealth.get(stageKey(stage, provider))?.retryAt ?? 0,
   );
   const ready = providers.filter(provider => retryAt(provider) <= Date.now());
-  // Keep one probe when every gateway is briefly degraded, and cap to 2 healthy providers so budget isn't fragmented.
+  // Keep one probe when every gateway is briefly degraded, and allow up to 3 healthy providers
+  // (primary + hedged backup + final reserve when both fail quickly with transient errors).
   const availableProviders = ready.length
-    ? ready.slice(0, 2)
+    ? ready.slice(0, 3)
     : providers.slice().sort((a, b) => retryAt(a) - retryAt(b)).slice(0, 1);
   if (!availableProviders.length) throw new Error("No configured academic provider");
   phase.throwIfAborted();
 
-  const runOne = async (provider: AcademicProvider, budgetMs: number, hedgeAbort?: AbortController) => {
+  const runOne = async (provider: AcademicProvider, budgetMs: number, hedgeAbort?: AbortController, isPrimary = false) => {
     const parentSignal = hedgeAbort ? AbortSignal.any([phase, hedgeAbort.signal]) : phase;
     const singleGateways = availableProviders.length === 1 && provider.id === "savegate";
     const stepLimit = singleGateways
       ? Math.max(provider.modelSettings.timeout.stepMs, 8500)
-      : provider.modelSettings.timeout.stepMs;
+      : !isPrimary && provider.id === "savegate"
+        ? Math.min(provider.modelSettings.timeout.stepMs, 7500)
+        : provider.modelSettings.timeout.stepMs;
     const attempt = modelDeadline(Math.min(stepLimit, budgetMs), parentSignal);
     const start = performance.now();
     try {
@@ -224,12 +241,12 @@ export async function withAcademicProvider<T>(
   };
 
   if (availableProviders.length === 1) {
-    const res = await runOne(availableProviders[0], remainingModelTime(phase));
+    const res = await runOne(availableProviders[0], remainingModelTime(phase), undefined, true);
     if (res.ok) return res.value;
     throw res.error;
   }
 
-  const [primary, backup] = availableProviders;
+  const [primary, backup, reserve] = availableProviders;
   const available = remainingModelTime(phase);
   const winnerAbort = new AbortController();
   let backupTimer: ReturnType<typeof setTimeout> | undefined;
@@ -270,7 +287,7 @@ export async function withAcademicProvider<T>(
           handleFailure(phase.reason ?? new Error("Aborted"));
           return;
         }
-        void runOne(backup, budget, winnerAbort).then((res) => {
+        void runOne(backup, budget, winnerAbort, false).then((res) => {
           if (res.ok) finishSuccess(res.value);
           else handleFailure(res.error);
         });
@@ -279,7 +296,7 @@ export async function withAcademicProvider<T>(
       const staggerMs = Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 4000, Math.floor(available * 0.42)));
       backupTimer = setTimeout(startBackup, staggerMs);
 
-      void runOne(primary, available, winnerAbort).then((res) => {
+      void runOne(primary, available, winnerAbort, true).then((res) => {
         if (res.ok) {
           finishSuccess(res.value);
         } else {
@@ -288,6 +305,13 @@ export async function withAcademicProvider<T>(
         }
       });
     });
+  } catch (pairError) {
+    if (reserve && !phase.aborted && remainingModelTime(phase) >= 2500) {
+      const res = await runOne(reserve, remainingModelTime(phase), undefined, false);
+      if (res.ok) return res.value;
+      throw res.error;
+    }
+    throw pairError;
   } finally {
     clearTimeout(backupTimer);
     phase.removeEventListener("abort", onPhaseAbort);

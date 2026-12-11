@@ -458,3 +458,33 @@ test("groundAnswer stops without regenerating a second draft when the verifier r
     assert.equal(calls(), 2);
   });
 });
+
+test("salvages independently verified claims and strips unsupported claims instead of empty grounding_rejected", async () => {
+  const mixedDraft = {
+    status: "answered" as const,
+    claims: [
+      { text: "Mức thử nghiệm là 100 đơn vị.", evidence: [{ sourceId: "S1", quote: evidence[0].text }] },
+      { text: "Mức phụ thêm chưa có trong nguồn là 999 đơn vị.", evidence: [{ sourceId: "S1", quote: evidence[0].text }] },
+    ],
+    followUp: "",
+  };
+  const mixedVerdict = {
+    complete: false,
+    followUpSafe: true,
+    requirements: [{ requirement: "mức thử nghiệm", addressed: true }, { requirement: "mức phụ thêm", addressed: false }],
+    checks: [
+      { index: 0, supported: true, reason: "Supported by fixture" },
+      { index: 1, supported: false, reason: "Not in source" },
+    ],
+  };
+  await withProvider([mixedDraft, mixedVerdict, mixedDraft, mixedVerdict], async (calls) => {
+    const answer = await groundAnswer("Mức thử nghiệm và mức phụ thêm là bao nhiêu?", [], evidence);
+    assert.equal(calls(), 4);
+    assert.equal(answer.status, "insufficient");
+    assert.equal(answer.reason, "grounded_partial");
+    assert.match(answer.content, /100 đơn vị\. \[1\]/);
+    assert.doesNotMatch(answer.content, /999/);
+    assert.equal(answer.citations.length, 1);
+    assert.equal(answer.citations[0].chunkId, "source-row");
+  });
+});
