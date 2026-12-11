@@ -70,6 +70,7 @@ export async function sendMail(message: MailMessage) {
   const to = emailSchema.parse(message.to);
   if (!message.subject.trim() || /[\r\n]/.test(message.subject)) throw new Error("Tiêu đề email không hợp lệ.");
   const resend = resendConfig();
+  const config = mailConfig();
   if (resend) {
     try {
       // Railway Trial chặn SMTP; HTTPS không cần mở cổng SMTP.
@@ -79,18 +80,25 @@ export async function sendMail(message: MailMessage) {
         body: JSON.stringify({ from: resend.from, to: [to], subject: message.subject, text: message.text,
           html: message.html.replace(/<img\b[^>]*src="cid:dtu-academic-logo"[^>]*>/g, "") }),
       });
-      const result = await response.json().catch(() => ({})) as { id?: unknown; name?: unknown };
+      const result = await response.json().catch(() => ({})) as { id?: unknown; name?: unknown; message?: unknown };
       if (!response.ok || typeof result.id !== "string" || !result.id) {
         const errorName = typeof result.name === "string" && /^[a-z0-9_.-]+$/i.test(result.name) ? result.name : undefined;
-        console.error("mail_delivery_failed", { provider: "resend", status: response.status, ...(errorName ? { errorName } : {}) });
-        throw new Error("Mail provider rejected message");
+        const senderRejected = response.status === 403 && errorName === "validation_error"
+          && typeof result.message === "string"
+          && /own email address|domain is not verified|verify a domain/i.test(result.message);
+        console.error("mail_delivery_failed", {
+          provider: "resend", status: response.status, ...(errorName ? { errorName } : {}),
+          ...(senderRejected ? { category: "sender_not_authorized" } : {}),
+        });
+        // Retry through a configured SMTP service only when Resend explicitly rejected the sender.
+        if (!senderRejected || !config) throw new Error("Mail provider rejected message");
+      } else {
+        return;
       }
-      return;
     } catch {
       throw new Error("Không thể gửi email. Vui lòng thử lại sau.");
     }
   }
-  const config = mailConfig();
   if (!config) throw new Error("Dịch vụ email chưa được cấu hình đầy đủ.");
   const transporter = nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, requireTLS: !config.secure, auth: config.auth, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000 });
   try {

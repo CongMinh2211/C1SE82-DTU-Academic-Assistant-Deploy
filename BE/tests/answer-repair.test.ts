@@ -252,6 +252,21 @@ test("grounded claims require exact cited passages from the model-visible source
   assert.deepEqual(quoteValidationIssues(valid, evidence, new Map([["S1", "other passage"]])), ["claim_0:missing_or_invalid_quote"]);
 });
 
+test("the model can select a server passage without copying a quote", async () => {
+  const selection = { ...draft(100), claims: [{ ...draft(100).claims[0], evidence: [{ sourceId: "S1" }] }] };
+  await withProvider([selection, verdict(true)], async (calls) => {
+    const answer = await groundAnswer("Mức thử nghiệm bao nhiêu?", [], evidence);
+    assert.equal(calls(), 2);
+    assert.equal(answer.status, "answered");
+    assert.equal(answer.citations[0]?.quote, evidence[0].text);
+  });
+  await withProvider([selection, verdict(false), selection, verdict(false)], async () => {
+    const answer = await groundAnswer("Mức thử nghiệm bao nhiêu?", [], evidence);
+    assert.equal(answer.status, "insufficient");
+    assert.deepEqual(answer.citations, []);
+  });
+});
+
 test("abbreviated citations recover the full original passage without dropping qualifications", () => {
   const original = "Người học đủ điều kiện thứ nhất và phải có xác nhận. Người học đủ điều kiện thứ hai và phải có giấy tờ.";
   const abbreviated = "Người học đủ điều kiện thứ nhất...Người học đủ điều kiện thứ hai";

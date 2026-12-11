@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import nodemailer from "nodemailer";
 import { mailReady, otpMessage, sendMail } from "../mail";
 
 test("Resend HTTPS accepts only a confirmed provider response and never leaks errors", async () => {
@@ -31,5 +32,47 @@ test("Resend HTTPS accepts only a confirmed provider response and never leaks er
     globalThis.fetch=originalFetch;
     if (previousKey===undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY=previousKey;
     if (previousFrom===undefined) delete process.env.EMAIL_FROM; else process.env.EMAIL_FROM=previousFrom;
+  }
+});
+
+test("OTP uses configured SMTP after an explicit Resend sender rejection only", async () => {
+  const config = {
+    RESEND_API_KEY: "test-resend",
+    EMAIL_FROM: "DTU <unverified@example.test>",
+    SMTP_HOST: "smtp.example.test",
+    SMTP_USER: "sender@example.test",
+    SMTP_PASSWORD: "test-only",
+    SMTP_FROM: "sender@example.test",
+  };
+  const previous = Object.fromEntries(Object.keys(config).map(key => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  const originalTransport = nodemailer.createTransport;
+  Object.assign(process.env, config);
+  let sent = 0;
+  let rejection = "You can only send testing emails to your own email address.";
+  globalThis.fetch = (async () => Response.json(
+    { name: "validation_error", message: rejection }, { status: 403 },
+  )) as typeof fetch;
+  nodemailer.createTransport = (() => ({
+    sendMail: async (message: { to: string }) => {
+      assert.equal(message.to, "student@example.test");
+      sent++;
+    },
+    close() {},
+  })) as unknown as typeof nodemailer.createTransport;
+  try {
+    const message = otpMessage("student@example.test", "123456");
+    await sendMail(message);
+    assert.equal(sent, 1);
+    rejection = "Unrelated rejected request";
+    await assert.rejects(sendMail(message));
+    assert.equal(sent, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    nodemailer.createTransport = originalTransport;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
