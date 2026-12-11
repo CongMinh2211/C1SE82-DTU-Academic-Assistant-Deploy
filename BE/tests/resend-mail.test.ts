@@ -76,3 +76,40 @@ test("OTP uses configured SMTP after an explicit Resend sender rejection only", 
     }
   }
 });
+
+test("Gmail REST API exchanges refresh token and sends UTF-8 MIME OTP over HTTPS", async () => {
+  const keys = ["GMAIL_REFRESH_TOKEN", "GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_FROM"] as const;
+  const previous = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  const originalFetch = globalThis.fetch;
+  process.env.GMAIL_REFRESH_TOKEN = "test-refresh";
+  process.env.GMAIL_CLIENT_ID = "test-cid";
+  process.env.GMAIL_CLIENT_SECRET = "test-csecret";
+  process.env.GMAIL_FROM = "DTU Academic Assistant <assistantdtuacademic@gmail.com>";
+  assert.equal(mailReady(process.env), true);
+  let calls = 0;
+  globalThis.fetch = (async (url, init) => {
+    calls++;
+    if (calls === 1) {
+      assert.equal(url, "https://oauth2.googleapis.com/token");
+      return Response.json({ access_token: "test-access-token" }, { status: 200 });
+    }
+    assert.equal(url, "https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-access-token");
+    const body = JSON.parse(String(init?.body)) as { raw: string };
+    const decoded = Buffer.from(body.raw, "base64url").toString("utf8");
+    assert.ok(decoded.includes("To: student@example.test"));
+    assert.ok(decoded.includes("From: DTU Academic Assistant <assistantdtuacademic@gmail.com>"));
+    assert.ok(decoded.includes("=?UTF-8?B?"));
+    return Response.json({ id: "gmail-msg-1" }, { status: 200 });
+  }) as typeof fetch;
+  try {
+    await sendMail(otpMessage("student@example.test", "654321"));
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});

@@ -7,6 +7,49 @@ import { z } from "zod";
 const emailSchema = z.string().trim().email().max(254);
 export type MailMessage = { to: string; subject: string; text: string; html: string };
 
+function gmailApiConfig(env: Record<string, string | undefined> = process.env) {
+  const refreshToken = env.GMAIL_REFRESH_TOKEN?.trim();
+  const clientId = env.GMAIL_CLIENT_ID?.trim() || env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = env.GMAIL_CLIENT_SECRET?.trim() || env.GOOGLE_CLIENT_SECRET?.trim();
+  const from = env.GMAIL_FROM?.trim() || env.EMAIL_FROM?.trim() || env.SMTP_FROM?.trim();
+  return refreshToken && clientId && clientSecret && from
+    ? { refreshToken, clientId, clientSecret, from }
+    : null;
+}
+
+function encodeMimeHeader(value: string) {
+  return /[^\x20-\x7e]/.test(value)
+    ? `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`
+    : value;
+}
+
+function buildRawMimeMessage(from: string, to: string, subject: string, text: string, html: string) {
+  const boundary = `dtu_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const cleanHtml = html.replace(/<img\b[^>]*src="cid:dtu-academic-logo"[^>]*>/g, "");
+  const lines = [
+    `From: ${from}`,
+    `To: ${to}`,
+    `Subject: ${encodeMimeHeader(subject)}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from(text, "utf8").toString("base64"),
+    "",
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from(cleanHtml, "utf8").toString("base64"),
+    "",
+    `--${boundary}--`,
+  ];
+  return Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
+}
+
 function resendConfig(env: Record<string, string | undefined> = process.env) {
   const apiKey = env.RESEND_API_KEY?.trim();
   const from = env.EMAIL_FROM?.trim() || env.RESEND_FROM?.trim() || env.SMTP_FROM?.trim();
@@ -14,7 +57,7 @@ function resendConfig(env: Record<string, string | undefined> = process.env) {
 }
 
 export function mailReady(env: Record<string, string | undefined> = process.env) {
-  return !!resendConfig(env) || !!mailConfig(env);
+  return !!gmailApiConfig(env) || !!resendConfig(env) || !!mailConfig(env);
 }
 
 // Thông báo rõ cấu hình thiếu mà không đưa giá trị bí mật vào lỗi hoặc log.
@@ -69,6 +112,46 @@ export function feedbackResolvedMessage(to: string, url: string): MailMessage {
 export async function sendMail(message: MailMessage) {
   const to = emailSchema.parse(message.to);
   if (!message.subject.trim() || /[\r\n]/.test(message.subject)) throw new Error("Tiêu đề email không hợp lệ.");
+  const gmail = gmailApiConfig();
+  if (gmail) {
+    try {
+      // Railway Trial chặn SMTP; Gmail REST API gửi trực tiếp qua HTTPS bằng OAuth2 refresh token.
+      const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        signal: AbortSignal.timeout(12000),
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: gmail.clientId,
+          client_secret: gmail.clientSecret,
+          refresh_token: gmail.refreshToken,
+          grant_type: "refresh_token",
+        }),
+      });
+      const tokenJson = await tokenRes.json().catch(() => ({})) as { access_token?: unknown };
+      if (!tokenRes.ok || typeof tokenJson.access_token !== "string" || !tokenJson.access_token) {
+        console.error("mail_delivery_failed", { provider: "gmail_oauth", status: tokenRes.status });
+        throw new Error("Gmail OAuth token exchange failed");
+      }
+      const raw = buildRawMimeMessage(gmail.from, to, message.subject, message.text, message.html);
+      const sendRes = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+        method: "POST",
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          Authorization: `Bearer ${tokenJson.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ raw }),
+      });
+      const sendJson = await sendRes.json().catch(() => ({})) as { id?: unknown };
+      if (!sendRes.ok || typeof sendJson.id !== "string" || !sendJson.id) {
+        console.error("mail_delivery_failed", { provider: "gmail_api", status: sendRes.status });
+        throw new Error("Gmail API rejected message");
+      }
+      return;
+    } catch {
+      throw new Error("Không thể gửi email. Vui lòng thử lại sau.");
+    }
+  }
   const resend = resendConfig();
   const config = mailConfig();
   if (resend) {

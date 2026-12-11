@@ -162,15 +162,26 @@ const providerKey = (p: AcademicProvider) => p.id + "|" + p.model.url + "|" + p.
 
 const stageKey = (stage: "ai" | "verify", provider: AcademicProvider) => providerKey(provider) + "|" + stage;
 
-function recordUnavailability(stage: "ai" | "verify", provider: AcademicProvider, error: unknown, attempt: AbortSignal, ms: number) {
+function extractStatusCode(error: unknown): number | undefined {
   let cause = error;
-  let status: number | undefined;
   for (let depth = 0; depth < 5 && typeof cause === "object" && cause; depth++) {
     const failure = cause as { statusCode?: number; cause?: unknown };
-    status = failure.statusCode;
-    if (status) break;
+    if (failure.statusCode) return failure.statusCode;
     cause = failure.cause;
   }
+  return undefined;
+}
+
+function isRetryableTransientFailure(error: unknown): boolean {
+  const status = extractStatusCode(error);
+  if (status === 401 || status === 403 || status === 404) return false;
+  if (status === 429 || (status !== undefined && status >= 500)) return true;
+  if (error instanceof Error && (error.name === "InvalidModelOutput" || error.name === "TimeoutError")) return true;
+  return status === undefined;
+}
+
+function recordUnavailability(stage: "ai" | "verify", provider: AcademicProvider, error: unknown, attempt: AbortSignal, ms: number) {
+  const status = extractStatusCode(error);
   const gatewayFailure =
     status === 401 ||
     status === 403 ||
@@ -218,7 +229,7 @@ export async function withAcademicProvider<T>(
     const stepLimit = singleGateways
       ? Math.max(provider.modelSettings.timeout.stepMs, 8500)
       : !isPrimary && provider.id === "savegate"
-        ? Math.min(provider.modelSettings.timeout.stepMs, 7500)
+        ? Math.min(provider.modelSettings.timeout.stepMs, 5500)
         : provider.modelSettings.timeout.stepMs;
     const attempt = modelDeadline(Math.min(stepLimit, budgetMs), parentSignal);
     const start = performance.now();
@@ -241,15 +252,24 @@ export async function withAcademicProvider<T>(
   };
 
   if (availableProviders.length === 1) {
-    const res = await runOne(availableProviders[0], remainingModelTime(phase), undefined, true);
-    if (res.ok) return res.value;
-    throw res.error;
+    const first = await runOne(availableProviders[0], remainingModelTime(phase), undefined, true);
+    if (first.ok) return first.value;
+    if (stage === "ai" && isRetryableTransientFailure(first.error) && !phase.aborted && remainingModelTime(phase) >= 3500) {
+      await new Promise((r) => setTimeout(r, 350));
+      if (!phase.aborted && remainingModelTime(phase) >= 2500) {
+        const retry = await runOne(availableProviders[0], remainingModelTime(phase), undefined, true);
+        if (retry.ok) return retry.value;
+        throw retry.error;
+      }
+    }
+    throw first.error;
   }
 
   const [primary, backup, reserve] = availableProviders;
   const available = remainingModelTime(phase);
   const winnerAbort = new AbortController();
   let backupTimer: ReturnType<typeof setTimeout> | undefined;
+  let primaryError: unknown;
   const onPhaseAbort = () => {
     clearTimeout(backupTimer);
     winnerAbort.abort();
@@ -293,13 +313,14 @@ export async function withAcademicProvider<T>(
         });
       };
 
-      const staggerMs = Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 4000, Math.floor(available * 0.42)));
+      const staggerMs = Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 5500, Math.floor(available * 0.48)));
       backupTimer = setTimeout(startBackup, staggerMs);
 
       void runOne(primary, available, winnerAbort, true).then((res) => {
         if (res.ok) {
           finishSuccess(res.value);
         } else {
+          primaryError = res.error;
           if (!backupStarted) startBackup();
           handleFailure(res.error);
         }
@@ -309,7 +330,16 @@ export async function withAcademicProvider<T>(
     if (reserve && !phase.aborted && remainingModelTime(phase) >= 2500) {
       const res = await runOne(reserve, remainingModelTime(phase), undefined, false);
       if (res.ok) return res.value;
-      throw res.error;
+    }
+    // If primary hit a transient 503/429/parse glitch and backup timed out, retry primary once
+    // before failing the whole turn with provider_unavailable.
+    if (primaryError && isRetryableTransientFailure(primaryError) && !phase.aborted && remainingModelTime(phase) >= 3500) {
+      await new Promise((r) => setTimeout(r, 350));
+      if (!phase.aborted && remainingModelTime(phase) >= 2500) {
+        const retry = await runOne(primary, remainingModelTime(phase), undefined, true);
+        if (retry.ok) return retry.value;
+        throw retry.error;
+      }
     }
     throw pairError;
   } finally {
