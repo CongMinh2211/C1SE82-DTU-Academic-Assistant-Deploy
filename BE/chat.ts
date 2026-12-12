@@ -6,7 +6,7 @@ import { HttpError, jsonBody, rateLimit, sameOrigin, session } from "./http";
 
 import type { Message } from "@/lib/contracts";
 import { attachBankDetails } from "./rag/fee-bank-details";
-import { modelDeadline } from "./rag/model";
+import { chatTurnTimeoutMs, modelDeadline } from "./rag/model";
 import { isEnglish } from "./rag/dialogue";
 import { qualitySnapshot, withChatTiming } from "./rag/chat-timing";
 import { diagnoseAnswer, traceDiagnostic, traceWithDiagnostic } from "./answer-diagnostic";
@@ -155,7 +155,7 @@ export async function chat(request: Request) {
   const finish = () => withChatTiming(input.requestId, async (timing) => {
     notifyChatProgress(input.requestId, "understanding");
     const started = Date.now();
-    const budgetMs = previous.length > 12 || input.question.length > 200 ? 44000 : 35000;
+    const budgetMs = chatTurnTimeoutMs;
     const deadline = modelDeadline(budgetMs, clientSignal);
     let resolvedTargetLanguage: Exclude<import("./rag/translate-answer").AnswerLanguage, "auto"> = "vi";
     try {

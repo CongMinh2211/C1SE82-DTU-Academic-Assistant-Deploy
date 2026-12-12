@@ -12,7 +12,7 @@ import { normalize } from "./parser";
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { z } from "zod";
-import { academicModel, groundedDraftBudget, hasAcademicProvider, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
+import { academicModel, groundedAnswerTimeoutMs, groundedDraftBudget, groundedDraftTimeoutMs, groundedVerificationTimeoutMs, hasAcademicProvider, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
 import { retrieveCuratedSources } from "./curated-sources";
 import { getRetrievalDiagnostics, recordChatQuality, recordModelUsage, recordRetrievalDiagnostics, timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
@@ -901,7 +901,7 @@ export async function answerQuestion(
       resolvedQuestion: contextQuestion,
       context: planned?.context,
       webStatus: "not_needed",
-      signal: modelDeadline(20_000, signal),
+      signal,
       targetLanguage: effectiveLanguage,
     });
     if (localAnswer.status === "answered") return localAnswer;
@@ -1169,7 +1169,7 @@ export async function groundAnswer(
     clarificationPolicy: "Reuse context from prior user turns. Answer the supported part first, with conditions when useful. Ask one question only if a missing detail prevents even a useful conditional answer. Treat previous assistant replies as context, not evidence.",
     EVIDENCE: modelEvidence,
   });
-  const abortSignal = modelDeadline(25000, signal);
+  const abortSignal = modelDeadline(groundedAnswerTimeoutMs, signal);
   const validationErrors: string[] = [];
   try {
     const draftProviders = academicModel("reasoning");
@@ -1193,7 +1193,7 @@ export async function groundAnswer(
         });
         recordModelUsage(provider.id, provider.model.id, result.usage);
         return result.object ? result : undefined;
-      }, draftProviders);
+      }, draftProviders, groundedDraftTimeoutMs);
     let draft: Draft | undefined = (await generate(payload)).object;
     // Only server-assigned citation numbers belong in the displayed prose.
     // Some providers repeat internal IDs despite the structured output schema.
@@ -1325,7 +1325,7 @@ export async function groundAnswer(
         );
         continue;
       }
-      const verificationSignal = modelDeadline(12000, abortSignal);
+      const verificationSignal = modelDeadline(groundedVerificationTimeoutMs, abortSignal);
       const verificationInput = JSON.stringify({
         responseLanguage,
         ...buildVerificationPayload(draft, selectedEvidence, windows, question, contextQuestion),

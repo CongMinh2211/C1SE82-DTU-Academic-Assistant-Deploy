@@ -1,12 +1,33 @@
 // Mục đích file: Kiểm thử: Thứ tự nhà cung cấp AI và trường hợp thiếu khóa cấu hình.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { academicModel, groundedDraftBudget } from "../../BE/rag/model";
+import { academicModel, groundedAnswerTimeoutMs, groundedDraftBudget, groundedDraftTimeoutMs, modelDeadline, remainingModelTime, withAcademicProvider } from "../../BE/rag/model";
 
 test("dành thời gian kiểm chứng ngay cả khi ngân sách còn ít", () => {
-  assert.equal(groundedDraftBudget(18000), 12000);
-  assert.equal(groundedDraftBudget(10000), 5000);
-  assert.equal(groundedDraftBudget(4000), 2000);
+  assert.equal(groundedDraftBudget(groundedAnswerTimeoutMs), 60_000);
+  assert.equal(groundedDraftBudget(30_000), 15_000);
+  assert.equal(groundedDraftBudget(4_000), 2_000);
+});
+
+test("bản nháp học vụ nhận đủ 60 giây dù provider mặc định chỉ có 12 giây", async () => {
+  const provider = {
+    id: "mock-draft-timeout",
+    model: { id: "custom/mock-draft", url: "http://127.0.0.1:3018/v1", apiKey: "test", api: "chat" },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 12_000 } },
+  } as const;
+  const checkLongAttempt = async (chosen: typeof provider | { modelSettings: { timeout: { stepMs: number } } }, signal: AbortSignal) => {
+    assert.equal(chosen.modelSettings.timeout.stepMs, 60_000);
+    assert.ok(remainingModelTime(signal) > 55_000);
+    assert.ok(remainingModelTime(signal) <= groundedDraftTimeoutMs);
+    return "draft";
+  };
+  const phase = modelDeadline(groundedAnswerTimeoutMs);
+  assert.equal(await withAcademicProvider("ai", "draft", phase, checkLongAttempt, [provider], groundedDraftTimeoutMs), "draft");
+  assert.equal(await withAcademicProvider("ai", "draft", modelDeadline(1_000), async (_provider, signal) => {
+    assert.ok(remainingModelTime(signal) <= 1_000);
+    return "bounded";
+  }, [provider], groundedDraftTimeoutMs), "bounded");
 });
 
 test("SaveGate chính không bị giới hạn cố định 3,5 giây khi có dự phòng", () => {

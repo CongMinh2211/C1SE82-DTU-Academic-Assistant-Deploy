@@ -23,7 +23,7 @@ export async function indexedCapstoneSchedule(question: string): Promise<Answer 
   const period = /\b(?:thang\s+)?(0?[1-9]|1[0-2])\s*(?:[/.-]|\s+nam\s+)\s*(20\d{2})\b/.exec(q);
   const scheduleIntent = /\b(?:lich|khi nao|ngay nao|buoi nao|phong nao)\b/.test(q);
   if (!project || !period || !scheduleIntent || !/\bbao ve\b/.test(q) ||
-      !/\bcmu\b/.test(q) || /https?:\/\/|\b(?:web|website|internet|moi nhat|cap nhat|hien tai|dieu kien|thu tuc|le phi|tai lieu nop|so sanh|soan|viet)\b/.test(q)) return null;
+      !/\bcmu\b/.test(q) || /https?:\/\/|\b(?:web|website|internet|moi nhat|cap nhat|hien tai|dieu kien|thu tuc|le phi|tai lieu nop|so sanh|soan|viet|may gio|gio nao|khung gio|bat dau luc|ket thuc luc)\b/.test(q)) return null;
   const groups = [...new Set(q.match(/\b[a-z][a-z0-9]*\.[a-z0-9]+\b/g) ?? [])];
   if (groups.length > 1) return null;
   const group = groups[0]?.toUpperCase();

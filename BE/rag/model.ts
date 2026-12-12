@@ -9,9 +9,15 @@ export function remainingModelTime(signal?: AbortSignal) {
   return signal.aborted ? 0 : Math.max(0, (deadlines.get(signal) ?? Infinity) - Date.now());
 }
 
-// Dành một phần thời gian cho bước kiểm chứng độc lập trước khi trả lời.
+export const groundedDraftTimeoutMs = 60_000;
+export const groundedVerificationTimeoutMs = 12_000;
+export const groundedAnswerTimeoutMs = groundedDraftTimeoutMs + groundedVerificationTimeoutMs + 3_000;
+export const chatTurnTimeoutMs = 105_000;
+
+// Dành thời gian cho kiểm chứng và lưu kết quả khi lượt hỏi còn đủ ngân sách.
 export function groundedDraftBudget(remaining: number) {
-  return Math.min(12000, Math.max(1, remaining - Math.min(5000, remaining / 2)));
+  const verificationReserve = groundedAnswerTimeoutMs - groundedDraftTimeoutMs;
+  return Math.min(groundedDraftTimeoutMs, Math.max(1, remaining - Math.min(verificationReserve, remaining / 2)));
 }
 
 export function modelDeadline(ms: number, parent?: AbortSignal) {
@@ -209,6 +215,7 @@ export async function withAcademicProvider<T>(
   phase: AbortSignal,
   run: (provider: AcademicProvider, attempt: AbortSignal) => Promise<T | undefined>,
   providers = academicModel(),
+  stepTimeoutMs?: number,
 ): Promise<T> {
   const retryAt = (provider: AcademicProvider) => Math.max(
     providerHealth.get(providerKey(provider))?.retryAt ?? 0,
@@ -231,11 +238,15 @@ export async function withAcademicProvider<T>(
       : !isPrimary && provider.id === "savegate"
         ? Math.min(provider.modelSettings.timeout.stepMs, 5500)
         : provider.modelSettings.timeout.stepMs;
-    const attempt = modelDeadline(Math.min(stepLimit, budgetMs), parentSignal);
+    const attempt = modelDeadline(Math.min(stepTimeoutMs ?? stepLimit, budgetMs), parentSignal);
+    const attemptProvider = stepTimeoutMs === undefined ? provider : {
+      ...provider,
+      modelSettings: { ...provider.modelSettings, timeout: { stepMs: stepTimeoutMs } },
+    };
     const start = performance.now();
     try {
       const output = await timeChatStage(stage, `${step}:${provider.id}`, async () => {
-        const result = await run(provider, attempt);
+        const result = await run(attemptProvider, attempt);
         attempt.throwIfAborted();
         if (result === undefined) throw Object.assign(new Error("Missing structured output"), { name: "InvalidModelOutput" });
         return result;
