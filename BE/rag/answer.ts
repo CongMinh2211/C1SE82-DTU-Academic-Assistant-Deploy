@@ -16,7 +16,8 @@ import { academicModel, groundedAnswerTimeoutMs, groundedDraftBudget, groundedDr
 import { retrieveCuratedSources } from "./curated-sources";
 import { getRetrievalDiagnostics, recordChatQuality, recordModelUsage, recordRetrievalDiagnostics, timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
-import { asksCapabilities, asksGeneralHelp, dialogueFallback, hasSubstantiveCitedReply, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent } from "./dialogue";
+import { asksCapabilities, asksGeneralHelp, dialogueFallback, hasSubstantiveCitedReply, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent, previousStepsSummary, summarizesPreviousSteps } from "./dialogue";
+import { procedureContinuation, procedureEvidence, procedureQuestion, procedureRequest } from "./procedure";
 import { mydtuGuideAnswer, mydtuGuideEvidence } from "./mydtu-guide";
 import type { Turn } from "./dialogue";
 
@@ -410,6 +411,13 @@ export async function answerQuestion(
     role, citations, status,
     content: role === "user" ? expandAcademicShorthand(canonicalAcademicQuestion(content)) : content,
   }));
+  if (summarizesPreviousSteps(question)) {
+    const steps = previousStepsSummary(originalHistory);
+    const recap = steps && (!documentOnly || steps.citations.every(c => c.documentId !== "web"))
+      ? steps : { content: isEnglish(question) ? "There are no verified steps to summarize in this chat yet."
+        : "Cuộc trò chuyện này chưa có các bước đã xác minh để tóm tắt.", citations: [] };
+    return { ...recap, status: "conversation", retrieval: [], reason: "conversation_summary", webStatus: "not_needed" };
+  }
   const summary = conversationSummary(question, originalHistory);
   if (summary && (!documentOnly || summary.citations.every(c => c.documentId !== "web"))) {
     const topics = substantiveAcademicQuestions(originalHistory);
@@ -459,6 +467,10 @@ export async function answerQuestion(
   const examSourceRequest = asksForExamSources(question) &&
     Boolean(resolveExamQuestion("Môn đó thi ngày nào?", history));
   const localizedSourceCommand = /^(?:출처(?:가|는)?\s*(?:어디|뭐|알려)|참고\s*자료|来源(?:在哪|是什么)?|出处(?:在哪|是什么)?|参考来源|स्रोत\s*(?:कहाँ|क्या|दिखाएँ))[\s?!？！.。।]*$/u.test(originalQuestion.trim());
+  const stepSource = /^(?:nguon|trich dan|tai lieu) (?:cua|cho) (?:buoc|phan) (?:do|nay|vua roi)(?: .*\b(?:trang|o dau|nao)\b.*)?$/.test(sourceCommand);
+  if (stepSource && priorReply?.role === "assistant") {
+    return conversationSources([priorReply], english, documentOnly, undefined, effectiveLanguage);
+  }
   if (sourceReplay || refersToPreviousSources || examSourceRequest || localizedSourceCommand)
     return conversationSources(history, english, documentOnly, undefined, effectiveLanguage);
   if (/^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo )?)?(?:nguon|link|trich dan|duong dan)(?: o dau| dau| nao| nay| do| vay| a| ban| nhe)*$|^(?:show (?:me )?|where(?: is|\x27s) )(?:the )?sources?(?: for that)?$/.test(sourceCommand)) {
@@ -605,6 +617,7 @@ export async function answerQuestion(
       return await correctEvidence(question, scoped, answer, [], signal, ground, retrieveNamed, questionCohorts(question), effectiveLanguage) ?? answer;
     }
   }
+  const stepQuestion = procedureQuestion(question, history);
   let planned: Awaited<ReturnType<typeof planRequest>> | undefined;
   try {
     if (!writingTurn && !eventYear) planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs), effectiveLanguage);
@@ -642,6 +655,10 @@ export async function answerQuestion(
     plan.mode = "lookup";
   }
   let contextQuestion = plan.resolvedQuestion.trim() || question;
+  if (stepQuestion && !writingTurn) {
+    contextQuestion = stepQuestion;
+    plan.mode = "lookup";
+  }
   const qNormGuard = normalize(question);
   if (
     plan.mode === "support" &&
@@ -693,7 +710,7 @@ export async function answerQuestion(
     const course = courseTask(question, history, contextQuestion);
     if (course) return course;
   }
-  const scopedHistory = planned?.relation === "new" ? [] : history;
+  const scopedHistory = planned?.relation === "new" && !stepQuestion ? [] : history;
   const mergeEvidencePool = (dbRaw: Evidence[], dedupedSupplement: Evidence[]): Evidence[] => {
     if (!dedupedSupplement.length) return dbRaw;
     const highSupplement = dedupedSupplement.filter(item => item.score >= 0.042);
@@ -813,7 +830,7 @@ export async function answerQuestion(
     }
   }
   const selfContainedQuery = standaloneAcademicLookup(question, []) || explicitTopicShift(question, recent) || concurrentStudyQuery.test(normalize(question));
-  if (!planned && previousQuestion && !writingTurn && (!selfContainedQuery || Boolean(tuitionFollowUp(question, recent) || rewriteAcademicFollowUp(question, recent)))) {
+  if (!planned && !stepQuestion && previousQuestion && !writingTurn && (!selfContainedQuery || Boolean(tuitionFollowUp(question, recent) || rewriteAcademicFollowUp(question, recent)))) {
     return {
       ...fallback(english, "provider_unavailable_context", "not_needed"),
       status: "error",
@@ -1065,7 +1082,7 @@ export function buildVerificationPayload(
   const citedIds = new Set(draft.claims.flatMap(claim => claim.evidence.map(ref => ref.sourceId)));
   const claimHasUrl = draft.claims.some(claim => /https?:\/\//i.test(claim.text));
   const citedSources = selectedEvidence.filter(source => citedIds.has(source.id));
-  const checkingGap = draft.status === "partial";
+  const checkingGap = draft.status === "partial" || procedureRequest(contextQuestion);
   const uncitedSources = selectedEvidence.filter(source => !citedIds.has(source.id));
 
   const compactSource = (source: Evidence, cited: boolean) => {
@@ -1150,6 +1167,8 @@ export async function groundAnswer(
     recordRetrievalDiagnostics({ outcome: diag?.unpublishedMatches.length ? "unpublished_pending" : "no_matching_source" });
     return { ...fallback(english, "no_evidence", webStatus, effectiveLanguage), webCoverage };
   }
+  const isProcedure = procedureRequest(contextQuestion);
+  if (isProcedure) evidence = await procedureEvidence(evidence, question, procedureContinuation(question));
   const retrieval = evidence
     .filter((e) => e.documentId !== "web")
     .map((e) => ({ chunkId: e.chunkId, score: e.score }));
@@ -1160,7 +1179,7 @@ export async function groundAnswer(
   for (const source of evidence.slice(0, 6)) {
     const window = focusedEvidenceText(source, contextQuestion)
       .replace(/^\[Đầu đoạn đã lược bớt\]\n|\n\[Cuối đoạn đã lược bớt\]$/g, "");
-    if (window.length > remaining && selectedEvidence.length >= 4) continue;
+    if (window.length > remaining && selectedEvidence.length >= (isProcedure ? 5 : 4)) continue;
     selectedEvidence.push(source);
     windows.set(source.id, window);
     remaining -= window.length;
@@ -1180,7 +1199,11 @@ export async function groundAnswer(
     question,
     resolvedQuestion: contextQuestion,
     inferredContext: options.context,
-    presentation: followUp === "example"
+    presentation: procedureContinuation(question) && isProcedure
+      ? "Answer the next action(s) after the exact step in the latest user turn. Use earlier turns to resolve the workflow. Cite the precise page for each next action. Skip earlier steps unless needed to identify the action."
+      : isProcedure
+      ? "For an end-to-end procedure, read the adjacent pages in order. Include every documented action through the requested endpoint, including any confirmation or activation. Distinguish prerequisites, completion, and later use. Cite each step to its own page."
+      : followUp === "example"
       ? "Give a short labeled hypothetical example that applies only conditions stated in the evidence. Do not present invented details as DTU policy or a student's real outcome."
       : followUp === "explanation"
         ? "Explain what the criteria mean in practical terms, how to distinguish them, and how the student can check them. Do not repeat the previous wording."
@@ -1373,7 +1396,8 @@ export async function groundAnswer(
       lastVerdict = checked.object;
       review = { attempt, complete: checked.object?.complete === true, checks };
       followUpSafe = checked.object?.followUpSafe === true;
-      accepted = groundingAccepted(draft, checked.object);
+      accepted = groundingAccepted(draft, checked.object) &&
+        (!isProcedure || draft.status !== "answered" || !!checked.object?.requirements.length);
       if (accepted) break;
       if (attempt < maxAttempts && checked.object && remainingModelTime(abortSignal) >= 6500)
         draft = clean(

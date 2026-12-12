@@ -48,6 +48,46 @@ export function chatOverview(question: string) {
   return explain && refersToChat ? "explanation" : null;
 }
 
+export function summarizesPreviousSteps(question: string) {
+  const key = normalize(question);
+  return /^(?:(?:hay|giup|vui long|please) )*(?:tom tat|summari[sz]e|rut gon)\b/.test(key) &&
+    /\b(?:cac buoc|quy trinh|thu tuc|(?:the|those) steps)\b/.test(key) &&
+    /\b(?:vua (?:noi|trao doi|huong dan)|tren|vua roi|above|previous|just discussed)\b/.test(key);
+}
+
+export function previousStepsSummary(history: Turn[]) {
+  const replies = history.slice(-12).filter(turn => hasSubstantiveCitedReply(turn) &&
+    /\b(?:buoc|tiep theo|dau tien|sau khi|sau do|step|then|first)\b/.test(normalize(turn.content)));
+  const latest = replies.at(-1);
+  if (!latest) return null;
+  const revisionKey = (citation: Citation) => citation.documentId === "web" ? citation.url : citation.revisionId;
+  const revisions = new Set(latest.citations?.map(revisionKey));
+  // A short next-step reply may follow the complete workflow. Keep that workflow
+  // only when its citations belong to the same documents and lead into the reply.
+  const candidates = replies.filter(turn => turn.citations?.every(c => revisions.has(revisionKey(c))));
+  const count = (turn: Turn) => turn.content.split(/\n+/).filter(line => /\[\d+\]/.test(line)).length;
+  const best = candidates.reduce((current, reply) =>
+    reply.status === "answered" && count(reply) > count(current) ? reply : current, latest);
+  const citations: Citation[] = [];
+  const blocks = best.content.split(/\n+/).flatMap(line => {
+    const match = [...line.matchAll(/\[(\d+)\]/g)];
+    if (!match.length) return [];
+    const body = line.replace(/^(?:[-•*]\s*|\d+\.\s*)/, "").trim();
+    return [body.replace(/\[(\d+)\]/g, (_marker, id: string) => {
+      const source = best.citations?.find(citation => citation.id === id);
+      if (!source) return "";
+      const existing = citations.find(c => c.chunkId === source.chunkId && c.page === source.page && c.quote === source.quote);
+      if (existing) return `[${existing.id}]`;
+      const next = String(citations.length + 1);
+      citations.push({ ...source, id: next });
+      return `[${next}]`;
+    })];
+  });
+  if (!blocks.length || !citations.length) return null;
+  const heading = best.status === "insufficient" ? "Các bước mình đã xác minh được" : "Tóm tắt các bước";
+  return { content: heading + "\n\n" + blocks.map((block, i) => `${i + 1}. ${block}`).join("\n"), citations };
+}
+
 // Giữ các ý đã trả lời, bỏ lượt hỏi lại cùng chủ đề và phần thông báo lỗi.
 export function conversationSummary(question: string, history: Turn[]): { content: string; citations: Citation[] } | null {
   const overview = chatOverview(question);

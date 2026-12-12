@@ -37,6 +37,26 @@ test("summary keeps the figures below the headings in a structured answer", () =
   assert.deepEqual(summary.citations, [source]);
 });
 
+test("step recap keeps the full cited procedure after a focused follow-up and source request", async () => {
+  const base = reviewedDtuAnswer("in bảng điểm")!.citations[0];
+  const pdf = [3, 4, 5].map((page, i) => ({
+    ...base, id: String(i + 1), documentId: "guide", revisionId: "guide-v1", chunkId: "guide-" + page, page, pageEnd: page, quote: "Bước " + (i + 1),
+  }));
+  const history: Turn[] = [
+    { role: "user", content: "Hướng dẫn nộp phiếu cho đến khi được xác nhận" },
+    { role: "assistant", status: "answered", content: "Đầu tiên, mở biểu mẫu. [1]\n\nTiếp theo, điền và nộp phiếu. [2]\n\nSau đó, xác nhận trên email. [3]", citations: pdf },
+    { role: "user", content: "Sau khi nộp phiếu thì làm gì tiếp?" },
+    { role: "assistant", status: "answered", content: "Sau khi nộp phiếu, xác nhận trên email. [1]", citations: [{ ...pdf[2], id: "1" }] },
+  ];
+  const sources = await answerQuestion("Nguồn của bước đó ở trang nào?", history, false);
+  assert.deepEqual(sources.citations.map(c => c.page), [5]);
+  history.push({ role: "user", content: "Nguồn của bước đó ở trang nào?" }, { role: "assistant", ...sources });
+  const recap = await answerQuestion("Tóm tắt các bước vừa nói để em làm theo.", history, false);
+  assert.equal(recap.reason, "conversation_summary");
+  assert.match(recap.content, /xác nhận trên email\. \[3\]/);
+  assert.deepEqual(recap.citations.map(c => c.page), [3, 4, 5]);
+});
+
 test("summary renumbers citations from separate replies and removes unknown markers", () => {
   const transcript = reviewedDtuAnswer("in bảng điểm")!;
   const exam = reviewedDtuAnswer("phúc khảo bài thi")!;
