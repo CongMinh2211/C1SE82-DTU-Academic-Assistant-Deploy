@@ -1,8 +1,43 @@
 // Mục đích file: Tìm, đổi tên, chuyển thùng rác và khôi phục hội thoại theo quyền của chủ sở hữu.
 import { db, row, rows, now, audit } from "./db";
 import { HttpError } from "./http";
-import type { Conversation } from "@/lib/contracts";
+import type { Citation, Conversation, RecentConversationSummary } from "@/lib/contracts";
+import { conversationSummary, type Turn } from "./rag/dialogue";
 const retentionMs = 30 * 24 * 60 * 60 * 1000;
+
+export async function recentConversationSummaries(userId: string): Promise<RecentConversationSummary[]> {
+  const history = await rows<{
+    id: string; title: string; updated_at: string;
+    role: Turn["role"] | null; content: string | null; status: string | null; citations_json: string | null;
+  }>(
+    `WITH recent AS (
+       SELECT id,title,updated_at FROM conversations
+       WHERE user_id=? AND deleted_at IS NULL
+       ORDER BY updated_at DESC,id LIMIT 5
+     ), ranked AS (
+       SELECT m.conversation_id,m.role,m.content,m.status,m.citations_json,
+              ROW_NUMBER() OVER (PARTITION BY m.conversation_id ORDER BY m.created_at DESC,m.rowid DESC) AS position
+       FROM messages m JOIN recent c ON c.id=m.conversation_id
+       WHERE m.status NOT IN ('processing','error')
+     )
+     SELECT c.*,m.role,m.content,m.status,m.citations_json
+     FROM recent c LEFT JOIN ranked m ON m.conversation_id=c.id AND m.position<=16
+     ORDER BY c.updated_at DESC,c.id,m.position DESC`, userId,
+  );
+  const chats = new Map<string, { id: string; title: string; updated_at: string; turns: Turn[] }>();
+  for (const { id, title, updated_at, role, content, status, citations_json } of history) {
+    const conversation = chats.get(id) ?? { id, title, updated_at, turns: [] };
+    if (role && content) conversation.turns.push({
+      role, content: content.slice(0, 3500), status: status ?? undefined,
+      citations: JSON.parse(citations_json || "[]") as Citation[],
+    });
+    chats.set(id, conversation);
+  }
+  return [...chats.values()].map(({ turns, ...chat }) => {
+    const summary = conversationSummary("Tóm tắt đoạn chat", turns)?.content.split("\n\n").slice(1).join("\n\n");
+    return { ...chat, summary: summary?.replace(/\s*\[\d+\]/g, "") || null };
+  });
+}
 
 // Xóa đồng thời hội thoại, tin nhắn, trace và liên kết chia sẻ; chỉ xử lý thùng rác.
 async function removeTrash(

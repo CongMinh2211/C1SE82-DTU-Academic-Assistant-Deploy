@@ -17,7 +17,7 @@ import { documentList } from "@/server/queries/documents";
 import { chatEvents } from "@/server/chat-events";
 import { conversationDetail } from "@/server/chat";
 import { feedbackContext } from "@/server/feedback";
-import { historyPage } from "@/server/conversations";
+import { historyPage, recentConversationSummaries } from "@/server/conversations";
 import { eligibleFaqs } from "@/server/rag/faq-answer";
 import { auditSources } from "@/server/queries/source-audit";
 import type { Citation } from "@/lib/contracts";
@@ -38,6 +38,7 @@ export const getResource = async (request: Request) => {
     return preference ? {...preference, exists:true} : {ui_language:"vi", answer_language:"auto", exists:false};
   }
   if (path[0] === "conversations") {
+    if (path[1] === "recent-summaries" && !path[2]) return recentConversationSummaries(user.id);
     if (path[1] === "export" && !path[2]) return exportConversations(user.id);
     // Chi tiết và danh sách hội thoại đều được giới hạn theo ID người dùng hiện tại.
     if (path[1] && path[2] === "events" && path[3]) return chatEvents(path[1], path[3], user.id, request.signal);

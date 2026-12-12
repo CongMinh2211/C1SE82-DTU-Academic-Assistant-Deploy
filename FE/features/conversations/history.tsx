@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { routes } from "@/lib/routes";
 import { api, useResource, dateText } from "@/lib/api-client";
-import type { Conversation } from "@/lib/contracts";
+import type { Conversation, RecentConversationSummary } from "@/lib/contracts";
 import { useApp } from "@/components/app-provider";
 import { ResourceState } from "@/components/live-shared";
 import { ConfirmAdminAction } from "@/components/admin-controls";
@@ -28,14 +28,22 @@ type HistoryPage = {
   size: number;
 };
 
+const summaryLabels = {
+  vi: ["Tóm tắt 5 cuộc gần nhất", "Chưa có câu trả lời để tóm tắt.", "Chưa có cuộc trò chuyện nào."],
+  en: ["Summarize 5 recent conversations", "No answer to summarize yet.", "There are no conversations yet."],
+  hi: ["पिछली 5 बातचीत का सारांश", "सारांश के लिए अभी कोई उत्तर नहीं है।", "अभी कोई बातचीत नहीं है।"],
+} as const;
+
 export function StudentHistory() {
-  const { showModal, notify, language } = useApp();
+  const { showModal, closeModal, notify, language } = useApp();
   const t = (text: string) => studentPageText(language, text);
   const [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
     [trash, setTrash] = useState(false),
     [page, setPage] = useState(1),
+    [summarizing, setSummarizing] = useState(false),
     [restoring, setRestoring] = useState("");
+  const [summaryTitle, noAnswer, noConversations] = summaryLabels[language];
   useEffect(() => {
     // Chờ người dùng ngừng gõ 250 ms trước khi tìm kiếm; tìm mới quay lại trang đầu.
     const timer = setTimeout(() => {
@@ -48,6 +56,29 @@ export function StudentHistory() {
   const resource = useResource<HistoryPage>(
     `conversations?view=history&trash=${trash ? 1 : 0}&q=${encodeURIComponent(query)}&page=${page}`,
   );
+  async function showRecentSummaries() {
+    if (summarizing) return;
+    setSummarizing(true);
+    try {
+      const items = await api<RecentConversationSummary[]>("conversations/recent-summaries");
+      showModal(summaryTitle, items.length ? (
+        <ol>
+          {items.map(item => (
+            <li key={item.id}>
+              <Link href={`${routes.chat}?c=${encodeURIComponent(item.id)}`} onClick={closeModal}>
+                <strong>{item.title}</strong>
+              </Link> <small>{dateText(item.updated_at)}</small>
+              {(item.summary ?? noAnswer).split("\n\n").map((part, i) => <p key={i}>{part}</p>)}
+            </li>
+          ))}
+        </ol>
+      ) : <EmptyState>{noConversations}</EmptyState>);
+    } catch (error) {
+      notify((error as Error).message);
+    } finally {
+      setSummarizing(false);
+    }
+  }
   async function restore(c: Conversation) {
     // Không gửi nhiều yêu cầu khôi phục cùng lúc; sau khi lưu thì tải lại danh sách.
     if (restoring) return;
@@ -119,6 +150,9 @@ export function StudentHistory() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          {!trash && <Button variant="outline" disabled={summarizing} onClick={() => void showRecentSummaries()}>
+            {summaryTitle}
+          </Button>}
         </div>
         {trash && (
           <p className="history-hint">

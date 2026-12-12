@@ -7,7 +7,7 @@ import path from "node:path";
 const directory = await mkdtemp(path.join(tmpdir(), "dtu-history-unit-"));
 process.env.APP_DATA_DIR = directory;
 const { db, now } = await import("../../BE/db");
-const { changeConversation, historyPage } =
+const { changeConversation, historyPage, recentConversationSummaries } =
   await import("../../BE/conversations");
 const connection = db();
 await connection
@@ -92,6 +92,23 @@ test("pending conversations cannot be trashed during an answer", async () => {
   );
   assert.equal((await historyPage("student", false, "", 1)).total, 1);
 });
+test("summaries include the five latest conversations of the signed-in owner only", async () => {
+  const insert = connection.prepare("INSERT INTO conversations(id,user_id,title,created_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?)");
+  const message = connection.prepare("INSERT INTO messages(id,conversation_id,role,content,status,created_at) VALUES(?,?,?,?,?,?)");
+  for (let i = 1; i <= 8; i++) {
+    const id = "recent-" + i;
+    const date = "2026-12-0" + i;
+    await insert.run(id, i === 8 ? "stranger" : "recap-owner", id, date, date, i === 7 ? date : null);
+    await message.run(id + "-q", id, "user", "Câu hỏi " + i, "answered", date);
+    if (i !== 6) await message.run(id + "-a", id, "assistant", "Nội dung trả lời " + i, "answered", date);
+  }
+  const recent = await recentConversationSummaries("recap-owner");
+  assert.deepEqual(recent.map(item => item.id), ["recent-6", "recent-5", "recent-4", "recent-3", "recent-2"]);
+  assert.equal(recent[0].summary, null);
+  assert.match(recent[1].summary ?? "", /Nội dung trả lời 5/);
+  assert.deepEqual(await recentConversationSummaries("unknown-owner"), []);
+});
+
 test.after(async () => {
   await connection.close();
   await rm(directory, { recursive: true, force: true });

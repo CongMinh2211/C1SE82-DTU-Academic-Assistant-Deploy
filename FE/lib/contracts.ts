@@ -34,6 +34,13 @@ export type Message = {
   response_ms?: number | null;
   diagnostic?: AnswerDiagnostic;
 };
+export type RecentConversationSummary = {
+  id: string;
+  title: string;
+  updated_at: string;
+  summary: string | null;
+};
+
 export type Conversation = {
   id: string;
   title: string;
