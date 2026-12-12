@@ -15,6 +15,28 @@ test("summary uses previous replies and ignores provider failure messages", () =
   assert.match(conversationSummary("tóm tắt",[])!.content,/Chưa có nội dung/);
 });
 
+test("summary keeps the five latest substantive exchanges in order, including after a failed turn", () => {
+  const topics = ["Bảng điểm", "Học lại", "Học bổng", "Đổi lớp", "Cấp giấy xác nhận", "Thư viện"];
+  const history: Turn[] = topics.flatMap(topic => [
+    { role: "user", content: topic },
+    { role: "assistant", content: `Giải đáp cho mục ${topic}.`, status: "answered" },
+  ]);
+  history.push({ role: "user", content: "Email giảng viên" }, { role: "assistant", content: "Thiếu nguồn.", status: "insufficient" });
+  const summary = conversationSummary("Tóm tắt 5 lượt gần nhất của cuộc hội thoại", history)!;
+  assert.deepEqual(summary.content.match(/^• .+$/gm), topics.slice(1).map(topic => "• " + topic));
+});
+
+test("summary keeps the figures below the headings in a structured answer", () => {
+  const source = reviewedDtuAnswer("in bảng điểm")!.citations[0];
+  const summary = conversationSummary("Tóm tắt đoạn chat trên", [
+    { role: "user", content: "Học phí mã ngành 102?" },
+    { role: "assistant", status: "answered", content: "Khóa K29 · Công nghệ Phần mềm\nNăm học 2026–2027\n• Học phí học kỳ: 17.600.000 đồng.\n• Đơn giá tín chỉ: 1.100.000 đồng. [1]", citations: [source] },
+  ])!;
+  assert.match(summary.content, /17\.600\.000 đồng/);
+  assert.match(summary.content, /1\.100\.000 đồng\. \[1\]/);
+  assert.deepEqual(summary.citations, [source]);
+});
+
 test("summary renumbers citations from separate replies and removes unknown markers", () => {
   const transcript = reviewedDtuAnswer("in bảng điểm")!;
   const exam = reviewedDtuAnswer("phúc khảo bài thi")!;

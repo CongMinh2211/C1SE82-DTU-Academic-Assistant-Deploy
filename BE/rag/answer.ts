@@ -652,6 +652,20 @@ export async function answerQuestion(
   ) {
     plan.mode = "lookup";
   }
+  // A planner can prematurely ask about scope even when its rewrite identifies
+  // a searchable request. Give retrieval a chance to answer at a useful scope.
+  if (plan.mode === "clarification") {
+    const contextualLookup = previousQuestion && rewriteAcademicFollowUp(question, recent);
+    if (contextualLookup) {
+      contextQuestion = contextualLookup;
+      plan.mode = "lookup";
+    } else if (standaloneAcademicLookup(question, []) || tuitionQuestion(question)) {
+      contextQuestion = question;
+      plan.mode = "lookup";
+    } else if (standaloneAcademicLookup(contextQuestion, []) || tuitionQuestion(contextQuestion)) {
+      plan.mode = "lookup";
+    }
+  }
   if (followUpRelation && planned?.context.cohort && !questionCohorts(contextQuestion).length && questionCohorts(planned.context.cohort).length === 1) {
     contextQuestion += " " + planned.context.cohort;
   }
@@ -823,10 +837,7 @@ export async function answerQuestion(
     }
     if (plan.mode === "capabilities")
       return capabilityAnswer(english, isRepair(question, scopedHistory));
-    if (
-      plan.mode !== "lookup" &&
-      !(plan.mode === "clarification" && tuitionQuestion(contextQuestion))
-    ) {
+    if (plan.mode !== "lookup") {
       let allowed = false;
       let providerFailed = false;
       let reply = plan.reply;
@@ -921,10 +932,7 @@ export async function answerQuestion(
     // Searching again cannot fix a provider failure after relevant internal evidence was found.
     if (localAnswer.reason === "provider_unavailable_sources_shown" && localAnswer.citations.length) return localAnswer;
     if (localAnswer.reason === "provider_unavailable" && remainingModelTime(signal) < 20_000) return localAnswer;
-    if (
-      localAnswer.reason === "grounded_partial" &&
-      (evidence.slice(0, 6).some(item => item.chunkId.startsWith("curated:")) || remainingModelTime(signal) < 15_000)
-    ) {
+    if (localAnswer.reason === "grounded_partial" && remainingModelTime(signal) < 15_000) {
       return { ...localAnswer, webStatus: "not_needed" };
     }
   }
@@ -991,7 +999,7 @@ export async function answerQuestion(
   });
   if (localAnswer?.reason === "grounded_partial" && answer.status !== "answered" && answer.reason !== "grounded_partial")
     return { ...localAnswer, webStatus, webCoverage };
-  return eventYear || localAnswer ? answer : await correctEvidence(contextQuestion, evidence, answer, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts, effectiveLanguage) ?? answer;
+  return eventYear ? answer : await correctEvidence(contextQuestion, evidence, answer, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts, effectiveLanguage) ?? answer;
 }
 
 async function correctEvidence(
@@ -1007,6 +1015,7 @@ async function correctEvidence(
 ) {
   if (prior.status !== "insufficient" || prior.reason.includes("provider")) return;
   if (!["no_evidence", "no_document_evidence", "insufficient", "grounded_partial"].includes(prior.reason) && !prior.diagnostic?.missing) return;
+  if (prior.reason === "grounded_partial" && !prior.diagnostic?.missing) return;
   if (remainingModelTime(signal) < 9500) { recordChatQuality({ correction: "deadline" }); return; }
   const missing = prior.diagnostic?.missing || question;
   const correctionSignal = modelDeadline(9000, signal);
@@ -1056,7 +1065,8 @@ export function buildVerificationPayload(
   const citedIds = new Set(draft.claims.flatMap(claim => claim.evidence.map(ref => ref.sourceId)));
   const claimHasUrl = draft.claims.some(claim => /https?:\/\//i.test(claim.text));
   const citedSources = selectedEvidence.filter(source => citedIds.has(source.id));
-  const uncitedSources = selectedEvidence.filter(source => !citedIds.has(source.id)).slice(0, 2);
+  const checkingGap = draft.status === "partial";
+  const uncitedSources = selectedEvidence.filter(source => !citedIds.has(source.id));
 
   const compactSource = (source: Evidence, cited: boolean) => {
     const baseText = windows.get(source.id) ?? source.text;
@@ -1090,7 +1100,8 @@ export function buildVerificationPayload(
     ...(draft.followUp.trim() ? { followUp: draft.followUp } : {}),
     ALL_EVIDENCE: [
       ...citedSources.map(source => compactSource(source, true)),
-      ...uncitedSources.map(source => compactSource(source, false)),
+      ...(checkingGap ? uncitedSources : uncitedSources.slice(0, 2))
+        .map(source => compactSource(source, checkingGap)),
     ],
     claims: draft.claims.map((claim, index) => {
       const seenRefs = new Set<string>();
@@ -1105,11 +1116,7 @@ export function buildVerificationPayload(
           citedExcerpts.push({ sourceId: ref.sourceId, passage: true });
           continue;
         }
-        const fullText = windows.get(ref.sourceId) ?? "";
-        const quote = ref.quote && ref.quote.length > 260 && fullText.includes(ref.quote)
-          ? ref.quote.slice(0, 260).trimEnd() + "…"
-          : ref.quote;
-        citedExcerpts.push({ sourceId: ref.sourceId, ...(quote ? { quote } : {}) });
+        citedExcerpts.push({ sourceId: ref.sourceId, ...(ref.quote ? { quote: ref.quote } : {}) });
       }
       return { index, text: claim.text, citedSourceIds, citedExcerpts };
     }),

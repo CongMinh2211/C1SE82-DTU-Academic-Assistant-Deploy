@@ -326,6 +326,9 @@ test("calculator respects parentheses and rejects incomplete or unsafe input", a
   assert.equal(calculateExpression("(7 + 11 / 2"), undefined);
   assert.equal(calculateExpression("2(4 + 5)"), undefined);
   assert.equal(calculateExpression("6 / (2 - 2)"), undefined);
+  assert.equal(calculateExpression("16 tín chỉ nhân 1.270.000 bằng bao nhiêu?"), "16 * 1270000 = 20320000");
+  assert.equal(calculateExpression("2,5 cộng 3 là bao nhiêu?"), "2.5 + 3 = 5.5");
+  assert.equal(calculateExpression("15 tín chỉ nhân học phí chính thức K29"), undefined);
 });
 
 test("academic shorthand keeps the full Vietnamese noun phrase", async () => {

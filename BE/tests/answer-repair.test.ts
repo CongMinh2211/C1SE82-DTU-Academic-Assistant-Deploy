@@ -419,7 +419,7 @@ test("restoreEvidenceQuote recovers bracketed ellipses and bullet-prefixed PDF p
   );
 });
 
-test("buildVerificationPayload keeps full cited sources while compacting uncited sources and long quotes", () => {
+test("verification preserves exact quotes and checks every draft passage before accepting a gap", () => {
   const longText = "A ".repeat(480) + "Học phí 2026 là 100 đơn vị.";
   const cited: Evidence = {
     id: "E1",
@@ -463,7 +463,12 @@ test("buildVerificationPayload keeps full cited sources while compacting uncited
   assert.equal("url" in payload.ALL_EVIDENCE[0], false);
   assert.equal("pageEnd" in payload.ALL_EVIDENCE[0], false);
   assert.ok((payload.ALL_EVIDENCE[1].text?.length ?? 0) <= 701);
-  assert.ok((payload.claims[0].citedExcerpts[0].quote?.length ?? 0) <= 261);
+  assert.equal(payload.claims[0].citedExcerpts[0].quote, longQuote);
+  const partial = buildVerificationPayload(
+    { status: "partial", claims: [], followUp: "Chưa rõ điều kiện theo khóa." },
+    [cited, ...uncited], windows, "Học phí bao nhiêu?", "Học phí bao nhiêu?",
+  );
+  assert.deepEqual(partial.ALL_EVIDENCE.map(source => source.text), [longText, ...uncited.map(source => source.text)]);
 });
 
 test("groundAnswer stops without regenerating a second draft when the verifier returns unavailable/503", async () => {

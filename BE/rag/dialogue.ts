@@ -69,8 +69,8 @@ export function conversationSummary(question: string, history: Turn[]): { conten
   }
   const citations: Citation[] = [];
   if (!exchanges.size) return { content: "Chưa có nội dung đã trả lời để tóm lược trong cuộc hội thoại này.", citations };
-  const points = [...exchanges.values()].slice(explain ? -1 : -3).map(({ question, answer }) => {
-    const text = answer.content.split(/\n+/).map(line => line.trim()).filter(Boolean).slice(0, explain ? 5 : 2).join("\n");
+  const points = [...exchanges.values()].slice(explain ? -1 : -5).map(({ question, answer }) => {
+    const text = answer.content.split(/\n+/).map(line => line.trim()).filter(Boolean).slice(0, 5).join("\n");
     const limit = explain ? 700 : 240;
     const prefix = text.slice(0, limit);
     const lastSentence = [...prefix.matchAll(/[.!?](?: +\[\d+\])?(?=\s|$)|\n/g)].at(-1);

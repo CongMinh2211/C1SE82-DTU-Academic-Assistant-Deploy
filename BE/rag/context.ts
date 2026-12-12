@@ -252,6 +252,6 @@ export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
       /\bk/i.test(whole) && num !== currentCohorts[0] ? "" : whole,
     ).replace(/\s+/g, " ").trim();
   };
-  const details = users.slice(anchor + 1).filter(facet).slice(-3).map(stripOldCohorts).filter(Boolean);
+  const details = users.slice(anchor + 1).filter(facet).slice(-5).map(stripOldCohorts).filter(Boolean);
   return [stripOldCohorts(users[anchor]), ...details, question].filter(Boolean).join(" — ");
 }

@@ -1,6 +1,19 @@
+import { normalize } from "./parser";
+
 // Evaluate arithmetic with a small parser. Text is never executed.
 export function calculateExpression(input: string) {
-  const expression = input.trim().replace(/[=?\s]+$/, "").replaceAll(",", ".").replaceAll("×", "*").replaceAll("÷", "/");
+  const raw = input.trim();
+  if (raw.length > 140) return;
+  const key = normalize(raw);
+  const spoken = /\b(?:cong|tru|nhan|chia)\b/.test(key);
+  const operators: Record<string, string> = { cong: "+", tru: "-", nhan: "*", chia: "/" };
+  const expression = (spoken ? key
+    .replace(/^(?:tinh(?: giup (?:minh|toi|em))? )/, "")
+    .replace(/\s+(?:bang|la) bao nhieu[?.!\s]*$/, "")
+    .replace(/(?<=\d)\s+(?:tin chi|dong|vnd)\b/g, "")
+    .replace(/\b(?:cong|tru|nhan|chia)\b/g, word => operators[word])
+    .replace(/\b\d{1,3}(?:\.\d{3})+(?=,|\s|$|[+*/)=?-])/g, number => number.replaceAll(".", "")) : raw)
+    .replace(/[=?\s]+$/, "").replaceAll(",", ".").replaceAll("×", "*").replaceAll("÷", "/");
   if (expression.length > 140 || !/^[\d.\s()+*/-]+$/.test(expression)) return;
   const tokens = expression.match(/\d+(?:\.\d+)?|[()+*/-]|\./g) ?? [];
   let index = 0, binary = false;

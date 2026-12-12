@@ -79,7 +79,7 @@ export function StudentHome() {
         <Card>
           <h2>Tiếp tục câu chuyện của bạn</h2>
           <ResourceState {...history} retry={history.refresh} />
-          {history.data?.slice(0, 3).map((c) => (
+          {history.data?.slice(0, 5).map((c) => (
             <Link
               key={c.id}
               className="record"
