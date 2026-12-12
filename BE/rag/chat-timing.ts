@@ -16,7 +16,8 @@ export async function withChatTiming<T>(requestId: string, run: (timing: Timing)
   try {
     return await activeTiming.run(timing, () => run(timing));
   } finally {
-    const modelCalls = timing.spans.filter(s => s.stage === "ai" || (s.stage === "verify" && s.step !== "citation_contract")).length;
+    const modelCalls = timing.spans.filter(s => s.stage === "ai" ||
+      (s.stage === "verify" && s.step !== "citation_contract" && s.step !== "indexed_schedule_rows")).length;
     console.info("chat_stage_timing", JSON.stringify({
       requestId,
       ...(timing.status ? { status: timing.status } : {}),

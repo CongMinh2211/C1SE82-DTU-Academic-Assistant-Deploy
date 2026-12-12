@@ -1,6 +1,7 @@
 import { editingDraft, offlineWritingTemplate, shortenMessageDraft } from "./email-context";
 import { courseComparison, courseTask } from "./course-comparison";
 import { examDirectoryAnswer } from "./exam-directory";
+import { indexedCapstoneSchedule } from "./capstone-schedule";
 import { capabilityAnswer, courseExamAnswer, knownAnswer, knownStudyTask } from "./academic-tools";
 import { conversationMemory } from "./conversation-memory";
 import { matchesIntakeScope, retrieveFacets } from "./retrieval-plan";
@@ -548,6 +549,14 @@ export async function answerQuestion(
   const shortDraft = !documentOnly ? shortenMessageDraft(question, recent) : undefined;
   const draftUpdate = !documentOnly && editingDraft(question, recent);
   const writingTurn = directStudy || Boolean(shortDraft || draftUpdate);
+  if (!writingTurn && !recent.length && effectiveLanguage === "vi") {
+    const schedule = await indexedCapstoneSchedule(question);
+    signal?.throwIfAborted();
+    if (schedule) {
+      recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: 0, facets: 1, correctedContext: false } });
+      return schedule;
+    }
+  }
   if (!writingTurn && !asksForWebEvidence(question)) {
     // A self-contained exact table lookup has already supplied its scope.
     if (!recent.length && !documentOnly && !/[;\n]/.test(question)
