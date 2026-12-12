@@ -35,7 +35,8 @@ import { approvedFaqAnswer, eligibleFaqs, faqEvidence, reviewedQuestionExamples 
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
 
-import { exactTuitionAnswer, namedTuitionAnswer } from "./tuition";
+import { currentTuitionAnswer, currentTuitionScope, exactTuitionAnswer, namedTuitionAnswer } from "./tuition";
+import { studentInsuranceAmount } from "./reviewed-academic-sources";
 import { citationFromEvidence } from "./citations";
 import { concurrentStudyHeading, concurrentStudyQuery, focusedEvidenceText, matchesCapstone, matchesEducationLevel, tuitionQuestion, questionCohorts, type Evidence } from "./retrieve";
 import { searchUniversityWeb } from "../web-search";
@@ -549,8 +550,20 @@ export async function answerQuestion(
   const shortDraft = !documentOnly ? shortenMessageDraft(question, recent) : undefined;
   const draftUpdate = !documentOnly && editingDraft(question, recent);
   const writingTurn = directStudy || Boolean(shortDraft || draftUpdate);
-  if (!writingTurn && !recent.length && effectiveLanguage === "vi") {
-    const schedule = await indexedCapstoneSchedule(question);
+  if (!writingTurn && effectiveLanguage === "vi") {
+    const today = universityDate();
+    const insurance = documentOnly ? null : studentInsuranceAmount(normalize(question), today);
+    const previousFee = previousQuestion?.content;
+    const latestFollowUp = /^(?:muc )?hoc phi (?:moi nhat|hien nay|hien tai)[?.! ]*$/.test(normalize(question));
+    const contextualFee = latestFollowUp && previousFee && currentTuitionScope(previousFee, today)?.programme ? previousFee : question;
+    const fee = insurance || (tuitionQuestion(question)
+      ? await timeChatStage("search", "current_tuition_table", () => currentTuitionAnswer(contextualFee, today)) : null);
+    signal?.throwIfAborted();
+    if (fee) {
+      recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: recent.length, facets: 1, correctedContext: contextualFee !== question } });
+      return fee;
+    }
+    const schedule = recent.length ? null : await indexedCapstoneSchedule(question);
     signal?.throwIfAborted();
     if (schedule) {
       recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: 0, facets: 1, correctedContext: false } });

@@ -23,6 +23,41 @@ const conductNotice = "https://khaothi.duytan.edu.vn/uploads/fc8e3cac-04a8-4a52-
 
 type CiteReviewedSource = (url: string, title: string, section: string, quote: string, scope: string, content: string, page?: number) => Answer;
 
+export function studentInsuranceAmount(key: string, today: string): Answer | null {
+  const months = Number(/\b(\d{1,2})\s+thang\b/.exec(key)?.[1]);
+  if (today < "2026-10-07" || today >= "2027-07-01" || !months || months > 12 ||
+      !/\b(?:bhyt|bao hiem y te)\b/.test(key) || !/\b(?:bao nhieu|muc dong|muc thu|so tien)\b/.test(key) ||
+      /\b(?:han nop|khi nao|dong o dau|chuyen khoan|tai khoan|mien|so sanh|khong phai sinh vien|ho gia dinh|ho ngheo)\b/.test(key) ||
+      /\b20\d{2}\b/.test(key.replace(/\b2026\s*[-–/]\s*2027\b/g, ""))) return null;
+  const url = files + "kcntt-duytan/639286228098249346-thong-bao-ve-viec-thuc-hien-mua-bhyt-doi-voi-sinh-vien-trong-nam-hoc-2026-%E2%80%93-2027.pdf";
+  const monthlyAmount = 56_925;
+  const amount = new Intl.NumberFormat("vi-VN").format(monthlyAmount * months);
+  const decemberRound = months === 12 && today >= "2026-12-01";
+  return {
+    status: "answered", reason: "official_student_insurance_amount", webStatus: "not_needed", retrieval: [],
+    content: "**" + amount + " đồng** là phần sinh viên đóng tương ứng **" + months +
+      " tháng** theo mức BHYT sinh viên DTU năm học 2026–2027 (56.925 đồng/tháng sau khi Nhà nước hỗ trợ 50%) [1]. " +
+      (decemberRound
+        ? "Đợt thu tháng 12 áp dụng mức này cho sinh viên chưa tham gia BHYT năm học 2026–2027, với thẻ có hiệu lực từ 01/01 đến 31/12/2027 [2]."
+        : "Khi nộp tiền, đối chiếu số tháng áp dụng theo đợt thu và hạn thẻ của bạn."),
+    citations: [{
+      id: "1", documentId: "web", revisionId: "web", chunkId: "web:" + url, version: 1,
+      title: "Thông báo 1632/TB-ĐHDT về BHYT sinh viên năm học 2026–2027",
+      page: 1, pageEnd: 1, section: "Mục 2 · Mức đóng và thời hạn sử dụng thẻ",
+      quote: "HSSV phải đóng 683.100 đồng, NSNN hỗ trợ là: 683.100 đồng.",
+      scope: "Mức đóng của sinh viên DTU theo Thông báo ngày 07/10/2026.",
+      url, sourceTier: "official", issuedOn: "2026-10-07",
+    }, ...(decemberRound ? [{
+      id: "2", documentId: "web", revisionId: "web", chunkId: "web:" + decemberInsurance, version: 1,
+      title: "Thông báo đợt thu BHYT tháng 12/2026 – DTU",
+      page: 2, pageEnd: 2, section: "Mục 2.2 · Mức đóng và hiệu lực",
+      quote: "12 tháng | 683.100 | 01/01/2027 - 31/12/2027",
+      scope: "Sinh viên chưa tham gia BHYT trong năm học 2026–2027 và thuộc đợt thu tháng 12.",
+      url: decemberInsurance, sourceTier: "official" as const,
+    }] : [])],
+  };
+}
+
 export function reviewedAcademicSources(question: string, key: string, today: string, cite: CiteReviewedSource): Answer | null {
   const handbookName = /\bso tay dang ky hoc tap\b/;
   const asksForPage = /\btrang (?:nao|may|so may|thu may)\b/;

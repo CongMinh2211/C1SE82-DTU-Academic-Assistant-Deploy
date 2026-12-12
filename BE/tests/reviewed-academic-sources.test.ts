@@ -1,4 +1,5 @@
 import test from "node:test";
+import { studentInsuranceAmount } from "../rag/reviewed-academic-sources";
 import assert from "node:assert/strict";
 import { creditScopeAnswer, reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
 import { answerQuestion } from "../rag/answer";
@@ -92,4 +93,12 @@ test("registration handbook page pointers respect the requested action and semes
   assert.match(answer?.content ?? "", /Bước 1/);
   assert.equal(reviewedDtuAnswer("Trong sổ tay đăng ký học tập, đóng học phí ở trang nào?"), null);
   assert.equal(reviewedDtuAnswer("Sổ tay đăng ký học tập năm 2020 hướng dẫn hủy lớp ở trang nào?"), null);
+});
+test("BHYT distinguishes the requested duration from the school's collection round", () => {
+  const amount = studentInsuranceAmount("toi can dong tien bao hiem y te trong 12 thang thi bao nhieu", "2026-12-12");
+  assert.equal(amount?.status, "answered");
+  assert.match(amount?.content ?? "", /683\.100 đồng/);
+  assert.equal(amount?.citations[0].page, 1);
+  assert.equal(studentInsuranceAmount("bhyt 12 thang bao nhieu nam 2025", "2026-12-12"), null);
+  assert.equal(studentInsuranceAmount("han nop bhyt 12 thang bao nhieu", "2026-12-12"), null);
 });

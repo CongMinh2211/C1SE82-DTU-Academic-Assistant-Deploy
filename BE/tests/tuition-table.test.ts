@@ -7,6 +7,8 @@ import {
   tuitionCatalogueAnswer,
   tuitionTableAnswer,
   tuitionLookupSpec,
+  currentTuitionScope,
+  currentTuitionTableAnswer,
 } from "../../BE/rag/tuition";
 import type { Evidence } from "../../BE/rag/retrieve";
 import { canonicalAcademicQuestion } from "../../BE/rag/academic-query-language";
@@ -71,6 +73,22 @@ test("catalogues link the official PDF for the selected cohort or each eligible 
   assert.match(k29?.content || "", /toàn bộ chuyên ngành.*K29/);
   assert.match(k29?.citations[0].url || "", /files01\.duytan\.edu\.vn.*k29.*\.pdf/);
   assert.equal(tuitionCatalogueAnswer({ period: "2026-2027", all: true }, corpus.filter(e => !e.title.includes("K29"))), null);
+});
+
+test("current tuition reports distinct CMU programmes and compares exact rows without guessing a cohort", () => {
+  const today = "2026-12-12";
+  const broad = currentTuitionTableAnswer(currentTuitionScope("học phí ngành CMU", today)!, corpus);
+  assert.match(broad?.content ?? "", /102\(CMU\)/);
+  assert.match(broad?.content ?? "", /116\(CMU\)/);
+  const software = currentTuitionTableAnswer(currentTuitionScope("học phí ngành kỹ thuật phần mềm CMU", today)!, corpus);
+  assert.match(software?.content ?? "", /K29[^\n]+17\.600\.000/);
+  assert.match(software?.content ?? "", /K31[^\n]+20\.320\.000/);
+  assert.doesNotMatch(software?.content ?? "", /116\(CMU\)/);
+  const latest = currentTuitionTableAnswer(currentTuitionScope("học phí mới nhất", today)!, corpus);
+  assert.equal(latest?.citations.length, 5);
+  assert.equal(currentTuitionScope("học phí K32 CMU", today), null);
+  assert.equal(currentTuitionScope("học phí CMU mới nhất", "2027-08-01"), null);
+  assert.equal(currentTuitionScope("hạn nộp học phí CMU", today), null);
 });
 
 test("all 499 original tuition rows report exact source values, units and references", () => {

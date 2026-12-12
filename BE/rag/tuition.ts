@@ -234,3 +234,92 @@ export async function namedTuitionAnswer(question: string, replyInEnglish: boole
   // Ambiguous programmes and conflicting rates stay with the normal evidence path.
   return codes.length === 1 ? tuitionTableAnswer(question + " mã " + codes[0], matches.map(candidate => candidate.source), replyInEnglish) : null;
 }
+
+const referencePeriod = "2026-2027";
+
+function feeWords(value: string) {
+  return normalize(value)
+    .replace(/\b(?:ky thuat|cong nghe) phan mem\b/g, "phan mem")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export function currentTuitionScope(question: string, today: string) {
+  if (today < "2026-08-21" || today >= "2027-08-01" || !tuitionQuestion(question)) return null;
+  const q = normalize(question);
+  const period = q.match(/\b20\d{2}\s*[-–/]\s*20\d{2}\b/)?.[0]?.replace(/\s/g, "").replace(/[–/]/g, "-");
+  if ((period && period !== referencePeriod) || (!period && /\b20\d{2}\b/.test(q))) return null;
+  const cleaned = q.replace(/\b(?:2026\s*[-–/]\s*2027|nganh|chuyen nganh|chuong trinh|chuan|cua|dtu|nam hoc nay|nam hoc|moi nhat|hien nay|hien tai|muc|la|bao nhieu|the nao)\b/g, " ");
+  if (/\b(?:han|nop|dong|mien|giam|hoc bong|hoan|bao luu|bao hiem|phat|tre|truoc|qua han|viet|soan|email|dang ky|co so|tinh|tong|web|website|tim tren|hoac|so sanh)\b/.test(cleaned)) return null;
+  const cohorts = questionCohorts(question);
+  if (cohorts.length > 1 || cohorts.some(k => !(k in official2026Tables))) return null;
+  const programme = q.match(/\b(cmu|psu|pnu|vjj|csu)\b/)?.[1];
+  const detail = feeWords(cleaned)
+    .replace(/\b(?:hoc phi|tuition|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu)\b/g, " ").replace(/\s+/g, " ").trim();
+  if (!programme && detail) return null;
+  return { period: referencePeriod, cohort: cohorts[0], programme, detail };
+}
+
+export function currentTuitionTableAnswer(scope: NonNullable<ReturnType<typeof currentTuitionScope>>, evidence: Evidence[]): Answer | null {
+  if (!scope.programme) {
+    const overview = tuitionCatalogueAnswer({ period: scope.period, cohort: scope.cohort, all: false }, evidence);
+    if (overview && !scope.cohort) overview.content += "\n\nCác phụ lục này áp dụng cho K27–K31. Với khóa khác, xem khoản thu của khóa mình trong myDTU.";
+    return overview;
+  }
+  const matches = evidence.flatMap(source => {
+    const cohort = /\bk(\d{2})\b/.exec(normalize(source.title))?.[1];
+    const line = source.text.split("\n").find(value => /^\d+\s*\|/.test(value));
+    if (!cohort || !line || (scope.cohort && cohort !== scope.cohort)) return [];
+    const [, name, code, credit, semester] = line.split("|").map(value => value.trim());
+    if (!name || !code || !new RegExp("\\(" + scope.programme + "\\)$", "i").test(code)) return [];
+    if (![credit, semester].every(value => /^\d[\d,.]*$/.test(value ?? ""))) return [];
+    const nameKey = feeWords(name.replace(/\([^()]*\)/g, " ")).replace(/\b(?:chuan|chuong trinh|cmu|psu|pnu|vjj|csu)\b/g, " ").replace(/\s+/g, " ").trim();
+    if (scope.detail && !(" " + nameKey + " ").includes(" " + scope.detail + " ")) return [];
+    return [{ cohort, source, name: name.replace(/\s*\(Đạt kiểm định ABET\)/i, ""), code, credit: Number(credit.replace(/\D/g, "")), semester: Number(semester.replace(/\D/g, "")) }];
+  });
+  const entries = new Map<string, typeof matches[number]>();
+  for (const item of matches) {
+    const key = item.cohort + "/" + item.code;
+    const prior = entries.get(key);
+    if (prior && (prior.credit !== item.credit || prior.semester !== item.semester)) return null;
+    entries.set(key, item);
+  }
+  if (!entries.size) return null;
+  const codes = [...new Set([...entries.values()].map(item => item.code))];
+  if ((scope.detail && codes.length !== 1) || codes.length > 8) return null;
+  const ordered = [...entries.values()].sort((a, b) => a.code.localeCompare(b.code) || a.cohort.localeCompare(b.cohort));
+  const format = (n: number) => new Intl.NumberFormat("vi-VN").format(n);
+  const cited = new Map<string, { source: Evidence; cohort: string; id: string }>();
+  const cite = (item: typeof ordered[number]) => {
+    if (!cited.has(item.source.chunkId)) cited.set(item.source.chunkId, { ...item, id: String(cited.size + 1) });
+    return "[" + cited.get(item.source.chunkId)!.id + "]";
+  };
+  const scopeNote = scope.cohort ? "K" + scope.cohort : "các khóa có dòng tương ứng trong bảng K27–K31";
+  const heading = "**Học phí " + scope.programme.toUpperCase() + " năm " + scope.period + "** (" + scopeNote + "):";
+  let body: string[];
+  if (scope.detail || scope.cohort) {
+    body = ordered.map(item => "• **K" + item.cohort + " · " + item.name + " (" + item.code + ")**: " +
+      format(item.semester) + " đồng/học kỳ, " + format(item.credit) + " đồng/tín chỉ " + cite(item) + ".");
+  } else {
+    body = codes.map(code => {
+      const items = ordered.filter(item => item.code === code).sort((a,b) => a.semester - b.semester);
+      const min = items[0], max = items[items.length - 1];
+      return "• **" + min.name + " (" + code + ")**: " + format(min.semester) + (min.semester === max.semester ? "" : "–" + format(max.semester)) +
+        " đồng/học kỳ (khóa có số liệu: " + items.map(item => "K" + item.cohort).sort().join(", ") + ") " +
+        cite(min) + (min.semester === max.semester ? "" : " " + cite(max)) + ".";
+    });
+  }
+  return {
+    status: "answered",
+    reason: "structured_tuition_current",
+    webStatus: "not_needed",
+    content: heading + "\n\n" + body.join("\n") + (scope.detail || scope.cohort ? "" : "\n\nMỗi chương trình có mức riêng theo khóa. Bạn có thể nêu ngành và khóa để mình đọc đúng dòng."),
+    citations: [...cited.values()].map(({source,cohort,id}) => tuitionCitation(source,id,cohort,scope.period)),
+    retrieval: [...cited.values()].map(({source}) => ({chunkId:source.chunkId,score:source.score})),
+  };
+}
+
+export async function currentTuitionAnswer(question: string, today: string) {
+  const scope = currentTuitionScope(question, today);
+  if (!scope) return null;
+  return currentTuitionTableAnswer(scope, await tuitionCatalogueEvidence(scope.period, scope.cohort, Boolean(scope.programme)));
+}
