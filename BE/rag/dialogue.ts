@@ -72,7 +72,8 @@ export function previousStepsSummary(history: Turn[]) {
   const blocks = best.content.split(/\n+/).flatMap(line => {
     const match = [...line.matchAll(/\[(\d+)\]/g)];
     if (!match.length) return [];
-    const body = line.replace(/^(?:[-•*]\s*|\d+\.\s*)/, "").trim();
+    const body = line.replace(/^(?:[-•*]\s*|\d+\.\s*)/, "")
+      .replace(/^(?:bước|step)\s+\d+\s*[:.\-–]\s*/iu, "").trim();
     return [body.replace(/\[(\d+)\]/g, (_marker, id: string) => {
       const source = best.citations?.find(citation => citation.id === id);
       if (!source) return "";

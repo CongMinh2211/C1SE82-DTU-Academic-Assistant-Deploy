@@ -44,7 +44,7 @@ test("step recap keeps the full cited procedure after a focused follow-up and so
   }));
   const history: Turn[] = [
     { role: "user", content: "Hướng dẫn nộp phiếu cho đến khi được xác nhận" },
-    { role: "assistant", status: "answered", content: "Đầu tiên, mở biểu mẫu. [1]\n\nTiếp theo, điền và nộp phiếu. [2]\n\nSau đó, xác nhận trên email. [3]", citations: pdf },
+    { role: "assistant", status: "answered", content: "Bước 1: Đầu tiên, mở biểu mẫu. [1]\n\nBước 2: Tiếp theo, điền và nộp phiếu. [2]\n\nBước 3: Sau đó, xác nhận trên email. [3]", citations: pdf },
     { role: "user", content: "Sau khi nộp phiếu thì làm gì tiếp?" },
     { role: "assistant", status: "answered", content: "Sau khi nộp phiếu, xác nhận trên email. [1]", citations: [{ ...pdf[2], id: "1" }] },
   ];
@@ -53,6 +53,7 @@ test("step recap keeps the full cited procedure after a focused follow-up and so
   history.push({ role: "user", content: "Nguồn của bước đó ở trang nào?" }, { role: "assistant", ...sources });
   const recap = await answerQuestion("Tóm tắt các bước vừa nói để em làm theo.", history, false);
   assert.equal(recap.reason, "conversation_summary");
+  assert.doesNotMatch(recap.content, /^\d+\. Bước \d+/m);
   assert.match(recap.content, /xác nhận trên email\. \[3\]/);
   assert.deepEqual(recap.citations.map(c => c.page), [3, 4, 5]);
 });
