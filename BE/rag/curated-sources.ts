@@ -23,6 +23,7 @@ const urls = {
   gradDecExamArchive: "https://khaothi.duytan.edu.vn/uploads/a5b4b174-2287-46f2-8131-79e5fdcd92df_vetochucthicachocphanthitotnghiepvakhaosatngoaingutinhocdotthang122026.pdf",
   gradSep: files + "set-duytan/639213515542522297-10392026tb-%C3%B0hdtkh-totnghiept92016.pdf",
   regHandbook: files + "banctsv-duytan/b91860fe-d29f-4f6d-8963-4c9b25a9e1f6_sotaydangkyhoctapsv.pdf",
+  regNoticeHk2: files + "ktiengtrung-duytan/upload/files/639324891672914440-a443192f55cdab03555d4303f4b9001f-1.pdf",
   regNoticeHk1: "https://files01.duytan.edu.vn/svruploads/ktienghan-duytan/uploads/files/639224660457890797-Thong-bao-ve-viec-dang-ky-hoc-phan-HK-I-NH-26-27.pdf",
   mydtuPortal: "https://mydtu.duytan.edu.vn/",
   mydtuGradeGuide: files + "ktiengtrung-duytan/upload/file/11-12-2023-8-51-56-95.pdf",
@@ -43,7 +44,7 @@ const urls = {
   vstepLookup: "https://ltc.duytan.edu.vn/vi/tra-cuu-42t2u",
   vstepSepCert: "https://ltc.duytan.edu.vn/tin-tuc-2r5g3/thong-bao-nhan-chung-chi-vstep-dot-thi-ngay-05092026mr1tj",
   gradSepAppeal: files + "kcntt-duytan/639254021031138881-thong-bao-ve-viec-tiep-nhan-don-phuc-khao-bai-thi-khao-sat-ngoai-ngu-tin-hoc-va-cac-hoc-phan-thi-tot-nghiep.pdf",
-  gradFeeSchedule: files + "banctsv-duytan/639031974186059635-qui-dinh-ve-viec-ban-hanh-muc-thu-le-phi-he-dai-hoc-nam-2026.pdf",
+  universityFeeSchedule2026: files + "banctsv-duytan/639031974186059635-qui-dinh-ve-viec-ban-hanh-muc-thu-le-phi-he-dai-hoc-nam-2026.pdf",
   gradNotices: "https://pdaotao.duytan.edu.vn/EXAM_PASS/?lang=VN",
   gradSepResults: "https://xhnv.duytan.edu.vn/thong-bao-on4/ket-qua-phuc-khao-tot-nghiep-khao-sat-ngoai-ngu-tin-hoc-thang-092026em2rw",
   dtuContacts: "https://duytan.edu.vn/ContactUs",
@@ -86,6 +87,7 @@ type CuratedSource = {
   scopeKey?: string;
   cohorts?: string[];
   months?: string[];
+  semester?: 1 | 2;
   requirePhrase?: boolean;
   topics: string[];
   phrases: string[];
@@ -136,6 +138,7 @@ const CURATED_SOURCES: CuratedSource[] = [
     id: "curated:reg-notice-hk1-2627",
     title: "Thông báo đăng ký học phần học kỳ I năm học 2026–2027 – DTU",
     url: urls.regNoticeHk1,
+    semester: 1,
     page: 1,
     pageEnd: 3,
     section: "Mục 2–5 và 7 · Đăng ký học lại và giới hạn tín chỉ",
@@ -147,6 +150,41 @@ const CURATED_SOURCES: CuratedSource[] = [
     sourceTier: "official",
     topics: ["dang ky hoc phan", "tin chi", "toi da", "hoc lai", "hk1", "2026-2027", "chuong trinh thuong", "tien tien", "quoc te"],
     phrases: ["bao nhieu tin chi", "toi da bao nhieu tin chi", "19 tin chi", "20 tin chi", "dang ky hoc lai"],
+  },
+  {
+    id: "curated:reg-notice-hk2-2627",
+    title: "Thông báo đăng ký học phần học kỳ II năm học 2026–2027 – DTU",
+    url: urls.regNoticeHk2,
+    semester: 2,
+    page: 1,
+    pageEnd: 2,
+    section: "Mục 3–5 · Đối tượng, lịch đăng ký và số tín chỉ",
+    scope: "Toàn Đại học Duy Tân, học kỳ II năm học 2026–2027. Phân biệt lịch đăng ký theo khóa với diện được trường đăng ký hộ.",
+    issuedOn: "2026-12-09",
+    effectiveFrom: "2026-12-09",
+    effectiveUntil: "2027-05-30",
+    text: "Đăng ký hoặc hủy học phần và chuyển lớp từ 14/12/2026 đến hết 10/01/2027. Mở theo khóa: K29 trở về trước từ 14/12, K30 từ 16/12, K31 từ 18/12/2026. DTU đăng ký hộ cho K32, các khóa thuộc nhóm ngành sức khỏe và sinh viên liên thông, cùng các chương trình/ngành thuộc danh sách mục 4. Diện đăng ký hộ có thể điều chỉnh hoặc bổ sung trên hệ thống từ 19/12/2026. Giai đoạn rút học phần nhận điểm W/R là 11–16/01/2027. Tối đa 19 tín chỉ chương trình thường và 20 tín chỉ chương trình Tiên tiến và Quốc tế, đều chưa tính 1 tín chỉ GDTC.",
+    sourceTier: "official",
+    topics: ["dang ky hoc phan", "dang ky tin chi", "mo dang ky", "hoc lai", "huy mon", "chuyen lop", "hk2", "hoc ky ii"],
+    phrases: ["dang ky hoc phan", "dang ky mon", "dang ky tin chi", "dang ky hoc lai", "mo dang ky", "dang ky ho"],
+  },
+  {
+    id: "curated:reg-notice-hk2-2627-adjustment",
+    title: "Thông báo đăng ký học phần học kỳ II năm học 2026–2027 – DTU",
+    url: urls.regNoticeHk2,
+    semester: 2,
+    page: 3,
+    pageEnd: 4,
+    section: "Mục 6–7 · Đăng ký bổ sung, rút học phần và học phí",
+    scope: "Học kỳ II năm học 2026–2027. Quy định xử lý tín chỉ đăng ký, không phải bảng đơn giá học phí.",
+    issuedOn: "2026-12-09",
+    effectiveFrom: "2026-12-09",
+    effectiveUntil: "2027-05-30",
+    text: "Sinh viên không rút học phần đúng hạn vẫn phải đóng học phí theo số tín chỉ đã đăng ký. Từ 21/12/2026 đến 10/01/2027, sinh viên đăng ký dưới 14 tín chỉ (chưa tính 1 tín chỉ GDTC) có thể gửi đề nghị đăng ký bổ sung trên myDTU để Ban Đào tạo xem xét. Sinh viên muốn cải thiện điểm liên hệ khoa chủ quản. Danh sách học phần mở được công bố trên myDTU và courses.duytan.edu.vn.",
+    sourceTier: "official",
+    topics: ["dang ky bo sung", "rut hoc phan", "dong hoc phi", "tin chi", "mydtu", "hoc cai thien"],
+    phrases: ["dang ky bo sung", "rut hoc phan", "rut mon", "hoc cai thien", "duoi 14 tin chi"],
+    requirePhrase: true,
   },
   {
     id: "curated:qd300-concurrent",
@@ -411,6 +449,23 @@ const CURATED_SOURCES: CuratedSource[] = [
     sourceTier: "official",
     topics: ["bhyt", "bao hiem y te", "thang 12", "han nop", "2026-2027"],
     phrases: ["bhyt", "bao hiem y te", "dot thang 12", "20/12/2026"],
+  },
+  {
+    id: "curated:university-appeal-fee-2026",
+    title: "Quyết định 6295/QĐ-ĐHDT ban hành mức thu lệ phí hệ đại học năm 2026",
+    url: urls.universityFeeSchedule2026,
+    page: 2,
+    pageEnd: 2,
+    section: "Điều 1 · Dòng lệ phí phúc khảo",
+    scope: "Mức lệ phí phúc khảo hệ đại học năm 2026. Dòng trong bảng không liệt kê loại bài thi hoặc thủ tục xin xem lại bài thi.",
+    issuedOn: "2025-12-23",
+    effectiveFrom: "2025-12-23",
+    effectiveUntil: "2026-12-31",
+    text: "Quyết định 6295/QĐ-ĐHDT ngày 23/12/2025 ban hành mức thu lệ phí hệ đại học năm 2026. Tại Điều 1, bảng trang 2: Lệ phí phúc khảo — 150.000 VND. Bảng có dòng riêng về lệ phí thi lại tại Trung tâm Từ xa; đó là khoản khác.",
+    sourceTier: "official",
+    topics: ["le phi phuc khao", "muc thu", "6295", "nam 2026"],
+    phrases: ["le phi phuc khao", "muc thu le phi", "6295"],
+    requirePhrase: true,
   },
   {
     id: "curated:exam-review-kthp",
@@ -694,6 +749,9 @@ function sourceAllowedAt(source: CuratedSource, question: string, today: string)
     return false;
   }
   const qNorm = normalize(question);
+  const terms = [...qNorm.matchAll(/\b(?:hoc\s*(?:ky|ki)|hk)\s*([12]|ii|i)\b/g)]
+    .map((match) => match[1] === "2" || match[1] === "ii" ? 2 : 1);
+  if (source.semester && terms.length && !terms.includes(source.semester)) return false;
   const sep = /\b(?:thang 0?9|t0?9|09\/2026|9\/2026|05\/09\/2026)\b/.test(qNorm);
   const nov = /\b(?:thang 11|t11|11\/2026|12\/11\/2026)\b/.test(qNorm);
   const dec = /\b(?:thang 12|t12|12\/2026)\b/.test(qNorm);

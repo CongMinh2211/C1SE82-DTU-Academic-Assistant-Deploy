@@ -320,3 +320,19 @@ test("exam review evidence links the deadline and the email procedure to their o
   assert.equal(guide?.page, 1);
   assert.match(guide!.text, /email \(cột 6\)/);
 });
+
+test("registration notices respect the requested semester and the annual appeal tariff keeps its scope", async () => {
+  const { retrieveCuratedSources } = await import("../rag/curated-sources");
+  const date = "2026-12-13";
+  const second = retrieveCuratedSources("K30 mở đăng ký học phần học kỳ II 2026-2027 khi nào?", [], date);
+  assert.ok(second.some(source => source.chunkId === "curated:reg-notice-hk2-2627" && /K30 từ 16\/12/.test(source.text)));
+  assert.ok(!second.some(source => source.chunkId === "curated:reg-notice-hk1-2627"));
+  const first = retrieveCuratedSources("Đăng ký học lại HK1 tối đa bao nhiêu tín chỉ?", [], date);
+  assert.ok(first.some(source => source.chunkId === "curated:reg-notice-hk1-2627"));
+  assert.ok(!first.some(source => source.chunkId.startsWith("curated:reg-notice-hk2")));
+  const fees = retrieveCuratedSources("Lệ phí phúc khảo năm 2026 theo Quyết định 6295 là bao nhiêu?", [], date);
+  const tariff = fees.find(source => source.chunkId === "curated:university-appeal-fee-2026");
+  assert.equal(tariff?.page, 2);
+  assert.match(tariff?.text ?? "", /150\.000/);
+  assert.match(tariff?.scope ?? "", /không liệt kê loại bài thi/);
+});
