@@ -127,6 +127,33 @@ test("admin xử lý tạo đúng một email; owner xem chi tiết, người kh
   assert.ok(!delivered[0].text.includes("Kết quả riêng"));
   assert.ok(!delivered[0].html.includes("Nội dung riêng"));
   assert.equal((await row<{status:string}>("SELECT status FROM feedback_email_queue WHERE feedback_id=?",key))?.status,"sent");
+  const record = await getResource(request(`admin/feedback/${key}`, "GET", admin.cookie)) as { email_status: string };
+  assert.equal(record.email_status, "sent");
+});
+
+test("máy chủ Railway tự gửi thông báo sau khi quản trị lưu câu trả lời", async () => {
+  await saveNotificationPreferences(first.id, true);
+  const key = await feedback();
+  const original = process.env.RAILWAY_ENVIRONMENT_ID;
+  process.env.RAILWAY_ENVIRONMENT_ID = "test-railway-environment";
+  try {
+    await postResource(request(`admin/feedback/${key}`, "POST", admin.cookie, { resolution: "Đã xem và cập nhật nguồn." }));
+    await assert.doesNotReject(async () => {
+      const deadline = Date.now() + 2000;
+      do {
+        const status = await row<{ status: string }>("SELECT status FROM feedback_email_queue WHERE feedback_id=?", key);
+        if (status?.status === "sent") return;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      } while (Date.now() < deadline);
+      throw new Error("Hàng đợi chưa gửi email");
+    });
+    assert.equal(delivered.length, 1);
+    assert.equal(delivered[0].to, first.email);
+    assert.match(delivered[0].text, /Góp ý của bạn đã được quản trị viên xử lý/);
+  } finally {
+    if (original === undefined) delete process.env.RAILWAY_ENVIRONMENT_ID;
+    else process.env.RAILWAY_ENVIRONMENT_ID = original;
+  }
 });
 
 test("mặc định không gửi và tắt sau khi xếp hàng hủy thư kể cả bật lại", async () => {

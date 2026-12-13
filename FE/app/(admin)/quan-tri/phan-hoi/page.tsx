@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
-import { routes } from "@/lib/routes";
+import { ScreenPage } from "@/components/screen-page";
+import { FeedbackReview } from "@/features/feedback/admin-review";
 
 export default function Page() {
-  redirect(routes.dashboard);
+  return <ScreenPage screen="review"><FeedbackReview /></ScreenPage>;
 }

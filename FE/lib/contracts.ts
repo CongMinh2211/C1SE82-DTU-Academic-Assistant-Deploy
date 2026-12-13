@@ -100,6 +100,7 @@ export type FeedbackRecord = {
   category: string;
   content: string;
   status: string;
+  email_status?: "queued" | "sending" | "sent" | "failed" | "cancelled" | null;
   resolution: string | null;
   created_at: string;
   message_id: string | null;

@@ -38,6 +38,7 @@ export async function resolveFeedback(feedbackId: string, actorId: string, resol
       .run(Date.now(), now(), feedbackId);
     await audit(actorId, "feedback.resolved", feedbackId);
   })();
+  if (process.env.RAILWAY_ENVIRONMENT_ID) wakeFeedbackMailer();
   return { ok: true };
 }
 
@@ -82,4 +83,48 @@ export async function sendNextFeedbackNotification() {
   }
   // SMTP không có xác nhận idempotency: crash sau khi máy chủ nhận thư có thể gửi lặp khi thử lại.
   return true;
+}
+
+let mailTimer: ReturnType<typeof setTimeout> | undefined;
+let mailing = false;
+let wakeAgain = false;
+
+// Railway starts BE/server.ts rather than scripts/worker.ts. Only schedule
+// a timer while the queue has work so an idle deployment can still sleep.
+export function wakeFeedbackMailer() {
+  if (!feedbackEmailAvailable()) return;
+  if (mailing) {
+    wakeAgain = true;
+    return;
+  }
+  scheduleFeedbackMailer(0);
+}
+
+function scheduleFeedbackMailer(delay: number) {
+  clearTimeout(mailTimer);
+  mailTimer = setTimeout(async () => {
+    mailing = true;
+    let retryAt: number | null = null;
+    try {
+      for (let sent = 0; sent < 4; sent++) {
+        if (!await sendNextFeedbackNotification()) break;
+      }
+      retryAt = (await row<{ next_due: number | null }>(
+        `SELECT min(CASE WHEN status='queued' THEN next_attempt_at ELSE lease_until END) AS next_due
+         FROM feedback_email_queue WHERE status='sending' OR (status='queued' AND attempts<3)`,
+      ))?.next_due ?? null;
+    } catch {
+      console.warn("feedback_mailer_retry");
+      retryAt = Date.now() + 60_000;
+    } finally {
+      mailing = false;
+      if (wakeAgain) {
+        wakeAgain = false;
+        scheduleFeedbackMailer(0);
+      } else if (retryAt !== null) {
+        scheduleFeedbackMailer(Math.max(250, retryAt - Date.now()));
+      }
+    }
+  }, delay);
+  mailTimer.unref();
 }

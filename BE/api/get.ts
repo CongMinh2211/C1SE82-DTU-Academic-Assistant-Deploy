@@ -359,11 +359,13 @@ export const getResource = async (request: Request) => {
     if (path[1] === "feedback") {
       const feedback = await rows<{ quality_json: string | null }>(
         `SELECT f.*,u.name user_name,m.content answer_content,m.citations_json answer_citations,t.quality_json,
+          delivery.status AS email_status,
           (SELECT q.content FROM messages q WHERE q.conversation_id=m.conversation_id AND q.role='user'
             AND (q.created_at<m.created_at OR (q.created_at=m.created_at AND q.rowid<m.rowid))
             ORDER BY q.created_at DESC,q.rowid DESC LIMIT 1) question
          FROM feedback f JOIN user u ON u.id=f.user_id
          LEFT JOIN messages m ON m.id=f.message_id LEFT JOIN traces t ON t.id=m.trace_id
+         LEFT JOIN feedback_email_queue delivery ON delivery.feedback_id=f.id
          WHERE (COALESCE(?,f.id)=f.id) ORDER BY f.created_at DESC LIMIT 200`,
         path[2] || null,
       );

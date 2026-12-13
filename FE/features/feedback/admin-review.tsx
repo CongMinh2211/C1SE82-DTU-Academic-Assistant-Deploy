@@ -2,20 +2,18 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { api, useResource, dateText } from "@/lib/api-client";
-import { qualityAxes, qualityStages } from "@/lib/chat-quality";
-import { routes } from "@/lib/routes";
 import type { Citation, FeedbackRecord } from "@/lib/contracts";
 import { useApp } from "@/components/app-provider";
 import { ResourceState, Status } from "@/components/live-shared";
-import { Button, ButtonLink, Card, EmptyState, Heading, IconTile, Select } from "@/components/ui";
+import { Button, Card, EmptyState, Heading, IconTile } from "@/components/ui";
 import { RevisionPreview } from "@/features/documents/components/revision-preview";
 
 export function FeedbackReview() {
   // Lấy phản hồi, lọc theo trạng thái và chọn mục đầu tiên nếu chưa chọn cụ thể.
-  const r = useResource<FeedbackRecord[]>("admin/feedback"),
+  const [status, setStatus] = useState("pending");
+  const r = useResource<FeedbackRecord[]>("admin/feedback", status === "resolved" ? 5000 : 0),
     { notify, showModal } = useApp();
-  const [status, setStatus] = useState("pending"),
-    [selected, setSelected] = useState(""),
+  const [selected, setSelected] = useState(""),
     [busy, setBusy] = useState(false);
   const filtered = r.data?.filter((f) => f.status === status) || [];
   const current = filtered.find((f) => f.id === selected) || filtered[0];
@@ -33,21 +31,15 @@ export function FeedbackReview() {
     if (!current || busy) return;
     setBusy(true);
     const data = new FormData(e.currentTarget);
-    const scores = Object.fromEntries(Object.keys(qualityAxes).flatMap(key => {
-      const score = data.get(key);
-      return score ? [[key, score]] : [];
-    }));
-    const failureStage = data.get("failureStage") || undefined;
     try {
       await api(`admin/feedback/${current.id}`, {
         method: "POST",
-        body: JSON.stringify({
-          resolution: data.get("resolution"),
-          review: Object.keys(scores).length || failureStage ? { scores, failureStage } : undefined,
-        }),
+        body: JSON.stringify({ resolution: data.get("resolution") }),
       });
       await r.refresh();
-      notify("Đã lưu kết quả xử lý phản hồi.");
+      setSelected(current.id);
+      setStatus("resolved");
+      notify("Đã lưu câu trả lời góp ý.");
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -57,8 +49,8 @@ export function FeedbackReview() {
   return (
     <>
       <Heading
-        title="Phản hồi từ sinh viên"
-        description="Kiểm tra câu trả lời, nguồn trích dẫn và ghi lại kết quả xử lý."
+        title="Trả lời góp ý"
+        description="Khi bạn lưu câu trả lời, hệ thống gửi email báo đã phản hồi nếu người gửi đã bật thông báo."
       />
       <div className="tabs">
         <button
@@ -109,17 +101,6 @@ export function FeedbackReview() {
                 <h3>Câu trả lời sinh viên mong muốn</h3>
                 <p className="answer-text">{current.expected_answer}</p>
               </div>}
-              {current.quality_trace && <details>
-                <summary>Nhật ký xử lý AI</summary>
-                {current.quality_trace.routing && <p>Định tuyến {current.quality_trace.routing.mode} · {current.quality_trace.routing.tool ?? "dự phòng"} · {current.quality_trace.routing.recentTurns} lượt ngữ cảnh</p>}
-                {current.quality_trace.suspectedStage && <p>Khâu cần kiểm tra {qualityStages[current.quality_trace.suspectedStage]}</p>}
-                {current.quality_trace.correction && <p>Kiểm tra lại nguồn · {
-                  { recovered: "đã phục hồi", no_new_source: "chưa có nguồn mới", unresolved: "chưa xác minh được", deadline: "hết ngân sách thời gian" }[current.quality_trace.correction]
-                }</p>}
-                <ul>{current.quality_trace.spans.map((span, index) => <li key={index}>
-                  {span.step} · {Math.round(span.ms)} ms {span.failed ? "· " + (span.error || "lỗi") : ""}
-                </li>)}</ul>
-              </details>}
               {current.question && (
                 <blockquote className="source-quote">
                   Câu hỏi: {current.question}
@@ -168,7 +149,7 @@ export function FeedbackReview() {
               {current.status === "pending" ? (
                 <form key={current.id} className="stack" onSubmit={resolve}>
                   <label className="field">
-                    <span>Kết quả kiểm tra / hướng xử lý</span>
+                    <span>Nội dung trả lời</span>
                     <textarea
                       className="input"
                       name="resolution"
@@ -178,29 +159,24 @@ export function FeedbackReview() {
                       required
                     />
                   </label>
-                  {current.message_id && <>
-                    <fieldset className="stack">
-                      <legend>Đánh giá theo tiêu chí</legend>
-                      {Object.entries(qualityAxes).map(([key, label]) =>
-                        <label className="field" key={key}><span>{label}</span><Select name={key}>
-                          <option value="">Chưa đánh giá</option><option value="pass">Đạt</option><option value="fail">Chưa đạt</option>
-                        </Select></label>)}
-                    </fieldset>
-                    <label className="field"><span>Khâu phát sinh lỗi đã xác định</span><Select name="failureStage">
-                      <option value="">Chưa xác định</option>
-                      {Object.entries(qualityStages).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-                    </Select></label>
-                  </>}
                   <Button type="submit" disabled={busy}>
-                    {busy ? "Đang lưu…" : "Lưu và đánh dấu đã xử lý"}
+                    {busy ? "Đang lưu…" : "Lưu câu trả lời"}
                   </Button>
                 </form>
               ) : (
                 <>
                   <p className="resolution">{current.resolution}</p>
-                  {current.question && current.review_json && <ButtonLink href={routes.faqEditor + "?feedback=" + encodeURIComponent(current.id)}>
-                    Biên soạn ví dụ đã kiểm tra
-                  </ButtonLink>}
+                  <small className="muted" role="status">{
+                    current.email_status
+                      ? {
+                          queued: "Email đang chờ gửi.",
+                          sending: "Đang gửi email.",
+                          sent: "Đã gửi email thông báo.",
+                          failed: "Gửi email thất bại.",
+                          cancelled: "Thông báo email đã hủy.",
+                        }[current.email_status]
+                      : "Không có email thông báo cho lượt này."
+                  }</small>
                 </>
               )}
             </>
