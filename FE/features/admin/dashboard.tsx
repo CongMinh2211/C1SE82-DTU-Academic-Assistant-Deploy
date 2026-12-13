@@ -2,6 +2,7 @@
 "use client";
 import { useResource, dateText } from "@/lib/api-client";
 import { routes } from "@/lib/routes";
+import { DashboardUsage } from "@/components/admin-usage";
 import { ResourceState, Status } from "@/components/live-shared";
 import {
   ButtonLink,
@@ -22,6 +23,7 @@ type Stats = {
   insufficient: number;
   pendingDocuments: number;
   unanswered: number;
+  feedback: number;
   chunks: number;
   workerAlive: boolean;
   webSearch: {
@@ -55,7 +57,7 @@ export function AdminDashboard() {
           <h2>Cùng xây dựng nguồn học vụ đáng tin cậy</h2>
           <p>
             {s
-              ? `${s.published} tài liệu đang xuất bản.`
+              ? `${s.published} tài liệu đang xuất bản; ${s.feedback} góp ý đang chờ xử lý.`
               : "Đang tải thông tin kho tri thức…"}
           </p>
         </div>
@@ -67,6 +69,7 @@ export function AdminDashboard() {
           ["Có nguồn", s?.answered, "check", "teal"],
           ["Tài liệu xuất bản", s?.published, "file", "teal"],
           ["Chưa trả lời đầy đủ", s?.insufficient, "help", "amber"],
+          ["Phản hồi chờ xử lý", s?.feedback, "heart", "red"],
         ].map(([label, value, icon, tone]) => (
           <Card className="metric-card" key={String(label)}>
             <div className="metric-label">
@@ -87,16 +90,23 @@ export function AdminDashboard() {
           động.
         </Notice>
       )}
-      <Card className="priority-card">
+      <div className="dashboard-insights">
+        <DashboardUsage />
+        <Card className="priority-card">
           <h2>Ưu tiên hôm nay</h2>
           <ButtonLink href={`${routes.documents}?trang-thai=ready`}>
             Rà soát nguồn mới{" "}
             <span className="count-pill">{s?.pendingDocuments ?? "—"}</span>
           </ButtonLink>
+          <ButtonLink href={routes.review}>
+            Phản hồi cần xử lý{" "}
+            <span className="count-pill">{s?.feedback ?? "—"}</span>
+          </ButtonLink>
           <ButtonLink href={routes.indexing} variant="primary">
             Theo dõi xử lý tài liệu
           </ButtonLink>
-      </Card>
+        </Card>
+      </div>
       <div className="equal-columns">
         <Card>
           <h2>Những câu hỏi gần đây</h2>
