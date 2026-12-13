@@ -371,7 +371,7 @@ function searchTerms(query: string) {
   return [...new Set(query.match(/[a-z0-9]{2,}/g) ?? [])].filter(term => !searchStopWords.has(term)).slice(0, 36);
 }
 
-function lexicalCandidates(terms: string[], revisions: string[], limit: 25 | 100, step: string) {
+function lexicalCandidates(terms: string[], revisions: string[], limit: 25 | 100, step: string, operator: "OR" | "AND" = "OR") {
   if (!terms.length) return Promise.resolve([]);
   const filter = revisions.map(() => "?").join(",");
   // Filter before LIMIT so unpublished or out-of-scope chunks cannot use up the shortlist.
@@ -383,8 +383,10 @@ function lexicalCandidates(terms: string[], revisions: string[], limit: 25 | 100
     : `SELECT chunks_fts.id FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.id
        WHERE chunks_fts MATCH ? AND c.revision_id IN (${filter})
        ORDER BY bm25(chunks_fts) LIMIT ${limit}`;
-  return timeChatStage("search", step, () => rows<{ id: string }>(sql,
-    terms.map(term => `"${term}"`).join(" OR "), ...revisions));
+  const queryExpr = operator === "AND"
+    ? terms.map(term => `"${term}"`).join(" ")
+    : terms.map(term => `"${term}"`).join(" OR ");
+  return timeChatStage("search", step, () => rows<{ id: string }>(sql, queryExpr, ...revisions));
 }
 
 // Kết hợp các cách tìm kiếm để lấy những đoạn nguồn liên quan đến câu hỏi.
@@ -471,7 +473,7 @@ export function scoreTitleMatch(question: string, title: string): number {
   if (anchorHits > 0) {
     return Math.min(0.11, 0.03 + directHits * 0.015 + expandedHits * 0.008 + phraseBonus);
   }
-  if (directHits >= 2 && (directHits >= 3 || directHits / tTokens.length >= 0.4)) {
+  if (directHits >= 2 && (directHits >= 3 || directHits / tTokens.length >= 0.25)) {
     return Math.min(0.065, 0.02 + directHits * 0.012 + phraseBonus);
   }
   if (totalHits >= 3 && totalHits / tTokens.length >= 0.5) {
@@ -549,10 +551,17 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     }))
     .filter((item) => item.boost > 0)
     .sort((a, b) => b.boost - a.boost)
-    .slice(0, 4);
+    .slice(0, 6);
   const titleBoostByRevision = new Map(titleScored.map((item) => [item.revision, item.boost]));
   const titleMatchedIds = titleScored.map((item) => item.revision);
+  const directTerms = searchTerms(normalize(question));
+  const strictTerms = directTerms.slice().sort((a, b) => b.length - a.length).slice(0, 4);
   const lexicalSearch = lexicalCandidates(terms, active, 100, "lexical_sql");
+  // Strict AND lookup on the raw question's most specific terms ensures newly uploaded/short
+  // documents are never drowned out by long PDFs repeating generic words in the OR top-100.
+  const strictLexicalSearch = strictTerms.length >= 2
+    ? lexicalCandidates(strictTerms, active, 25, "strict_lexical_sql", "AND")
+    : Promise.resolve([]);
   const titleScopedSearch = titleMatchedIds.length
     ? lexicalCandidates(terms, titleMatchedIds, 25, "title_scoped_sql")
     : Promise.resolve([]);
@@ -579,10 +588,11 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
             filter: { revisionId: { $in: active } },
           }),
         ));
-  const [lexical, titleScoped, semantic, scoped, policy] = await Promise.all([lexicalSearch, titleScopedSearch, semanticSearch.catch(() => []), scopedSearch, policySearch]);
-  // Cộng điểm theo thứ hạng; hai bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
+  const [lexical, strictLexical, titleScoped, semantic, scoped, policy] = await Promise.all([lexicalSearch, strictLexicalSearch, titleScopedSearch, semanticSearch.catch(() => []), scopedSearch, policySearch]);
+  // Cộng điểm theo thứ hạng; các bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
   const scores = new Map<string, number>();
   lexical.forEach((r, i) => scores.set(r.id, 1 / (40 + i)));
+  strictLexical.forEach((r, i) => scores.set(r.id, (scores.get(r.id) || 0) + 1 / (30 + i)));
   titleScoped.forEach((r, i) => scores.set(r.id, (scores.get(r.id) || 0) + 1 / (45 + i)));
   // Chỉ cộng điểm cho kết quả vector đạt ngưỡng tối thiểu; điểm này không phải xác suất đúng.
   semantic.forEach((r, i) => {
