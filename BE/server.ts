@@ -71,6 +71,10 @@ server.listen(port, process.env.API_HOST || "127.0.0.1", () => {
       .then(({ backfillPublishedVectors }) => backfillPublishedVectors(vectorBackfillLimit))
       .then(outcome => console.info("rag_vector_backfill", JSON.stringify(outcome)))
       .catch(error => console.error("rag_vector_backfill_failed", error instanceof Error ? error.name : "unknown"));
+    else if (process.env.RAG_RUN_RETRIEVAL_BENCHMARK === "true") void import("./rag/benchmark-retrieval")
+      .then(({ benchmarkPublishedRetrieval }) => benchmarkPublishedRetrieval())
+      .then(outcome => console.info("rag_retrieval_benchmark", JSON.stringify(outcome)))
+      .catch(error => console.error("rag_retrieval_benchmark_failed", error instanceof Error ? error.name : "unknown"));
   }
   if (process.env.IN_PROCESS_INDEX_WORKER === "true") {
     const tick = async () => {

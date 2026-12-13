@@ -392,8 +392,13 @@ function titleWords(text: string) {
   return (normalize(text).match(/[a-z0-9]+/g) || []).join(" ");
 }
 
-export function retrieve(question: string): Promise<Evidence[]> {
-  return timeChatStage("search", "indexed_documents", () => retrieveEvidence(question));
+export type RetrievalMode = "lexical" | "hybrid";
+
+export function retrieve(
+  question: string,
+  mode: RetrievalMode = process.env.RAG_LEXICAL_ONLY === "true" ? "lexical" : "hybrid",
+): Promise<Evidence[]> {
+  return timeChatStage("search", "indexed_documents", () => retrieveEvidence(question, mode));
 }
 
 export function exactExamEvidence(question: string, exam: NonNullable<ReturnType<typeof examQuery>>): Promise<Evidence[]> {
@@ -475,7 +480,7 @@ export function scoreTitleMatch(question: string, title: string): number {
   return 0;
 }
 
-async function retrieveEvidence(question: string): Promise<Evidence[]> {
+async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<Evidence[]> {
   const exam = examQuery(question);
   if (exam) {
     const exact = await exactExamEvidence(question, exam);
@@ -521,7 +526,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
   // Kiểm tra trạng thái nguồn mỗi lượt; khóa đổi ngay khi duyệt, gỡ hay sửa ngày/phạm vi.
   const fingerprint = activeRows.map(r => [r.active_revision,r.document_title,r.revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
   const filteredReasons: Record<string, number> = unusableActiveCount ? { unusable_validity: unusableActiveCount } : {};
-  const results = await retrievalCache.get(question.trim().replace(/\s+/g, " "), [universityDate(), fingerprint], async () => {
+  const results = await retrievalCache.get(question.trim().replace(/\s+/g, " "), [mode, universityDate(), fingerprint], async () => {
   // Mở rộng cách diễn đạt và tách khóa/mã ngành nhằm hỗ trợ cả từ khóa lẫn ngữ nghĩa.
   const query = expand(question),
     cohorts = questionCohorts(question),
@@ -560,7 +565,7 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
     .filter(part => searchTerms(part).length >= 3).slice(0, 3) : [];
   const scopedSearch = Promise.all(namedFacets.map(facet =>
     lexicalCandidates(searchTerms(facet), [named[0].revision], 25, "named_facets_sql")));
-  const semanticSearch = process.env.RAG_LEXICAL_ONLY === "true"
+  const semanticSearch = mode === "lexical"
     ? Promise.resolve([])
     : queryVectors
         .get(question.trim().replace(/\s+/g, " "), async () =>

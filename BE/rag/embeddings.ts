@@ -49,7 +49,12 @@ async function extractor() {
           // Backend local sử dụng CPU, không yêu cầu GPU của máy sinh viên.
           device: "cpu",
           // Giới hạn số luồng ONNX để tránh mỗi request chiếm toàn bộ CPU.
-          session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 },
+          session_options: {
+            intraOpNumThreads: 2,
+            interOpNumThreads: 1,
+            enableCpuMemArena: false,
+            enableMemPattern: false,
+          },
         },
       );
     })().catch((error) => {
@@ -64,19 +69,21 @@ async function extractor() {
 }
 // Chuyển câu hỏi hoặc đoạn tài liệu thành vector để so sánh mức độ liên quan.
 export async function embedTexts(texts: string[], kind: "query" | "passage") {
-  // Xử lý theo nhóm tối đa tám đoạn để hạn chế bộ nhớ; dùng tiền tố phù hợp loại dữ liệu.
+  // Giới hạn nhóm để một đoạn dài không làm cả lượt padding tốn quá nhiều RAM.
   const extract = await extractor();
+  const batchSize = 4;
   // Gom kết quả theo đúng thứ tự đầu vào để ID chunk không bị gắn nhầm vector.
   const result: number[][] = [];
-  for (let i = 0; i < texts.length; i += 8) {
+  for (let i = 0; i < texts.length; i += batchSize) {
     const tensor = await extract(
       // Model E5 phân biệt câu hỏi và nội dung tài liệu qua tiền tố query/passage.
-      texts.slice(i, i + 8).map((t) => `${kind}: ${t}`),
+      texts.slice(i, i + batchSize).map((t) => `${kind}: ${t}`),
       // Trung bình các token và chuẩn hóa vector trước khi so độ tương đồng cosine.
       { pooling: "mean", normalize: true },
     );
     // Chuyển tensor đã chuẩn hóa thành mảng số để bộ lưu vector có thể sử dụng.
-    result.push(...(tensor.tolist() as number[][]));
+    try { result.push(...(tensor.tolist() as number[][])); }
+    finally { tensor.dispose(); }
   }
   // Mỗi phần tử là vector ứng với một chuỗi đầu vào; hàm này không ghi database.
   return result;

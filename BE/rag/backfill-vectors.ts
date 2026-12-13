@@ -5,6 +5,7 @@ import { vectorIndex, vectors } from "./vectors";
 
 const batchSize = 16;
 const timeBudgetMs = 8 * 60 * 1000;
+const memoryBudgetMiB = 700;
 const lockId = 824025;
 const missingPublishedChunks = `
   FROM chunks c
@@ -26,7 +27,8 @@ export async function backfillPublishedVectors(limit: number) {
   const client = await pool().connect();
   let locked = false;
   let discard = false;
-  const stats = { scanned: 0, written: 0, embeddingMs: 0, databaseMs: 0 };
+  const rssMiB = () => Math.ceil(process.memoryUsage.rss() / 2 ** 20);
+  const stats = { scanned: 0, written: 0, embeddingMs: 0, databaseMs: 0, peakRssMiB: rssMiB() };
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   let phase = "database";
@@ -36,7 +38,7 @@ export async function backfillPublishedVectors(limit: number) {
     phase = "index";
     const store = await vectors();
     let after: string | null = null;
-    while (stats.scanned < limit && elapsed() < timeBudgetMs) {
+    while (stats.scanned < limit && elapsed() < timeBudgetMs && rssMiB() < memoryBudgetMiB) {
       phase = "database";
       let step = performance.now();
       const batch: Chunk[] = await rows<Chunk>(
@@ -53,6 +55,7 @@ export async function backfillPublishedVectors(limit: number) {
       step = performance.now();
       const embeddings = await embedTexts(batch.map(c => `${c.title}\n${c.section}\n${c.text}`), "passage");
       stats.embeddingMs += Math.round(performance.now() - step);
+      stats.peakRssMiB = Math.max(stats.peakRssMiB, rssMiB());
 
       phase = "database";
       step = performance.now();
@@ -80,7 +83,8 @@ export async function backfillPublishedVectors(limit: number) {
       if (stats.scanned < limit) await pause(150);
     }
     const remaining = (await row<{ total: number }>(`SELECT count(*)::int AS total ${missingPublishedChunks}`))!.total;
-    return { status: remaining ? "partial" : "complete", ...stats, remaining, elapsedMs: elapsed() };
+    const stop = rssMiB() >= memoryBudgetMiB ? "memory_budget" : elapsed() >= timeBudgetMs ? "time_budget" : "batch_limit";
+    return { status: remaining ? "partial" : "complete", ...(remaining ? { stop } : {}), ...stats, remaining, elapsedMs: elapsed() };
   } catch (error) {
     const name = error instanceof Error ? error.name : "unknown";
     const code = (error as { code?: unknown } | null)?.code;
