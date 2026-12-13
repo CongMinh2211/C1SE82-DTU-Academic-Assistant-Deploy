@@ -89,7 +89,7 @@ function ChatView({
         title={copy.chatTitle}
         description={copy.chatDesc}
         action={
-          <div className="heading-actions">
+          <div className="heading-actions chat-heading-actions">
             {conversation && (
               <>
                 <Button variant="outline" onClick={exportChat} disabled={busy}>

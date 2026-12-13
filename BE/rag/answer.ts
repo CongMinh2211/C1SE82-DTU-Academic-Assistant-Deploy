@@ -567,8 +567,14 @@ export async function answerQuestion(
     const insurance = documentOnly ? null : studentInsuranceAmount(normalize(question), today);
     const previousFee = previousQuestion?.content;
     const latestFollowUp = /^(?:muc )?hoc phi (?:moi nhat|hien nay|hien tai)[?.! ]*$/.test(normalize(question));
-    const contextualFee = latestFollowUp && previousFee && currentTuitionScope(previousFee, today)?.programme ? previousFee : question;
-    const fee = insurance || (tuitionQuestion(question)
+    const previousScope = previousFee ? currentTuitionScope(previousFee, today) : null;
+    const cohortFollowUp = /^(?:(?:con|vay|the) )?(?:khoa )?k\s*\d{2}(?: (?:thi sao|a|nhe))?[?.! ]*$/.test(normalize(question));
+    const contextualFee = latestFollowUp && previousFee && (previousScope?.programme || previousScope?.detail)
+      ? previousFee
+      : cohortFollowUp && previousScope && (previousScope.detail || previousScope.programme)
+        ? `Học phí ${previousScope.detail} ${previousScope.programme ?? ""} K${questionCohorts(question)[0]} năm học ${previousScope.period}`
+        : question;
+    const fee = insurance || (tuitionQuestion(contextualFee)
       ? await timeChatStage("search", "current_tuition_table", () => currentTuitionAnswer(contextualFee, today)) : null);
     signal?.throwIfAborted();
     if (fee) {

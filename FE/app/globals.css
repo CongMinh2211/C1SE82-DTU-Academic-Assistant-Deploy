@@ -3754,6 +3754,21 @@ summary:focus-visible {
   .heading-actions > .btn:last-child {
     flex: 1;
   }
+  .chat-heading-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chat-heading-actions > .btn {
+    flex: 1 0 auto;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 12px;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .chat-heading-actions > .btn:last-child {
+    flex: 1 0 100%;
+  }
   .card:not(.confirmation) {
     padding: 20px;
   }

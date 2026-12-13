@@ -91,6 +91,23 @@ test("current tuition reports distinct CMU programmes and compares exact rows wi
   assert.equal(currentTuitionScope("hạn nộp học phí CMU", today), null);
 });
 
+test("current tuition resolves public major names without a code and keeps multiple matching programmes separate", () => {
+  const today = "2026-12-12";
+  const marketing = currentTuitionTableAnswer(currentTuitionScope("Học phí ngành Digital Marketing là bao nhiêu?", today)!, corpus);
+  assert.match(marketing?.content ?? "", /Digital Marketing \(402\)/i);
+  assert.match(marketing?.content ?? "", /đồng\/học kỳ, [\d.]+ đồng\/tín chỉ/);
+  assert.ok(marketing!.citations.length > 1);
+  const computing = currentTuitionTableAnswer(currentTuitionScope("Học phí CNTT K31 bao nhiêu tiền?", today)!, corpus);
+  assert.match(computing?.content ?? "", /nhóm ngành liên quan/i);
+  assert.match(computing?.content ?? "", /K31.*Khoa Học Máy Tính/i);
+  assert.doesNotMatch(computing?.content ?? "", /K29|K30/);
+  const software = currentTuitionTableAnswer(currentTuitionScope("Học phí kỹ thuật phần mềm K31 bao nhiêu?", today)!, corpus);
+  assert.match(software?.content ?? "", /102\(CMU\)/);
+  assert.ok((software?.content.match(/đồng\/học kỳ/g) ?? []).length > 1);
+  assert.equal(currentTuitionTableAnswer(currentTuitionScope("Học phí ngành không tồn tại?", today)!, corpus), null);
+  assert.equal(currentTuitionScope("Học phí ngành Digital Marketing K32", today), null);
+});
+
 test("all 499 original tuition rows report exact source values, units and references", () => {
   assert.equal(corpus.length, 499);
   for (const evidence of corpus) {
