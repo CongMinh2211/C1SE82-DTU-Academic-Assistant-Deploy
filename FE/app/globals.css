@@ -2422,6 +2422,18 @@ textarea.input {
   }
   .answer-bubble {
     padding: 16px;
+    min-width: 0;
+  }
+  .answer-text .table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+  .answer-text .table-scroll table {
+    min-width: min(100%, 260px);
+  }
+  .answer-text .table-scroll :is(th, td) {
+    padding: 7px 8px;
   }
   .answer-bubble > .row {
     flex-wrap: wrap;

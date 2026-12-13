@@ -9,10 +9,26 @@ export type ActiveContext = {
   major?: string;
   courseType?: string;
   gpa?: string;
+  scale10Score?: string;
+  courseCode?: string;
+  device?: "điện thoại" | "máy tính";
+  requestedDetail?: "bảng quy đổi đầy đủ" | "ví dụ" | "quy trình từng bước";
 };
 
 const TOPIC_SHIFT_RE = /\b(?:doi chu de|chuyen chu de|sang chu de|chu de khac|hoi chuyen khac|hoi viec khac|change topic|new topic)\b/;
 const MAJOR_ACRONYM_RE = /\b(htttql|cnpm|ktpm|cntt|qtkd|khmt|attt|mmt|tcnh|logistics)\b/;
+
+function academicSituation(key: string, previous?: string) {
+  if (/\b(?:rot|truot|no)\s*(?:\d+\s*)?(?:mon|hoc phan)\b|\bhoc lai\b/.test(key)) return "rớt môn";
+  if (/\b(?:hoc dong thoi|hai chuong trinh|2 chuong trinh|hai nganh|2 nganh|cung luc 2)\b/.test(key)) return "học đồng thời";
+  if (/\b(?:canh bao hoc vu|buoc thoi hoc)\b/.test(key)) return "cảnh báo học vụ";
+  if (/\btot nghiep\b/.test(key)) return previous?.startsWith("rớt môn") ? "rớt môn & tốt nghiệp" : "xét tốt nghiệp";
+  if (/\bhoc phi\b/.test(key)) return "học phí";
+  if (/\bdang ky (?:mon|hoc phan|tin chi)\b/.test(key)) return "đăng ký học phần";
+  if (/\blich thi\b/.test(key)) return "lịch thi";
+  if (/\b(?:quy doi diem|diem hoc phan|diem thanh phan|thang diem [14]|quy (?:ra|sang) thang)\b/.test(key)) return "điểm học phần";
+  if (/\b(?:mydtu|sakai|zoom)\b/.test(key)) return /\b(mydtu|sakai|zoom)\b/.exec(key)?.[1];
+}
 
 // Theo dõi bối cảnh đang trao đổi theo thứ tự lượt nói; chi tiết mới ghi đè chi tiết cũ.
 export function extractActiveContext(history: Turn[], question: string): ActiveContext {
@@ -21,17 +37,25 @@ export function extractActiveContext(history: Turn[], question: string): ActiveC
   for (const raw of turns) {
     const trimmed = raw.trim();
     if (!trimmed) continue;
-    const key = normalize(trimmed).replace(/[?!.,;]+/g, " ").replace(/\s+/g, " ").trim();
+    const numericKey = normalize(trimmed);
+    const key = numericKey.replace(/[?!.,;]+/g, " ").replace(/\s+/g, " ").trim();
     if (!key) continue;
     // Bỏ qua lượt hỏi lại nguồn để không làm mất ngữ cảnh học vụ đang trao đổi.
     if (/^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo )?)?(?:nguon|trich dan|link|duong dan)(?: o dau| dau| nao| nay| do| vay| a| ban)*$/.test(key)) {
       continue;
     }
-    if (TOPIC_SHIFT_RE.test(key)) {
+    const switched = TOPIC_SHIFT_RE.test(key);
+    const situation = academicSituation(key, switched ? undefined : ctx.situation);
+    if (switched || (situation && ctx.situation && situation !== ctx.situation && situation !== "rớt môn & tốt nghiệp")) {
       delete ctx.situation;
       delete ctx.courseType;
       delete ctx.gpa;
+      delete ctx.scale10Score;
+      delete ctx.courseCode;
+      delete ctx.device;
+      delete ctx.requestedDetail;
     }
+    if (situation) ctx.situation = situation;
     const cohorts = questionCohorts(trimmed);
     if (cohorts.length === 1) {
       ctx.cohort = `K${cohorts[0]}`;
@@ -49,27 +73,26 @@ export function extractActiveContext(history: Turn[], question: string): ActiveC
     if (/\btu chon\b/.test(key)) ctx.courseType = "môn tự chọn";
     else if (/\bbat buoc\b/.test(key)) ctx.courseType = "môn bắt buộc";
 
-    const explicitGpa = /\b(?:diem|gpa|tich luy)\s*[:=]?\s*([0-3](?:[.,]\d{1,2})|4(?:[.,]0{1,2})?|[0-4])\b/.exec(key)?.[1]
-      ?? (/^(?:em|minh|toi|con|vay|the|neu)?[\s,]*(?:diem )?([0-3](?:[.,]\d{1,2})|4(?:[.,]0{1,2})?)(?:\s+(?:thi sao|duoc khong|duoc ko|dat khong|ko|khong))?$/.exec(key)?.[1]);
-    if (explicitGpa) {
+    const score10 = /\b(?:diem(?: (?:tong|he 10|thang 10))?|hien (?:co|dang)|dang|duoc|em|toi|minh)\s*[:=]?\s*(10(?:[.,]0+)?|\d(?:[.,]\d{1,2})?)(?![\d.,])/.exec(numericKey)?.[1];
+    const explicit10 = /\b(?:he|thang(?: diem)?)\s*10\b|\bquy (?:ra|sang) (?:thang(?: diem)?|he) 4\b/.test(key);
+    if (score10 && (explicit10 || (ctx.situation === "điểm học phần" && Number(score10.replace(",", ".")) > 4))) {
+      ctx.scale10Score = score10.replace(",", ".");
+    }
+    const explicitGpa = /\b(?:diem|gpa|tich luy)\s*[:=]?\s*([0-3](?:[.,]\d{1,2})|4(?:[.,]0{1,2})?|[0-4])(?![\d.,])/.exec(numericKey)?.[1]
+      ?? (/^(?:em|minh|toi|con|vay|the|neu)?[\s,]*(?:diem )?([0-3](?:[.,]\d{1,2})|4(?:[.,]0{1,2})?)(?:\s+(?:thi sao|duoc khong|duoc ko|dat khong|ko|khong))?[?!]*$/.exec(numericKey)?.[1]);
+    if (explicitGpa && !explicit10) {
       ctx.gpa = explicitGpa.replace(",", ".");
     }
-
-    if (/\b(?:rot|truot|no)\s*(?:\d+\s*)?(?:mon|hoc phan)\b|\bhoc lai\b/.test(key)) {
-      ctx.situation = "rớt môn";
-    } else if (/\b(?:hoc dong thoi|hai chuong trinh|2 chuong trinh|hai nganh|2 nganh|cung luc 2)\b/.test(key)) {
-      ctx.situation = "học đồng thời";
-    } else if (/\b(?:canh bao hoc vu|buoc thoi hoc)\b/.test(key)) {
-      ctx.situation = "cảnh báo học vụ";
-    } else if (/\b(?:xet tot nghiep|dieu kien tot nghiep|tot nghiep)\b/.test(key)) {
-      ctx.situation = ctx.situation === "rớt môn" ? "rớt môn & tốt nghiệp" : "xét tốt nghiệp";
-    } else if (/\bhoc phi\b/.test(key)) {
-      ctx.situation = "học phí";
-    } else if (/\bdang ky (?:mon|hoc phan|tin chi)\b/.test(key)) {
-      ctx.situation = "đăng ký học phần";
-    } else if (/\blich thi\b/.test(key)) {
-      ctx.situation = "lịch thi";
-    }
+    const course = "\\b(?:[A-Z]{2,8}[-–]){0,2}[A-Z]{2,8}\\s*\\d{3}\\b";
+    const code = new RegExp(course).exec(trimmed)?.[0] ??
+      new RegExp("\\b(?:ma mon|ma hoc phan)\\s+" + "(" + course + ")", "i").exec(numericKey)?.[1];
+    if (code && !/^(?:QD|ND|TT|TB|CV)\s*\d/i.test(normalize(code))) ctx.courseCode = code.toUpperCase().replace(/\s+/g, "");
+    if (/\b(?:dien thoai|mobile|android|iphone|ios)\b/.test(key)) ctx.device = "điện thoại";
+    if (/\b(?:may tinh|laptop|desktop|pc)\b/.test(key)) ctx.device = "máy tính";
+    if (/\b(?:ca bang|day du bang|bang quy doi|toan bang)\b/.test(key) ||
+        (ctx.situation === "điểm học phần" && /\b(?:cu the so hon|diem tong luon|so lieu cu the)\b/.test(key))) ctx.requestedDetail = "bảng quy đổi đầy đủ";
+    else if (/\b(?:vi du|vd|example)\b/.test(key)) ctx.requestedDetail = "ví dụ";
+    else if (/\b(?:tung buoc|step by step)\b/.test(key)) ctx.requestedDetail = "quy trình từng bước";
   }
   return Object.fromEntries(Object.entries(ctx).filter(([, value]) => Boolean(value))) as ActiveContext;
 }

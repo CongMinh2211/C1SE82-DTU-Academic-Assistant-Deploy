@@ -37,7 +37,39 @@ export type Evidence = {
   effectiveFrom?: string | null;
   effectiveUntil?: string | null;
   scopeKey?: string | null;
+  tableContext?: boolean;
 };
+
+export function withAdjacentTableRows(anchor: Evidence, rows: Pick<Evidence, "chunkId" | "revisionId" | "page" | "pageEnd" | "section" | "text">[]): Evidence[] {
+  const header = (text: string) => normalize(text.split(/\r?\n/).find(line =>
+    line.includes("|") && !/^\s*\d+\s*\|/.test(line) && /\p{L}/u.test(line)) ?? "").replace(/\s+/g, " ").trim();
+  const tableHeader = header(anchor.text);
+  const section = normalize(anchor.section).trim();
+  if (!tableHeader && !section) return [];
+  const pages = new Map<number, typeof rows>();
+  let size = 0;
+  for (const row of rows) {
+    if (row.revisionId !== anchor.revisionId || row.page < anchor.page - 1 || row.page > anchor.pageEnd + 2 ||
+        !isTableExcerpt(row.text) || normalize(row.section).trim() !== section ||
+        (tableHeader && header(row.text) !== tableHeader)) continue;
+    if (size + row.text.length > 12000) break;
+    const page = pages.get(row.page) ?? [];
+    page.push(row);
+    pages.set(row.page, page);
+    size += row.text.length;
+  }
+  if ((pages.get(anchor.page)?.length ?? 0) < 2 && pages.size < 2) return [];
+  if (!pages.has(anchor.page)) return [];
+  let first = anchor.page;
+  let last = anchor.page;
+  while (pages.has(first - 1)) first--;
+  while (pages.has(last + 1)) last++;
+  return [...pages].filter(([page]) => page >= first && page <= last).map(([page, items]) => ({
+    ...anchor, chunkId: items[0].chunkId, page, pageEnd: page, tableContext: true,
+    text: [...new Set(items.flatMap(item => item.text.split(/\r?\n/)))].join("\n"),
+    matchedText: anchor.text,
+  }));
+}
 // A student's undergraduate year cannot establish applicability of a graduate admissions notice.
 export function matchesEducationLevel(question: string, title: string) {
   const q = normalize(question);
@@ -754,7 +786,20 @@ async function retrieveEvidence(question: string): Promise<Evidence[]> {
       last: articleByAnchor(item) ? item.pageEnd + 3 : item.pageEnd,
     })),
   ));
-  return withPageContext(chosen, parents, articleByAnchor).map((c, i) => ({
+  const top = chosen[0];
+  const joinedTable = top && isTableExcerpt(top.text) && !tuitionQuestion(question) && !requestedPage
+    ? withAdjacentTableRows(top, (await timeChatStage("search", "adjacent_table_rows", () => rows<
+        { id: string; revision_id: string; page: number; page_end: number; section: string; text: string }
+      >(
+        `SELECT c.id,c.revision_id,c.page,c.page_end,c.section,c.text
+         FROM chunks c JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id
+         JOIN revisions r ON r.id=c.revision_id AND r.status='published'
+         WHERE c.revision_id=? AND d.deleted_at IS NULL AND c.page BETWEEN ? AND ?
+         ORDER BY c.page,c.rowid LIMIT 160`, top.revisionId, Math.max(1, top.page - 1), top.pageEnd + 2,
+      ))).map(c => ({ ...c, chunkId: c.id, revisionId: c.revision_id, pageEnd: c.page_end })))
+    : [];
+  const evidence = withPageContext(chosen, parents, articleByAnchor);
+  return [...joinedTable, ...evidence.filter(c => !joinedTable.some(joined => c.revisionId === joined.revisionId && c.page === joined.page && isTableExcerpt(c.text)))].map((c, i) => ({
     ...c,
     id: `S${i + 1}`,
   }));

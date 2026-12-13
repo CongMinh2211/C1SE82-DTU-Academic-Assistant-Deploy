@@ -3,7 +3,9 @@ import { courseComparison, courseTask } from "./course-comparison";
 import { examDirectoryAnswer } from "./exam-directory";
 import { indexedCapstoneSchedule } from "./capstone-schedule";
 import { capabilityAnswer, courseExamAnswer, knownAnswer, knownStudyTask } from "./academic-tools";
-import { conversationMemory } from "./conversation-memory";
+import { conversationMemory, extractActiveContext } from "./conversation-memory";
+import { conversionTableAnswer, publishedGradeTable } from "./grade-table";
+import { documentPages } from "./document-pages";
 import { matchesIntakeScope, retrieveFacets } from "./retrieval-plan";
 import { asksForExamSources, requestsCourseExam, resolveExamQuestion } from "./exam-query";
 
@@ -535,7 +537,7 @@ export async function answerQuestion(
   }
   if (!documentOnly && !asksForWebEvidence(question) && !obviousStudyTask(question, recent)) {
     const directory = portalAnswer(question);
-    if (directory?.reason === "private_portal_access") return directory;
+    if (directory?.reason === "private_portal_access" || directory?.reason === "official_grade_navigation") return directory;
     if (!aiAgentActive) {
       const reviewed = directory?.reason === "official_tuition_navigation" ? directory : reviewedGraduationProgress(question, recent);
       if (reviewed) return reviewed;
@@ -562,6 +564,33 @@ export async function answerQuestion(
   const shortDraft = !documentOnly ? shortenMessageDraft(question, recent) : undefined;
   const draftUpdate = !documentOnly && editingDraft(question, recent);
   const writingTurn = directStudy || Boolean(shortDraft || draftUpdate);
+  const active = extractActiveContext(history, question);
+  const requestsTable = active.requestedDetail === "bảng quy đổi đầy đủ" &&
+    /\b(?:bang|cu the so hon|so lieu cu the|diem tong luon)\b/.test(normalize(question));
+  const gradeLookup = active.situation === "điểm học phần" && (requestsTable ||
+    /\b(?:quy (?:doi|ra|sang)|thang diem 4|thang 4|he 4|diem chu)\b/.test(normalize(question)));
+  if (gradeLookup && effectiveLanguage === "vi" && !writingTurn && !asksForWebEvidence(question)) {
+    const decision = /\b(?:quyet dinh|quy dinh) (\d{3,5})\b/.exec(normalize(question))?.[1];
+    const tableQuery = ["DTU Điều 5 Bảng quy đổi các thang điểm và xếp loại điểm học phần thang điểm 10 điểm chữ thang điểm 4", active.cohort, decision].filter(Boolean).join(" ");
+    const indexed = await retrieveFacets(tableQuery, []);
+    const anchors = indexed.filter(source => source.mime === "application/pdf" && (!decision || source.title.includes(decision))).slice(0, 8);
+    const pages = await timeChatStage("search", "grade_conversion_pages", () => documentPages(anchors.map(source => ({
+      revisionId: source.revisionId, first: Math.max(1, source.page - 1), last: source.pageEnd + 1,
+    }))));
+    const seen = new Set<string>();
+    const tables = anchors.flatMap(anchor => (pages.get(anchor.revisionId) ?? []).flatMap(page => {
+      const key = anchor.revisionId + ":" + page.page;
+      if (seen.has(key) || !matchesIntakeScope(anchor, tableQuery, history, indexed)) return [];
+      seen.add(key);
+      const exactPage = anchors.find(source => source.revisionId === anchor.revisionId && source.page === page.page);
+      return [{ ...(exactPage ?? anchor), page: page.page, pageEnd: page.page, text: page.text }];
+    }));
+    signal?.throwIfAborted();
+    const result = conversionTableAnswer(tables, active, requestsTable) ??
+      (!documentOnly && ((!active.cohort && !decision) || decision === "3197")
+        ? conversionTableAnswer([publishedGradeTable], active, requestsTable) : null);
+    if (result) return result;
+  }
   if (!writingTurn && effectiveLanguage === "vi") {
     const today = universityDate();
     const insurance = documentOnly ? null : studentInsuranceAmount(normalize(question), today);
@@ -1043,7 +1072,9 @@ async function correctEvidence(
   const missing = prior.diagnostic?.missing || question;
   const correctionSignal = modelDeadline(9000, signal);
   try {
-    const retry = await planRequest(question, history, correctionSignal, missing, [], targetLanguage);
+    const retry = prior.reason === "grounded_partial" && prior.review?.checks.some(check => check.supported)
+      ? { mode: "lookup", searchQueries: [question + " " + missing] }
+      : await planRequest(question, history, correctionSignal, missing, [], targetLanguage);
     if (retry.mode !== "lookup" || remainingModelTime(correctionSignal) < 4500) {
       recordChatQuality({ correction: "deadline" });
       return;
@@ -1088,7 +1119,8 @@ export function buildVerificationPayload(
   const citedIds = new Set(draft.claims.flatMap(claim => claim.evidence.map(ref => ref.sourceId)));
   const claimHasUrl = draft.claims.some(claim => /https?:\/\//i.test(claim.text));
   const citedSources = selectedEvidence.filter(source => citedIds.has(source.id));
-  const checkingGap = draft.status === "partial" || procedureRequest(contextQuestion);
+  const checkingGap = draft.status === "partial" || procedureRequest(contextQuestion) ||
+    selectedEvidence.some(source => source.tableContext);
   const uncitedSources = selectedEvidence.filter(source => !citedIds.has(source.id));
 
   const compactSource = (source: Evidence, cited: boolean) => {
@@ -1215,7 +1247,7 @@ export async function groundAnswer(
         ? "Explain what the criteria mean in practical terms, how to distinguish them, and how the student can check them. Do not repeat the previous wording."
         : undefined,
     memory: conversationMemory(history, question),
-    clarificationPolicy: "Reuse context from prior user turns. Answer the supported part first, with conditions when useful. Ask one question only if a missing detail prevents even a useful conditional answer. Treat previous assistant replies as context, not evidence.",
+    clarificationPolicy: "Lead with the supported result, explain the reason and relevant exceptions briefly, and offer a next step only when useful. Use the latest user changes. Address the new detail without repeating the prior answer. Ask one question only if a missing detail prevents a useful conditional answer. Treat previous assistant replies as context, not evidence.",
     EVIDENCE: modelEvidence,
   });
   const abortSignal = modelDeadline(groundedAnswerTimeoutMs, signal);
