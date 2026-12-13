@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { speechErrorMessage } from "@/lib/voice-errors";
 import { api } from "@/lib/api-client";
 import { appendVoiceTranscript, readVoiceTranscript } from "@/lib/voice-transcript";
-import { isVoiceLanguage, speechLanguages, type VoiceLanguage } from "@/lib/voice-language";
+import { speechLanguages } from "@/lib/voice-language";
 import { useApp } from "@/components/app-provider";
 
 type SpeechEvent = { results: Parameters<typeof readVoiceTranscript>[0] };
@@ -30,14 +30,11 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
   value: string; onChange: (value: string) => void; disabled?: boolean; onStart?: () => void;
   onCaptureChange?: (active: boolean) => void; onComplete?: (fullText: string) => void; showLabel?: boolean;
 }) {
-  const { language, answerLanguage, user } = useApp();
-  const languageKey = `dtu:voice-language:${user?.id ?? "guest"}`;
-  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("auto");
+  const { language, answerLanguage } = useApp();
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState("");
   const [provider, setProvider] = useState<Provider | null>(null);
-  const preferServer = useRef(false);
   const preferBrowser = useRef(false);
   const [processing, setProcessing] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -47,11 +44,6 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
   const alive = useRef(true);
   const cancelled = useRef(false);
   const captureActive = listening || processing;
-  useEffect(() => {
-    let saved: string | null = null;
-    try { saved = localStorage.getItem(languageKey); } catch {}
-    setVoiceLanguage(isVoiceLanguage(saved) ? saved : "auto");
-  }, [languageKey]);
   useEffect(() => { onCaptureChange?.(captureActive); }, [captureActive, onCaptureChange]);
   useEffect(() => () => onCaptureChange?.(false), [onCaptureChange]);
   useEffect(() => {
@@ -150,13 +142,12 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
         try {
           const data = new FormData();
           data.append("audio", blob, "voice");
-          data.append("language", voiceLanguage);
+          data.append("language", "auto");
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(provider === "local" ? 95000 : 40000)]);
           const result = await api<{text:string}>("voice/transcribe",{method:"POST",body:data,signal});
           if (!alive.current || cancelled.current) return;
           commitTranscript(result.text, startValue);
         } catch (error) {
-          preferServer.current = false;
           if (alive.current && !cancelled.current) {
             const browser = window as SpeechWindow;
             preferBrowser.current = Boolean(browser.SpeechRecognition || browser.webkitSpeechRecognition);
@@ -193,8 +184,7 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition;
     const audioType = canRecordAudio() ? recordingTypes.find(type => MediaRecorder.isTypeSupported(type)) : undefined;
     const serverAvailable = provider !== "browser" && !!audioType;
-    const usesServerLanguage = voiceLanguage === "auto" || voiceLanguage === "hi";
-    if (serverAvailable && (!Recognition || (!preferBrowser.current && (preferServer.current || usesServerLanguage)))) {
+    if (serverAvailable && (!Recognition || !preferBrowser.current)) {
       void recordOnServer(audioType);
       return;
     }
@@ -204,7 +194,7 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
       setMessage("Trình duyệt chưa hỗ trợ nhận diện giọng nói. Hãy thử Chrome hoặc Edge.");
       return;
     }
-    const selected = voiceLanguage === "auto" ? (answerLanguage === "auto" ? language : answerLanguage) : voiceLanguage;
+    const selected = answerLanguage === "auto" ? language : answerLanguage;
     const recognition = new Recognition();
     recognition.lang = speechLanguages[selected].locale;
     recognition.continuous = true;
@@ -246,8 +236,8 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     };
     recognition.onerror = ({ error }) => {
       if (!isCurrent()) return;
-      preferServer.current = !cancelled.current && serverAvailable && ["network", "service-not-allowed", "language-not-supported"].includes(error);
-      finish(preferServer.current
+      const canRetryOnServer = !cancelled.current && serverAvailable && ["network", "service-not-allowed", "language-not-supported"].includes(error);
+      finish(canRetryOnServer
         ? `${speechErrorMessage(error)} Nhấn mic lần nữa để thử nhận diện qua máy chủ.`
         : speechErrorMessage(error));
     };
@@ -258,30 +248,17 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     setListening(true);
     setMessage("Đang khởi động micro…");
     timer.current = setTimeout(() => {
-      preferServer.current = serverAvailable;
       finish(serverAvailable ? "Micro chưa bắt đầu nghe. Nhấn mic lần nữa để thử qua máy chủ." : "Micro chưa bắt đầu nghe. Hãy kiểm tra quyền truy cập.");
       recognition.abort();
     }, 12000);
     try { recognition.start(); }
     catch {
-      preferServer.current = serverAvailable;
       finish(serverAvailable ? "Không thể bật nhận diện trong trình duyệt. Nhấn mic lần nữa để thử qua máy chủ." : "Không thể bật micro. Hãy kiểm tra quyền truy cập.");
     }
   }
 
   const label = listening ? "Dừng nghe" : processing ? "Đang xử lý…" : !provider ? "Đang chuẩn bị…" : "Bắt đầu nói";
   return <div className="voice-input">
-    <select className="voice-language-select" aria-label="Ngôn ngữ micro" title="Ngôn ngữ micro" value={voiceLanguage} disabled={disabled || captureActive} onChange={event => {
-      const next = event.currentTarget.value;
-      if (!isVoiceLanguage(next)) return;
-      setVoiceLanguage(next);
-      preferBrowser.current = preferServer.current = false;
-      setMessage("");
-      try { localStorage.setItem(languageKey, next); } catch {}
-    }}>
-      <option value="auto">Tự nhận diện</option>
-      {Object.entries(speechLanguages).map(([code, item]) => <option key={code} value={code} lang={code}>{item.label}</option>)}
-    </select>
     <button type="button" className={`voice-button${listening ? " is-listening" : ""}`} onClick={toggle} disabled={disabled || processing || !provider} aria-label={showLabel ? label : listening ? "Dừng nhận diện giọng nói" : "Nhập câu hỏi bằng giọng nói"} aria-pressed={listening} title={listening ? "Dừng nghe" : "Nhập bằng giọng nói"}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg>
       {showLabel && <span>{label}</span>}
