@@ -71,8 +71,8 @@ function pickPlan(question: string) {
       tool: "documents",
       reply: "",
       context: { topic: "phúc khảo KTHP", cohort: "", major: "", program: "", academicYear: "" },
-      resolvedQuestion: "Hạn nộp và lệ phí phúc khảo bài thi KTHP",
-      searchQueries: ["phúc khảo bài thi KTHP hạn nộp lệ phí Điều 26 Quyết định 300"],
+      resolvedQuestion: "Hạn nộp đơn xem lại bài thi KTHP",
+      searchQueries: ["bài thi KTHP hạn nộp đơn xem lại Điều 26 Quyết định 300"],
     };
   }
   if (q.includes("2026")) {
@@ -218,8 +218,7 @@ test("academic questions previously caught by static branches run through plan -
     "em rớt 1 môn rồi",
     "điều kiện làm KLTN đợt tháng 12/2026",
     "xếp loại học lực K29",
-    "đóng học phí trễ 45 ngày bị phạt bao nhiêu",
-    "hạn phúc khảo bài thi KTHP và lệ phí",
+    "hạn phúc khảo bài thi KTHP là bao lâu",
   ]) {
     const beforePlan = planCalls;
     const beforeDraft = draftCalls.length;
@@ -230,6 +229,12 @@ test("academic questions previously caught by static branches run through plan -
     assert.equal(answer.reason, "grounded", question);
     assert.ok(answer.citations.length >= 1 && answer.citations[0].url, `expected grounded citation for: ${question}`);
   }
+});
+
+test("a late payment question cannot claim a fine when the source lacks a verified amount", async () => {
+  const answer = await answerQuestion("đóng học phí trễ 45 ngày bị phạt bao nhiêu", [], false, AbortSignal.timeout(15000));
+  assert.equal(answer.status, "insufficient");
+  assert.deepEqual(answer.citations, []);
 });
 
 test("mid-conversation updates (K29 -> 2026 intake, elective -> compulsory, 12/2026 -> 09/2026) switch evidence scope cleanly", async () => {
@@ -274,7 +279,7 @@ test("documentOnly mode never injects web-hosted curated sources and published D
   database.prepare("INSERT INTO chunks_fts(id,text) VALUES('qd300-chunk',?)").run(normalize(text));
 
   draftCalls.length = 0;
-  const answer = await answerQuestion("hạn phúc khảo bài thi KTHP và lệ phí", [], false, AbortSignal.timeout(15000));
+  const answer = await answerQuestion("hạn phúc khảo bài thi KTHP là bao lâu", [], false, AbortSignal.timeout(15000));
   const last = draftCalls.at(-1)!;
   const matchingUrlCount = last.evidenceUrls.filter(u => u === publishedUrl).length;
   assert.equal(matchingUrlCount, 1, "DB chunk deduplicates curated source sharing exact url+page");
@@ -301,4 +306,17 @@ test("curated sources stay within the 6-evidence grounding window alongside many
   assert.equal(retake.status, "answered");
   assert.equal(retake.reason, "grounded");
   assert.ok(draftCalls.at(-1)!.evidenceTitles.some(t => t.includes("3197")), "academicSituationGuard routes support to lookup with 3197");
+});
+
+test("exam review evidence links the deadline and the email procedure to their own PDFs", async () => {
+  const { retrieveCuratedSources } = await import("../rag/curated-sources");
+  const sources = retrieveCuratedSources("Xem lại bài thi kết thúc học phần: hạn nộp và nhận kết quả qua đâu?", [], "2026-12-13");
+  const rule = sources.find(source => source.chunkId === "curated:exam-review-kthp");
+  const guide = sources.find(source => source.chunkId === "curated:exam-review-kthp-guide");
+  assert.ok(rule?.url?.endsWith("qd300daotaotinchi.pdf"));
+  assert.match(rule!.text, /7 ngày/);
+  assert.doesNotMatch(rule!.text, /email/);
+  assert.ok(guide?.url?.startsWith("https://khaothi.duytan.edu.vn/"));
+  assert.equal(guide?.page, 1);
+  assert.match(guide!.text, /email \(cột 6\)/);
 });

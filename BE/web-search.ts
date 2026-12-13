@@ -263,17 +263,19 @@ export async function searchUniversityWeb(
   signal?: AbortSignal,
   searchTerms: string[] = [],
   authorityQuestion = query,
+  comprehensive = false,
 ): Promise<WebSearchResult> {
   signal?.throwIfAborted();
   runtime.dtuWebCache ||= new Map();
-  const key = normalize(JSON.stringify([query, searchTerms, authorityQuestion]));
+  const key = normalize(JSON.stringify([query, searchTerms, authorityQuestion, comprehensive]));
   const cached = runtime.dtuWebCache.get(key);
   if (cached && Date.now() - cached.at < 120000)
     return { ...cached.result, cacheHit: true };
-  const webTimeout = AbortSignal.timeout(8500);
+  const discoveryMs = comprehensive ? 6_500 : 4_000;
+  const webTimeout = AbortSignal.timeout(comprehensive ? 15_000 : 8_500);
   const webSignal = signal ? AbortSignal.any([signal, webTimeout]) : webTimeout;
   // Dành thời gian để tải trang gốc ngay cả khi một truy vấn khám phá bị chậm.
-  const discoverySignal = AbortSignal.any([webSignal, AbortSignal.timeout(4000)]);
+  const discoverySignal = AbortSignal.any([webSignal, AbortSignal.timeout(discoveryMs)]);
   const terms = [...new Set(searchTerms.length ? searchTerms : [query])].slice(
     0,
     2,
@@ -281,13 +283,13 @@ export async function searchUniversityWeb(
   const discovery = timeChatStage("search", "web_discovery", () =>
     Promise.allSettled(terms.map((term) => discoverGlobal(term, discoverySignal))),
   );
-  const native = timeChatStage("search", "web_dtu_index", () => searchOfficial(query, webSignal, searchTerms));
+  const native = timeChatStage("search", "web_dtu_index", () => searchOfficial(query, webSignal, searchTerms, discoveryMs));
   const reading = discovery.then(async (results) => {
     const candidates = results.flatMap((r) =>
       r.status === "fulfilled" ? r.value : [],
     );
     const selected = chooseSearchCandidates(candidates.filter(c => primaryWebSourceForQuestion(c.url, authorityQuestion)), 5, query);
-    const readBudget = AbortSignal.timeout(3800);
+    const readBudget = AbortSignal.timeout(comprehensive ? 7_000 : 3_800);
     const readSignal = AbortSignal.any([webSignal, readBudget]);
     const pages = selected.length
       ? await timeChatStage("search", "web_read_sources", () =>

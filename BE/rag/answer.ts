@@ -984,7 +984,7 @@ async function resolveAnswer(
   const localFirst = web && !officialSourceRequested && planned?.tool !== "web" && !noticeLookup && !asksForWebEvidence(contextQuestion);
   const searchWeb = (webSignal = signal) =>
     timeChatStage("search", "web", () =>
-      searchUniversityWeb(contextQuestion, webSignal, searchQueries, question + " " + contextQuestion)).catch(() => null);
+      searchUniversityWeb(contextQuestion, webSignal, searchQueries, question + " " + contextQuestion, officialSourceRequested)).catch(() => null);
   const searchPromise = web && !localFirst ? searchWeb() : null;
   const evidence = await retrieveScopedEvidence(contextQuestion, searchQueries);
   signal?.throwIfAborted();

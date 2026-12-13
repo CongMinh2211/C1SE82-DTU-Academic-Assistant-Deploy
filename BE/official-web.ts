@@ -217,6 +217,7 @@ export async function searchOfficial(
   query: string,
   signal?: AbortSignal,
   searchQueries: string[] = [],
+  discoveryMs = 4_000,
 ): Promise<WebEvidence[]> {
   // The university's own search endpoint; no third-party search key or snippets treated as evidence.
   const key = normalize(query);
@@ -242,7 +243,7 @@ export async function searchOfficial(
   const webSignal = signal
     ? AbortSignal.any([signal, AbortSignal.timeout(25000)])
     : AbortSignal.timeout(25000);
-  const discoverySignal = AbortSignal.any([webSignal, AbortSignal.timeout(4000)]);
+  const discoverySignal = AbortSignal.any([webSignal, AbortSignal.timeout(discoveryMs)]);
   const searches = [...new Set([...searchQueries.slice(0, 1), searchTerm])];
   const results = await Promise.allSettled(
     searches.map((term) =>
