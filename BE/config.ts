@@ -14,6 +14,7 @@ export const appUrl =
 const railwayOrigins = [
   "https://dtu-academic-assistant.up.railway.app",
   "https://dtu-academic-assistant.ap.vn",
+  "https://app.dtu-academic-assistant.ap.vn",
 ];
 const primaryOrigin = new URL(appUrl).origin;
 export const railwayAuthHosts = railwayOrigins.includes(primaryOrigin)
