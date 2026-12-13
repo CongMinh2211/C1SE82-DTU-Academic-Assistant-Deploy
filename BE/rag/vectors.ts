@@ -48,3 +48,11 @@ export async function vectors() {
   await globalVector.dtuVectorReady;
   return globalVector.dtuVectors;
 }
+
+export async function closePostgresVectorStore() {
+  if (!(globalVector.dtuVectors instanceof PgVector)) return;
+  const store = globalVector.dtuVectors;
+  globalVector.dtuVectors = undefined;
+  globalVector.dtuVectorReady = undefined;
+  await store.disconnect();
+}
