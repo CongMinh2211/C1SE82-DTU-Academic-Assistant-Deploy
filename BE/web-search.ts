@@ -287,14 +287,16 @@ export async function searchUniversityWeb(
       r.status === "fulfilled" ? r.value : [],
     );
     const selected = chooseSearchCandidates(candidates.filter(c => primaryWebSourceForQuestion(c.url, authorityQuestion)), 5, query);
+    const readBudget = AbortSignal.timeout(3800);
+    const readSignal = AbortSignal.any([webSignal, readBudget]);
     const pages = selected.length
       ? await timeChatStage("search", "web_read_sources", () =>
-          Promise.allSettled(selected.map((candidate) => readCandidate(candidate, query, webSignal))),
+          Promise.allSettled(selected.map((candidate) => readCandidate(candidate, query, readSignal))),
         )
       : [];
-    return { results, candidates, pages };
+    return { results, candidates, pages, readTimedOut: readBudget.aborted };
   });
-  const [{ results: globalResults, candidates, pages }, university] =
+  const [{ results: globalResults, candidates, pages, readTimedOut }, university] =
     await Promise.all([reading, native.catch(() => [] as WebEvidence[])]);
   const globalAvailable = globalResults.some((r) => r.status === "fulfilled");
   signal?.throwIfAborted();
@@ -310,7 +312,7 @@ export async function searchUniversityWeb(
   const selected = selectWebSources(all.filter(source => primaryWebSourceForQuestion(source.url, authorityQuestion)), query);
   const result: WebSearchResult = {
     sources: selected,
-    coverage: globalAvailable && !webTimeout.aborted ? "global" : "university_only",
+    coverage: globalAvailable && !webTimeout.aborted && !readTimedOut ? "global" : "university_only",
     candidates: candidates.length,
     cacheHit: false,
   };
