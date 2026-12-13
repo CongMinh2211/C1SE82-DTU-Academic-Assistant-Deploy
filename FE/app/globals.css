@@ -3122,6 +3122,9 @@ textarea:focus,
 .message-list > .answer-bubble {
   flex-shrink: 0;
 }
+.message-list > div:last-child {
+  scroll-margin-bottom: 190px;
+}
 .conversation-panel .user-bubble {
   width: fit-content;
   min-height: 0;
@@ -4829,6 +4832,20 @@ html[data-text-size] .nav-item { width: 100%; min-height: 48px; height: auto; ov
 .conversation-panel > :not(.chat-snowfall) {
   position: relative;
   z-index: 1;
+}
+/* Keep the composer available while scrolling through a long conversation. */
+.conversation-panel > .composer-area {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin: 0 -8px -8px;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--paper, #fff);
+  border-radius: 14px;
+  box-shadow: 0 -10px 22px -18px rgba(20, 40, 70, .35);
+}
+html[data-theme="dark"] .conversation-panel > .composer-area {
+  background: #1b2740;
 }
 .chat-snowfall {
   position: absolute;
