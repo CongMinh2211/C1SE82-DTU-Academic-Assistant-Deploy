@@ -3826,8 +3826,24 @@ summary:focus-visible {
     min-width: 48px;
     padding: 10px 14px;
   }
-  .chat-composer .btn > span:first-child {
+  .chat-composer .btn:has(> span:nth-child(2)) > span:first-child {
     display: none;
+  }
+  .chat-composer .btn {
+    max-width: 42%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+  .chat-composer .btn > span:only-child {
+    font-size: 12px;
+  }
+  .chat-follow-ups button {
+    min-height: 44px;
+  }
+  .composer-area {
+    min-width: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .sources-body {
     grid-template-columns: 1fr;
