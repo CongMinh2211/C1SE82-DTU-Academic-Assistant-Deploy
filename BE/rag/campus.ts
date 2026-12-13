@@ -11,7 +11,7 @@ const campuses = [
   { keys: ["254 nguyen van linh"], label: "Cơ sở 254 Nguyễn Văn Linh", address: "254 Nguyễn Văn Linh, Đà Nẵng", source: linkedCampus, phone: "Đại học Duy Tân: 0236 365 0403 hoặc 0236 382 7111 [2]", phoneSource: contact },
   { keys: ["209 phan thanh"], label: "Cơ sở 209 Phan Thanh", address: "209 Phan Thanh, Đà Nẵng", source: linkedCampus, phone: "Trung tâm Tư vấn tuyển sinh Khoa Đào tạo Quốc tế: 0236 710 9922, máy lẻ 137 [2]", phoneSource: "https://is.duytan.edu.vn/contact" },
   { keys: ["137 nguyen van linh"], label: "Cơ sở 137 Nguyễn Văn Linh", address: "137 Nguyễn Văn Linh, Đà Nẵng", source: proposal },
-  { keys: ["k7/25 quang trung", "k7 25 quang trung"], label: "Cơ sở K7/25 Quang Trung", address: "K7/25 Quang Trung, Đà Nẵng", source: contact, phone: "Ban Đào tạo: 0236 224 3775 [2]", phoneSource: contact },
+  { keys: ["k7/25 quang trung", "k7 25 quang trung", "ban dao tao", "phong dao tao"], label: "Ban Đào tạo DTU", address: "K7/25 Quang Trung, Đà Nẵng", source: contact, phone: "Ban Đào tạo: 0236 224 3775 [2]", phoneSource: contact },
   { keys: ["03 quang trung", "3 quang trung"], label: "Cơ sở 03 Quang Trung", address: "03 Quang Trung, Đà Nẵng", source: contact, phone: "Văn phòng Đại học Duy Tân: 0236 382 7111 [2]", phoneSource: contact },
 ];
 const maps = (address: string) => "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent("Đại học Duy Tân " + address);
@@ -35,7 +35,7 @@ export function campusAnswer(question: string, history: CampusTurn[] = []): Answ
   if (/^(?:dia chi )?trung tam (?:gdtc|giao duc the chat)(?:\s*(?:[-–]|va)\s*(?:qp(?:an)?|quoc phong(?: an ninh)?))?(?: o dau| nam o dau)?$/.test(centerQuestion.trim())) {
     return {
       status: "answered", reason: "official_campus_directory", webStatus: "not_needed", retrieval: [],
-      content: "Trung tâm Giáo dục thể chất – Quốc phòng DTU có văn phòng tại 120 Hoàng Minh Thảo, Hòa Khánh Nam, Đà Nẵng [1].",
+      content: "Trung tâm Giáo dục thể chất – Quốc phòng DTU có văn phòng tại 120 Hoàng Minh Thảo, Hòa Khánh Nam, Đà Nẵng [1].\n\nChỉ đường: " + maps(campuses[0].address),
       citations: [{
         id: "1", chunkId: "web:" + physical, documentId: "web", revisionId: "web",
         title: "Liên hệ Trung tâm Giáo dục thể chất – Quốc phòng DTU", version: 1,
@@ -46,7 +46,8 @@ export function campusAnswer(question: string, history: CampusTurn[] = []): Answ
   }
   let matches = findCampuses(q);
   const standaloneAddress = matches.length === 1 && /^(?:(?:co so|co so truong|truong)\s+)?(?:254 nguyen van linh|209 phan thanh|137 nguyen van linh|120 hoang minh thao)[?.! ]*$/.test(q.trim());
-  const intent = /\b(chi duong|duong di|duong den|duong toi|di den|di sao|di nhu the nao|tim duong|dia chi|ban do|map|lien he|so dien thoai|hotline)\b/.test(q) || /\bco so\b.*\b(o dau|nam o dau)\b/.test(q) || standaloneAddress || (history.length > 0 && /^(?:nguyen van linh|phan thanh)[?.! ]*$/.test(q.trim()));
+  const asksWhere = /\b(o dau|nam o dau)\b/.test(q) && (matches.length > 0 || /\bco so\b/.test(q));
+  const intent = /\b(chi duong|duong di|duong den|duong toi|di den|di sao|di nhu the nao|tim duong|dia chi|ban do|map|lien he|so dien thoai|hotline)\b/.test(q) || asksWhere || standaloneAddress || (history.length > 0 && /^(?:nguyen van linh|phan thanh)[?.! ]*$/.test(q.trim()));
   if (!intent) return null;
   // Địa chỉ trong hình và đề án không thống nhất; yêu cầu xác nhận thay vì dẫn nhầm.
   if (/\b(?:78a|178a) phan van tri\b/.test(q))

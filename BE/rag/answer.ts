@@ -3,6 +3,8 @@ import { courseComparison, courseTask } from "./course-comparison";
 import { examDirectoryAnswer } from "./exam-directory";
 import { indexedCapstoneSchedule } from "./capstone-schedule";
 import { capabilityAnswer, courseExamAnswer, knownAnswer, knownStudyTask } from "./academic-tools";
+import { campusAnswer } from "./campus";
+import { facultyDirectoryAnswer } from "./faculty-directory";
 import { conversationMemory, extractActiveContext } from "./conversation-memory";
 import { conversionTableAnswer, publishedGradeTable } from "./grade-table";
 import { documentPages } from "./document-pages";
@@ -650,6 +652,13 @@ export async function answerQuestion(
       };
       const answer = await ground(question, scoped);
       return await correctEvidence(question, scoped, answer, [], signal, ground, retrieveNamed, questionCohorts(question), effectiveLanguage) ?? answer;
+    }
+  }
+  if (!writingTurn && !documentOnly) {
+    const directory = facultyDirectoryAnswer(question) ?? campusAnswer(question, recent);
+    if (directory) {
+      recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: recent.length, facets: 1, correctedContext: false } });
+      return directory;
     }
   }
   const stepQuestion = procedureQuestion(question, history);

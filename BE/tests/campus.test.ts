@@ -2,6 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { campusAnswer } from "../rag/campus";
 
+test("gắn điểm đến cụ thể khi sinh viên hỏi địa chỉ Ban Đào tạo theo tên", () => {
+  const answer = campusAnswer("Địa chỉ Ban Đào tạo DTU ở đâu, gửi mình bản đồ")!;
+  const link = answer.content.match(/https:\/\/www\.google\.com\/maps\/\S+/)?.[0];
+  assert.ok(link);
+  assert.match(new URL(link).searchParams.get("destination") ?? "", /K7\/25 Quang Trung/);
+  assert.equal(answer.citations[0].url, "https://duytan.edu.vn/ContactUs");
+  assert.equal(campusAnswer("Ban Đào tạo có xét công nhận tốt nghiệp không?"), null);
+});
+
 test("cơ sở 254 NVL và 209 Phan Thanh được liên kết và dẫn đúng điểm đến", () => {
   for (const q of ["254 NVL đi sao", "209 Phan Thanh", "cơ sở trường 209 phan thanh"]) {
     const answer = campusAnswer(q);

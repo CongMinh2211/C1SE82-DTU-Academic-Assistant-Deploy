@@ -45,17 +45,27 @@ export async function transcribeVoice(request:Request, fetcher:typeof fetch = fe
   const bytes = new Uint8Array(await audio.arrayBuffer());
   if (!validAudio(bytes,mime)) throw new HttpError(415,"Nội dung âm thanh không hợp lệ.");
   // Chỉ cho tên model hợp lệ vào URL; key lấy từ môi trường và không gửi về frontend.
-  const model = process.env.GEMINI_SPEECH_MODEL || "gemini-2.5-flash-lite";
+  const model = process.env.GEMINI_SPEECH_MODEL?.trim() || "gemini-2.5-flash";
   if (!/^[a-z0-9.-]+$/i.test(model)) throw new HttpError(503,"Cấu hình dịch vụ giọng nói không hợp lệ.");
-  let response:Response;
+  const payload = JSON.stringify({contents:[{parts:[{text:transcriptionPrompt(language as VoiceLanguage)},{inline_data:{mime_type:mime === "audio/mp4" ? "audio/m4a" : mime,data:Buffer.from(bytes).toString("base64")}}]}],generationConfig:{temperature:0,maxOutputTokens:512}});
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
+  const call = (name: string) => fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent`, {
+    method:"POST",headers:{"content-type":"application/json","x-goog-api-key":key},signal,body:payload,
+  });
+  let response: Response;
   try {
-    response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method:"POST",headers:{"content-type":"application/json","x-goog-api-key":key},signal:AbortSignal.timeout(30000),
-      body:JSON.stringify({contents:[{parts:[{text:transcriptionPrompt(language as VoiceLanguage)},{inline_data:{mime_type:mime === "audio/mp4" ? "audio/m4a" : mime,data:Buffer.from(bytes).toString("base64")}}]}],generationConfig:{temperature:0,maxOutputTokens:512}}),
-    });
+    response = await call(model);
+    if (response.status === 404 && model !== "gemini-2.5-flash-lite") {
+      await response.body?.cancel();
+      response = await call("gemini-2.5-flash-lite");
+    }
   } catch { throw new HttpError(503,"Dịch vụ nhận diện tạm thời không phản hồi. Hãy thử lại."); }
   // Phân biệt lỗi giới hạn sử dụng với lỗi nhà cung cấp để người dùng biết khi nào thử lại.
-  if (!response.ok) throw new HttpError(response.status === 429 ? 429 : 503,response.status === 429 ? "Dịch vụ nhận diện đang quá tải hoặc hết hạn mức. Hãy thử lại sau." : "Dịch vụ nhận diện tạm thời không khả dụng. Hãy kiểm tra cấu hình hoặc thử lại.");
+  if (!response.ok) {
+    console.warn("voice_provider_failed", JSON.stringify({ status: response.status, provider: "gemini" }));
+    await response.body?.cancel();
+    throw new HttpError(response.status === 429 ? 429 : 503,response.status === 429 ? "Dịch vụ nhận diện đang quá tải hoặc hết hạn mức. Hãy thử lại sau." : "Dịch vụ nhận diện giọng nói tạm thời không khả dụng. Bạn có thể nhập câu hỏi bằng bàn phím.");
+  }
   const result = await response.json().catch(() => null) as {candidates?:{content?:{parts?:{text?:string}[]}}[]} | null;
   // Chỉ trả văn bản nhận diện, kiểm tra kết quả rỗng và giới hạn độ dài trước khi phản hồi.
   const transcript = result?.candidates?.[0]?.content?.parts?.map(p=>p.text || "").join("").trim() || "";

@@ -82,16 +82,16 @@ export function AnswerBubble({
         )}
       </div>
       <div className="answer-text">
-        <AnswerMarkdown content={message.content} inline={text => text.split(/(\[\d+\]|https:\/\/[^\s<>]+)/g).map((part, i) => {
+        <AnswerMarkdown content={message.content} inline={text => text.split(/(\[[^\]\n]+\]\(https:\/\/[^\s<>()]+\)|\[\d+\]|https:\/\/[^\s<>]+)/g).map((part, i) => {
           // Chỉ biến số trích dẫn có thật thành liên kết xem nguồn.
           const id = part.match(/^\[(\d+)\]$/)?.[1];
           // Bỏ dấu câu cuối URL khi kiểm tra; chỉ tạo link nếu URL thuộc nguồn đã trích.
-          const link = part.replace(/[.,;!?]+$/, "");
+          const link = part.match(/^\[[^\]\n]+\]\((https:\/\/[^\s<>()]+)\)$/)?.[1] ?? part.replace(/[.,;!?]+$/, "");
           // Chỉ cho phép đường dẫn bản đồ do hệ thống tạo với đích cụ thể, không mở URL lạ.
           if (isGoogleMapsLink(link))
             return <a className="answer-map-link" key={i} href={link} target="_blank" rel="noopener noreferrer">{t("Xem bản đồ ↗")}</a>;
           if (link.startsWith("https://") && message.citations.some((c) => c.url === link))
-            return <a key={i} href={link} target="_blank" rel="noopener noreferrer">{link}{part.slice(link.length)}</a>;
+            return <a key={i} href={link} target="_blank" rel="noopener noreferrer">{link}{part.startsWith(link) && part.slice(link.length)}</a>;
           return id && cited.has(id) ? (
             <Link
               className="inline-citation"

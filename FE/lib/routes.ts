@@ -185,8 +185,6 @@ export const adminNavigation = [
   { screen: "documents", label: "Tài liệu & nguồn", icon: "file" },
   { screen: "indexing", label: "Xử lý tài liệu", icon: "refresh" },
   { screen: "adminFaq", label: "Quản lý FAQ", icon: "help" },
-  { screen: "review", label: "Phản hồi", icon: "chat" },
-  { screen: "analytics", label: "Thống kê", icon: "chart" },
   { screen: "audit", label: "Lịch sử & nhật ký", icon: "clock" },
   { screen: "users", label: "Tài khoản", icon: "user" },
 ] as const;

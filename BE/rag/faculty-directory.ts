@@ -14,9 +14,9 @@ export const faculties = [
 ];
 export function facultyDirectoryAnswer(question: string): Answer | null {
   const q = normalize(question);
-  if (!/\b(lien he|dia chi|phong|van phong|co so|o dau|dien thoai|so dien thoai|hotline|email|chi duong|tim duong)\b/.test(q)) return null;
+  if (!/\b(lien he|dia chi|phong|van phong|co so|o dau|dien thoai|so dien thoai|hotline|email|chi duong|tim duong|ban do|map)\b/.test(q)) return null;
   // Câu hỏi về một giảng viên phải tìm đúng người, không thay bằng số chung của khoa.
-  if (/\b(thay|co|giang vien|giang day|giao vien)\b/.test(q)) return null;
+  if (/\b(thay|giang vien|giang day|giao vien)\b/.test(q) || /(?:^|\s)cô\s/iu.test(question)) return null;
   const matches = faculties.filter(f => f.keys.some(k => q.includes(k)));
   if (matches.length !== 1) return null;
   const f = matches[0];

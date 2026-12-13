@@ -57,4 +57,15 @@ test("chế độ đa ngôn ngữ giữ nguyên câu nói pha tiếng Việt và
   assert.match(prompt, /exact language\(s\) spoken/i);
   assert.deepEqual(result, { text: "Em muốn hỏi deadline nộp report Capstone 1 trên myDTU." });
 });
+test("tìm model nhận dạng dự phòng nếu Gemini trả 404", async () => {
+  const calls: string[] = [];
+  const provider: typeof fetch = async url => {
+    calls.push(String(url));
+    if (calls.length === 1) return new Response(null, {status: 404});
+    return Response.json({candidates: [{content: {parts: [{text: "Địa chỉ văn phòng ở đâu?"}]}}]});
+  };
+  assert.deepEqual(await transcribeVoice(request(), provider), {text: "Địa chỉ văn phòng ở đâu?"});
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /gemini-2\.5-flash-lite:generateContent/);
+});
 test.after(async()=>{await db().close();await rm(dir,{recursive:true,force:true});});

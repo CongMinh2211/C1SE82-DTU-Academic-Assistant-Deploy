@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { speechErrorMessage } from "@/lib/voice-errors";
 import { api } from "@/lib/api-client";
 import { composeVoiceTranscript } from "@/lib/voice-transcript";
+import { useApp } from "@/components/app-provider";
 
 type SpeechEvent = { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> };
 type SpeechEngine = {
@@ -22,9 +23,11 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
   value: string; onChange: (value: string) => void; disabled?: boolean; onStart?: () => void;
   onCaptureChange?: (active: boolean) => void; onComplete?: (fullText: string) => void; showLabel?: boolean;
 }) {
+  const { language } = useApp();
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState("");
   const [provider, setProvider] = useState<Provider | null>(null);
+  const preferServer = useRef(false);
   const [processing, setProcessing] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -81,7 +84,7 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
         input.getTracks().forEach(track => track.stop()); stream.current = null;
         if (recording.state !== "inactive") recording.stop();
         else recorder.current = null;
-        if (alive.current) { setListening(false); setMessage("Không thể ghi âm. Hãy kiểm tra micro và thử lại."); }
+        if (alive.current) { setListening(false); setProcessing(false); setMessage("Không thể ghi âm. Hãy kiểm tra micro và thử lại."); }
       };
       recording.onstop = async () => {
         if (timer.current) clearTimeout(timer.current);
@@ -102,7 +105,10 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
           latest.current = (prefix ? `${prefix} ${result.text}` : result.text).slice(0,2500);
           onChange(latest.current); setMessage("Đã nhận giọng nói. Kiểm tra nội dung rồi nhấn Gửi.");
           if (result.text.trim()) onCompleteRef.current?.(latest.current);
-        } catch (error) { if (alive.current && !cancelled.current) setMessage(error instanceof Error ? error.message : "Không thể nhận diện. Hãy thử lại."); }
+        } catch (error) {
+          preferServer.current = false;
+          if (alive.current && !cancelled.current) setMessage(error instanceof Error ? error.message : "Không thể nhận diện. Hãy thử lại.");
+        }
         finally { if (alive.current) setProcessing(false); }
       };
       recording.start(); setProcessing(false); setListening(true); setMessage("Đang ghi âm… Nhấn mic để chuyển thành chữ (tối đa 45 giây).");
@@ -121,17 +127,19 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     if (engine.current) { setMessage("Đang kết thúc nhận diện…"); engine.current.stop(); return; }
     // Ngắt giọng trợ lý trước khi thu âm lượt mới để micro không nhận lại tiếng loa.
     onStart?.();
-    if (provider !== "browser") { void recordOnServer(); return; }
-    cancelled.current = false;
     const browser = window as SpeechWindow;
     const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition;
+    const serverAvailable = provider !== null && provider !== "browser";
+    if (serverAvailable && (!Recognition || preferServer.current)) { void recordOnServer(); return; }
+    cancelled.current = false;
     if (!Recognition) {
       setMessage("Trình duyệt chưa hỗ trợ nhận diện giọng nói. Hãy thử Chrome hoặc Edge.");
       return;
     }
     const recognition = new Recognition();
-    recognition.lang = "vi-VN";
-    recognition.continuous = true;
+    const locales: Record<string, string> = { vi: "vi-VN", en: "en-US", hi: "hi-IN", ko: "ko-KR", zh: "zh-CN" };
+    recognition.lang = locales[language] || locales.vi;
+    recognition.continuous = false;
     recognition.interimResults = true;
     const prefix = latest.current;
     let lastRendered = prefix;
@@ -158,7 +166,10 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     recognition.onerror = ({ error }) => {
       if (engine.current !== recognition || cancelled.current || !alive.current) return;
       failed = true;
-      setMessage(speechErrorMessage(error));
+      preferServer.current = serverAvailable && ["network", "service-not-allowed", "language-not-supported"].includes(error);
+      setMessage(preferServer.current
+        ? `${speechErrorMessage(error)} Nhấn mic lần nữa để thử nhận diện qua máy chủ.`
+        : speechErrorMessage(error));
     };
     recognition.onend = () => {
       if (engine.current !== recognition || !alive.current) return;
@@ -170,7 +181,12 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     };
     engine.current = recognition;
     try { recognition.start(); setListening(true); setMessage("Đang khởi động micro…"); }
-    catch { engine.current = null; setMessage("Không thể bật micro. Hãy kiểm tra quyền truy cập."); }
+    catch {
+      engine.current = null;
+      setListening(false);
+      preferServer.current = serverAvailable;
+      setMessage(serverAvailable ? "Không thể bật nhận diện trong trình duyệt. Nhấn mic lần nữa để thử qua máy chủ." : "Không thể bật micro. Hãy kiểm tra quyền truy cập.");
+    }
   }
 
   const label = listening ? "Dừng nghe" : processing ? "Đang xử lý…" : !provider ? "Đang chuẩn bị…" : "Bắt đầu nói";

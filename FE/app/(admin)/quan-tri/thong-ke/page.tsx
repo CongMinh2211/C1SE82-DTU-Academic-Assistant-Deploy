@@ -1,10 +1,6 @@
-import { ScreenPage } from "@/components/screen-page";
-import { UsageAnalytics } from "@/components/admin-usage";
+import { redirect } from "next/navigation";
+import { routes } from "@/lib/routes";
 
 export default function Page() {
-  return (
-    <ScreenPage screen="analytics">
-      <UsageAnalytics />
-    </ScreenPage>
-  );
+  redirect(routes.dashboard);
 }
