@@ -11,10 +11,12 @@ export const appUrl =
   process.env.RENDER_EXTERNAL_URL ||
   "https://c1se82-dtu-academic-assistant-deploy.onrender.com";
 
+export const railwayOrigin = "https://dtu-academic-assistant.up.railway.app";
+export const customAppOrigin = "https://app.dtu-academic-assistant.ap.vn";
 const railwayOrigins = [
-  "https://dtu-academic-assistant.up.railway.app",
+  railwayOrigin,
   "https://dtu-academic-assistant.ap.vn",
-  "https://app.dtu-academic-assistant.ap.vn",
+  customAppOrigin,
 ];
 const primaryOrigin = new URL(appUrl).origin;
 export const railwayAuthHosts = railwayOrigins.includes(primaryOrigin)

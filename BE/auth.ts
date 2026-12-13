@@ -1,9 +1,9 @@
 // Mục đích file: Cấu hình xác thực tài khoản, phiên đăng nhập và các tùy chọn bảo mật của ứng dụng.
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { addOAuthServerContext, APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, emailOTP } from "better-auth/plugins";
 import { authDatabase } from "./db";
-import { appUrl, appOrigins, railwayAuthHosts, requiredEnv } from "./config";
+import { appUrl, appOrigins, customAppOrigin, railwayAuthHosts, railwayOrigin, requiredEnv } from "./config";
 import { profileSchema } from "@/lib/profile";
 import { googleOAuthConfig } from "./google-config";
 import { mailReady, otpMessage, passwordResetMessage, sendMail } from "./mail";
@@ -11,6 +11,7 @@ import { mailReady, otpMessage, passwordResetMessage, sendMail } from "./mail";
 function createAuth() {
   // Google chỉ bật khi đủ cấu hình; các bí mật được đọc từ môi trường máy chủ.
   const google = googleOAuthConfig();
+  const relayGoogleCallback = !!google && railwayAuthHosts.length > 0;
   const otpEnabled = process.env.EMAIL_OTP_ENABLED === "true";
   // OTP phục vụ quên mật khẩu và xác minh tài khoản cũ để liên kết Google.
   if (otpEnabled && !mailReady())
@@ -23,9 +24,40 @@ function createAuth() {
     secret: requiredEnv("BETTER_AUTH_SECRET"),
     database: authDatabase(),
     trustedOrigins: appOrigins,
-    socialProviders: google ? { google } : {},
+    socialProviders: google ? { google: {
+      ...google,
+      ...(relayGoogleCallback ? { redirectURI: `${railwayOrigin}/api/auth/callback/google` } : {}),
+    } } : {},
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (relayGoogleCallback) {
+          const origin = new URL(ctx.context.baseURL).origin;
+          if ((ctx.path === "/sign-in/social" || ctx.path === "/link-social") &&
+              origin === customAppOrigin && ctx.body?.provider === "google") {
+            await addOAuthServerContext({ returnGoogleCallbackToApp: true });
+          }
+          if (ctx.path === "/callback/:id" && ctx.method === "GET" && ctx.params?.id === "google" && origin === railwayOrigin) {
+            const state = ctx.query?.state;
+            if (typeof state === "string" && /^[A-Za-z0-9_-]{32}$/.test(state)) {
+              const verification = await ctx.context.internalAdapter.findVerificationValue(`auth-state:${state}`);
+              if (verification && verification.expiresAt.getTime() > Date.now()) {
+                const saved = JSON.parse(verification.value);
+                if (saved.oauthState === state && saved.serverContext?.returnGoogleCallbackToApp === true) {
+                  // Route only this transaction to its original host. Better Auth there
+                  // verifies the signed state cookie and exchanges the code using PKCE.
+                  const destination = new URL("/api/auth/callback/google", customAppOrigin);
+                  for (const key of ["state", "code", "error", "error_description", "iss"]) {
+                    const value = ctx.query?.[key];
+                    if (typeof value === "string") destination.searchParams.set(key, value);
+                  }
+                  ctx.setHeader("Cache-Control", "no-store");
+                  ctx.setHeader("Referrer-Policy", "no-referrer");
+                  throw ctx.redirect(destination.href);
+                }
+              }
+            }
+          }
+        }
         if (ctx.path !== "/sign-up/email") return;
         const name = profileSchema.shape.name.safeParse(ctx.body?.name);
         if (!name.success)
