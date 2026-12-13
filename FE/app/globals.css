@@ -5082,7 +5082,7 @@ html[data-theme="dark"] :is(.sidebar, .application-bar, .card, .settings-nav, .d
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
 }
 html[data-theme="dark"] .user-menu > * { color: #e2e8f0; }
-html[data-theme="dark"] :is(.user-menu a:hover, .user-menu button:hover) {
+html[data-theme="dark"] .user-menu :is(a, button):is(:hover, :focus-visible) {
   background: #253452;
   color: #ffffff;
 }
@@ -5115,7 +5115,7 @@ html[data-theme="dark"] :is(.muted, .page-heading p, .assistant-identity > div >
 html[data-theme="dark"] .chat-welcome .eyebrow { color: #7dd3fc; }
 html[data-theme="dark"] .settings-nav-label { color: #8094b0; }
 html[data-theme="dark"] :is(.nav-item, .settings-nav-item, .side-profile) { color: #cbd5e1; }
-html[data-theme="dark"] :is(.nav-item:hover, .settings-nav-item:hover) {
+html[data-theme="dark"] :is(.nav-item, .settings-nav-item):is(:hover, :focus-visible) {
   background: #253452;
   color: #f8fafc;
 }
@@ -5234,7 +5234,7 @@ html[data-theme="dark"] :is(.btn-outline, .btn-secondary) {
   color: #e2e8f0;
   border-color: rgba(148, 163, 184, 0.26);
 }
-html[data-theme="dark"] :is(.btn-outline:hover, .btn-secondary:hover) {
+html[data-theme="dark"] :is(.btn-outline, .btn-secondary):is(:hover, :focus-visible):not(:disabled) {
   background: #2f4268;
   border-color: rgba(96, 165, 250, 0.48);
   color: #ffffff;
@@ -5517,8 +5517,11 @@ html[data-theme="dark"] .segmented-control button[aria-pressed="true"] {
   color: #f8fafc;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.30);
 }
-html[data-theme="dark"] :is(.record:hover, .data-table tbody tr:hover, .usage-topic:hover:not(:disabled)) {
+html[data-theme="dark"] :is(.record:hover, .usage-topic:hover:not(:disabled)) {
   background: rgba(59, 130, 246, 0.12);
+}
+html[data-theme="dark"] :is(.table-scroll, .data-table) tbody tr:is(:hover, :focus-within) {
+  background: #253452;
 }
 html[data-theme="dark"] .history-record .history-delete-button {
   color: #fca5a5;
@@ -5566,7 +5569,7 @@ html[data-theme="dark"] .excel-source-record summary { background: #253452; colo
 html[data-theme="dark"] .document-table-scroll { background: #1c2740; border-color: rgba(148, 163, 184, 0.20); }
 html[data-theme="dark"] .document-tuition-table :is(thead, .tuition-section) { background: #26385c; color: #e2e8f0; }
 html[data-theme="dark"] .document-tuition-table tbody tr:nth-child(even) { background: #202e4a; }
-html[data-theme="dark"] .document-data-table tbody tr:hover { background: rgba(59, 130, 246, 0.14); }
+html[data-theme="dark"] .document-data-table tbody tr:is(:hover, :focus-within) { background: #253452; }
 html[data-theme="dark"] .share-shell { background: #131b2e; color: #f1f5f9; }
 html[data-theme="dark"] :is(.share-header, .share-thread, .share-sources, .share-message) {
   background: #1c2740;
@@ -5575,3 +5578,4 @@ html[data-theme="dark"] :is(.share-header, .share-thread, .share-sources, .share
 }
 html[data-theme="dark"] .share-message-content { background: #212e49; color: #e2e8f0; }
 html[data-theme="dark"] .share-message-user .share-message-content { background: rgba(59, 130, 246, 0.22); color: #dbeafe; }
+html[data-theme="dark"] .share-header-link:is(:hover, :focus-visible) { color: #bfdbfe; }

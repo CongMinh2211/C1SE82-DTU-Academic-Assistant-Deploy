@@ -96,7 +96,6 @@ export function AdminDashboard() {
           <ButtonLink href={routes.indexing} variant="primary">
             Theo dõi xử lý tài liệu
           </ButtonLink>
-          <ButtonLink href={routes.review}>Trả lời góp ý</ButtonLink>
       </Card>
       <div className="equal-columns">
         <Card>
