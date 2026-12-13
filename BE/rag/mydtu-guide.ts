@@ -1,7 +1,7 @@
 import { isPreferredSource } from "./source-preference";
 import { currentlyUsable } from "./source-validity";
 // Mục đích file: Ánh xạ một số câu hỏi myDTU tới trang PDF đã đối chiếu và tạo trích dẫn tương ứng.
-import { row } from "../db";
+import { row, rows } from "../db";
 import { normalize } from "./parser";
 import { isEnglish } from "./dialogue";
 import type { Answer } from "./answer";
@@ -94,7 +94,8 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
   if (!target) return [];
   const key = normalize(question);
   const explicitlyHistorical = /\b2021\b/.test(key) && /\bmy ?dtu\b/.test(key);
-  if (!explicitlyHistorical && /\b(?:hien nay|moi nhat|hien tai|today|current|latest|20(?!21)\d{2})\b/.test(key)) return [];
+  // A historical guide can still provide interface steps; its dated scope below
+  // prevents it from being presented as verified current UI or current policy.
   const source = await row<{
     id: string;
     document_id: string;
@@ -123,6 +124,7 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
     documentId: source.document_id,
     revisionId: source.revision_id,
     title: source.title,
+    mime: "application/pdf",
     version: source.version,
     page: source.page,
     pageEnd: source.page_end,
@@ -136,24 +138,27 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
     ...(source.scope_key ? { scopeKey: source.scope_key } : {}),
   }];
   if ("endPage" in target && target.endPage) {
-    const next = await row<typeof source>(
-      `SELECT c.id,c.document_id,c.revision_id,c.page,c.page_end,c.section,c.text,r.title_snapshot title,r.scope_snapshot scope,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM chunks c JOIN revisions r ON r.id=c.revision_id JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id WHERE d.deleted_at IS NULL AND r.status='published' AND r.id=? AND c.page=? ORDER BY length(c.text) DESC LIMIT 1`,
-      source.revision_id,
-      25,
+    const pages = await rows<typeof source>(
+      `SELECT c.id,c.document_id,c.revision_id,c.page,c.page_end,c.section,c.text,r.title_snapshot title,r.scope_snapshot scope,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM chunks c JOIN revisions r ON r.id=c.revision_id JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id WHERE d.deleted_at IS NULL AND r.status='published' AND r.id=? AND c.page>? AND c.page<=? ORDER BY c.page,length(c.text) DESC`,
+      source.revision_id, source.page, target.endPage,
     );
-    if (next) {
+    const seenPages = new Set<number>();
+    for (const next of pages) {
+      if (seenPages.has(next.page)) continue;
+      seenPages.add(next.page);
       results.push({
-        id: "M2",
+        id: `M${next.page}`,
         chunkId: next.id,
         documentId: next.document_id,
         revisionId: next.revision_id,
         title: next.title,
+        mime: "application/pdf",
         version: next.version,
         page: next.page,
-        pageEnd: target.endPage,
+        pageEnd: next.page,
         section: next.section,
         text: next.text,
-        scope: next.scope,
+        scope: `${next.scope} [Hướng dẫn năm 2021; giao diện hiện tại có thể đã thay đổi, chưa xác nhận các thao tác vẫn giống hệt.]`,
         score: 0.055,
         ...(next.issued_on ? { issuedOn: next.issued_on } : {}),
         ...(next.effective_from ? { effectiveFrom: next.effective_from } : {}),

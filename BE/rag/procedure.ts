@@ -23,8 +23,15 @@ export function procedureQuestion(question: string, history: Turn[]) {
 // Load contiguous pages of the same published revision. Each page keeps its
 // own chunk and location so a workflow never cites a neighbouring page for a fact.
 export async function procedureEvidence(evidence: Evidence[], question: string, continuation: boolean) {
-  const candidates = evidence.filter(item => item.mime === "application/pdf").slice(0, 8);
-  const first = candidates[0];
+  const candidates = evidence.filter(item => item.mime === "application/pdf");
+  const questionTerms = [...new Set(normalize(question).split(/[^a-z0-9]+/).filter(word => word.length >= 4))];
+  const relevance = (item: Evidence) => {
+    const title = normalize(item.title), body = normalize(item.text);
+    return questionTerms.filter(word => title.includes(word) || body.includes(word)).length
+      + (/\b(?:huong dan|guide|manual)\b/.test(title) ? 3 : 0)
+      + (/\b(?:buoc|step)\s*\d+\b/.test(body) ? 3 : 0);
+  };
+  const first = [...candidates].sort((a, b) => relevance(b) - relevance(a))[0];
   if (!first) return evidence;
   const sameRevision = candidates.filter(item => item.revisionId === first.revisionId);
   const opening = sameRevision.find(item =>
@@ -71,4 +78,32 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
   });
   const used = new Set(expanded.map(page => page.page));
   return [...expanded, ...evidence.filter(item => item.revisionId !== anchor.revisionId || !used.has(item.page))];
+}
+
+// Keep neighboring pages separate so conditions and exceptions cite the page
+// where they actually occur, rather than a different page's metadata.
+export async function adjacentQualificationEvidence(evidence: Evidence[]) {
+  const anchors = [...new Map(evidence.filter(item => item.mime === "application/pdf" && item.documentId !== "web")
+    .slice(0, 6).map(item => [item.revisionId, item])).values()].slice(0, 2);
+  if (!anchors.length) return evidence;
+  const pages = await timeChatStage("search", "qualification_pages", () => documentPages(anchors.map(item => ({ revisionId: item.revisionId, first: item.page + 1, last: item.page + 1 }))));
+  const chunks = await rows<{ revision_id: string; page: number; id: string }>(
+    `SELECT c.revision_id,c.page,MIN(c.id) id FROM chunks c JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id JOIN revisions r ON r.id=c.revision_id AND r.status='published' WHERE d.deleted_at IS NULL AND (${anchors.map(() => "(c.revision_id=? AND c.page=?)").join(" OR ")}) GROUP BY c.revision_id,c.page`,
+    ...anchors.flatMap(item => [item.revisionId, item.page + 1]),
+  );
+  const additions: Evidence[] = [];
+  for (const anchor of anchors) {
+    const page = pages.get(anchor.revisionId)?.find(item => item.page === anchor.page + 1 && item.text.trim());
+    const chunk = chunks.find(item => item.revision_id === anchor.revisionId && item.page === page?.page);
+    if (!page || !chunk) continue;
+    const existing = evidence.find(item => item.revisionId === anchor.revisionId && item.page === page.page);
+    additions.push(existing ?? { ...anchor, id: `N${additions.length + 1}`, chunkId: chunk.id, page: page.page, pageEnd: page.page, text: page.text, section: "", matchedText: undefined });
+  }
+  const result: Evidence[] = [], seen = new Set<string>();
+  const add = (item: Evidence) => { if (!seen.has(item.id)) { seen.add(item.id); result.push(item); } };
+  for (const item of evidence) {
+    add(item);
+    for (const addition of additions) if (addition.revisionId === item.revisionId && addition.page === item.page + 1) add(addition);
+  }
+  return result;
 }

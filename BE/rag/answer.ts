@@ -22,7 +22,7 @@ import { retrieveCuratedSources } from "./curated-sources";
 import { getRetrievalDiagnostics, recordChatQuality, recordModelUsage, recordRetrievalDiagnostics, timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
 import { asksCapabilities, asksForContact, asksGeneralHelp, dialogueFallback, hasSubstantiveCitedReply, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent, priorSubstantiveQuestion, previousStepsSummary, summarizesPreviousSteps } from "./dialogue";
-import { procedureContinuation, procedureEvidence, procedureQuestion, procedureRequest } from "./procedure";
+import { adjacentQualificationEvidence, procedureContinuation, procedureEvidence, procedureQuestion, procedureRequest } from "./procedure";
 import { mydtuGuideAnswer, mydtuGuideEvidence } from "./mydtu-guide";
 import type { Turn } from "./dialogue";
 
@@ -1156,6 +1156,7 @@ export function buildVerificationPayload(
   windows: Map<string, string>,
   question: string,
   contextQuestion: string,
+  memory?: unknown,
 ) {
   const citedIds = new Set(draft.claims.flatMap(claim => claim.evidence.map(ref => ref.sourceId)));
   const claimHasUrl = draft.claims.some(claim => /https?:\/\//i.test(claim.text));
@@ -1192,6 +1193,7 @@ export function buildVerificationPayload(
     timezone: "Asia/Ho_Chi_Minh",
     question,
     resolvedQuestion: contextQuestion,
+    ...(memory ? { conversationContext: memory } : {}),
     status: draft.status,
     ...(draft.followUp.trim() ? { followUp: draft.followUp } : {}),
     ALL_EVIDENCE: [
@@ -1249,6 +1251,7 @@ export async function groundAnswer(
   }
   const isProcedure = procedureRequest(contextQuestion);
   if (isProcedure) evidence = await procedureEvidence(evidence, question, procedureContinuation(question));
+  evidence = await adjacentQualificationEvidence(evidence);
   const retrieval = evidence
     .filter((e) => e.documentId !== "web")
     .map((e) => ({ chunkId: e.chunkId, score: e.score }));
@@ -1289,7 +1292,7 @@ export async function groundAnswer(
         ? "Explain what the criteria mean in practical terms, how to distinguish them, and how the student can check them. Do not repeat the previous wording."
         : undefined,
     memory: conversationMemory(history, question),
-    clarificationPolicy: "Lead with the supported result, explain the reason and relevant exceptions briefly, and offer a next step only when useful. Use the latest user changes. Address the new detail without repeating the prior answer. Ask one question only if a missing detail prevents a useful conditional answer. Treat previous assistant replies as context, not evidence.",
+    clarificationPolicy: "Lead with the supported result, explain the reason and relevant exceptions briefly. Scope metadata is descriptive context, not evidence: cite page text containing each fact, not a different page. Check adjacent passages for exceptions affecting the student's known programme and state them explicitly. For a requested procedure, prioritize actual interface actions in order; label old guides and do not claim the current interface is identical. Use the latest user changes. Ask one question only if missing detail prevents a useful conditional answer. Treat previous assistant replies as context, not evidence.",
     EVIDENCE: modelEvidence,
   });
   const abortSignal = modelDeadline(groundedAnswerTimeoutMs, signal);
@@ -1466,7 +1469,7 @@ export async function groundAnswer(
       const verificationSignal = modelDeadline(groundedVerificationTimeoutMs, abortSignal);
       const verificationInput = JSON.stringify({
         responseLanguage,
-        ...buildVerificationPayload(draft, selectedEvidence, windows, question, contextQuestion),
+        ...buildVerificationPayload(draft, selectedEvidence, windows, question, contextQuestion, conversationMemory(history, question)),
       });
       const checked = await withAcademicProvider("verify", "grounded_answer", verificationSignal, async (provider, signal) => {
         const verifier = new Agent({
@@ -1474,7 +1477,7 @@ export async function groundAnswer(
           name: "Evidence verifier",
           model: [provider],
           errorProcessorDefaults: false,
-          instructions: verificationInstructions,
+          instructions: verificationInstructions + " Scope metadata is not page text and cannot prove a claim: each cited passage must contain the claim. Check adjacent evidence for material exceptions affecting the user's programme and reject omissions. For a requested procedure, generic preparation, deadlines and warnings do not replace actionable interface steps.",
         });
         const mastra = new Mastra({ agents: { verifier }, logger: false });
         const result = await mastra.getAgent("verifier").generate(verificationInput, {
