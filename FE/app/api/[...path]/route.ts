@@ -4,6 +4,9 @@ async function proxy(request: Request) {
   const source = new URL(request.url);
   const target = new URL(source.pathname + source.search, process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8001");
   const headers = new Headers(request.headers);
+  // Preserve the frontend host for OAuth and discard caller-supplied forwarding headers.
+  headers.set("x-forwarded-host", request.headers.get("host") || source.host);
+  headers.delete("x-forwarded-proto");
   headers.delete("host");
   headers.delete("connection");
   headers.set("accept-encoding", "identity");

@@ -3,7 +3,7 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, emailOTP } from "better-auth/plugins";
 import { authDatabase } from "./db";
-import { appUrl, appOrigins, requiredEnv } from "./config";
+import { appUrl, appOrigins, railwayAuthHosts, requiredEnv } from "./config";
 import { profileSchema } from "@/lib/profile";
 import { googleOAuthConfig } from "./google-config";
 import { mailReady, otpMessage, passwordResetMessage, sendMail } from "./mail";
@@ -17,7 +17,9 @@ function createAuth() {
     throw new Error("Cấu hình OTP yêu cầu dịch vụ email đầy đủ.");
   return betterAuth({
     appName: "DTU Academic Assistant",
-    baseURL: appUrl,
+    baseURL: railwayAuthHosts.length
+      ? { allowedHosts: railwayAuthHosts, fallback: appUrl, protocol: "https" }
+      : appUrl,
     secret: requiredEnv("BETTER_AUTH_SECRET"),
     database: authDatabase(),
     trustedOrigins: appOrigins,
@@ -94,6 +96,7 @@ function createAuth() {
       },
     },
     advanced: {
+      trustedProxyHeaders: railwayAuthHosts.length > 0,
       useSecureCookies: appUrl.startsWith("https://"),
       ipAddress: {
         ipAddressHeaders: process.env.VERCEL

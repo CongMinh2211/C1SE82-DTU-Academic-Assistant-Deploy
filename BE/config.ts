@@ -11,13 +11,20 @@ export const appUrl =
   process.env.RENDER_EXTERNAL_URL ||
   "https://c1se82-dtu-academic-assistant-deploy.onrender.com";
 
+const railwayOrigins = [
+  "https://dtu-academic-assistant.up.railway.app",
+  "https://dtu-academic-assistant.ap.vn",
+];
+const primaryOrigin = new URL(appUrl).origin;
+export const railwayAuthHosts = railwayOrigins.includes(primaryOrigin)
+  ? railwayOrigins.map((origin) => new URL(origin).host)
+  : [];
 export const appOrigins = Array.from(
   new Set([
     new URL(appUrl).origin,
     "https://c1se82-dtu-academic-assistant-deploy.onrender.com",
-    // Hai tên miền production chính thức của dự án; không mở wildcard.
     "https://c1-se-82-dtu-academic-assistant-dep.vercel.app",
-    "https://dtu-academic-assistant.up.railway.app",
+    ...railwayOrigins,
     "http://localhost:3000",
     "http://localhost:10000",
     "http://127.0.0.1:3000",
