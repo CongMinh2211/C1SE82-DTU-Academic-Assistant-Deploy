@@ -2,7 +2,7 @@ import { semesterExamOverview } from "../rag/exam-directory";
 import { quickConversation } from "../rag/intent";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp, faqExplanationQuestion, standaloneAcademicLookup } from "../rag/context";
+import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp, faqExplanationQuestion, standaloneAcademicLookup, asksForWebEvidence } from "../rag/context";
 import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/retrieve";
 
 import { expandAcademicShorthand } from "../rag/academic-shorthand";
@@ -355,4 +355,11 @@ test("a generic request to explain conditions refers to the preceding topic", as
   assert.equal(previousAnswerIntent("giải thích điều kiện quan trọng và cho mình nguồn"), "explanation");
   assert.equal(previousAnswerIntent("giải thích điều kiện xét tốt nghiệp ngành du lịch"), null);
   assert.equal(previousAnswerIntent("explain the requirements for the physics course"), null);
+});
+
+test("explicit official source searches are distinct from asking for prior citations", () => {
+  assert.equal(asksForWebEvidence("Tìm nguồn chính thức DTU giúp em: phúc khảo trong bao nhiêu ngày?"), true);
+  assert.equal(asksForWebEvidence("tra cuu giup minh van ban cua DTU ve doi nganh"), true);
+  assert.equal(asksForWebEvidence("nguồn đâu?"), false);
+  assert.equal(asksForWebEvidence("cho em câu trả lời có nguồn"), false);
 });

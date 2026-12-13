@@ -25,7 +25,7 @@ import { procedureContinuation, procedureEvidence, procedureQuestion, procedureR
 import { mydtuGuideAnswer, mydtuGuideEvidence } from "./mydtu-guide";
 import type { Turn } from "./dialogue";
 
-import { asksForWebEvidence, explicitTopicShift, numberedNoticeLookup, standaloneAcademicLookup, substantiveAcademicQuestions, tuitionFollowUp, rewriteAcademicFollowUp, vagueWithoutContext } from "./context";
+import { asksForWebEvidence, explicitTopicShift, numberedNoticeLookup, requestsOfficialSourceSearch, standaloneAcademicLookup, substantiveAcademicQuestions, tuitionFollowUp, rewriteAcademicFollowUp, vagueWithoutContext } from "./context";
 import { universityDate } from "./date";
 
 import { portalAnswer } from "./portal";
@@ -975,8 +975,9 @@ async function resolveAnswer(
     signal?.throwIfAborted();
     // Keep the grounded lookup path available if planning is unavailable.
   }
-  // A numbered notice gives both searches an exact anchor. Merge their evidence before drafting.
-  const localFirst = web && planned?.tool !== "web" && !noticeLookup && !asksForWebEvidence(contextQuestion);
+  // Merge evidence before drafting when the user explicitly requests a source search.
+  const officialSourceRequested = web && requestsOfficialSourceSearch(originalQuestion);
+  const localFirst = web && !officialSourceRequested && planned?.tool !== "web" && !noticeLookup && !asksForWebEvidence(contextQuestion);
   const searchWeb = (webSignal = signal) =>
     timeChatStage("search", "web", () =>
       searchUniversityWeb(contextQuestion, webSignal, searchQueries, question + " " + contextQuestion)).catch(() => null);
@@ -1057,7 +1058,10 @@ async function resolveAnswer(
     signal,
     targetLanguage: effectiveLanguage,
   });
-  return eventYear ? answer : await correctEvidence(contextQuestion, evidence, answer, scopedHistory, signal, ground, retrieveScopedEvidence, permittedCohorts, effectiveLanguage) ?? answer;
+  return eventYear ? answer : await correctEvidence(
+    contextQuestion, evidence, answer, scopedHistory, signal, ground,
+    retrieveScopedEvidence, permittedCohorts, effectiveLanguage, officialSourceRequested,
+  ) ?? answer;
 }
 
 async function correctEvidence(
@@ -1070,6 +1074,7 @@ async function correctEvidence(
   retrieve: (resolved: string, queries: string[]) => Promise<Evidence[]> = retrieveFacets,
   permittedCohorts: string[] = questionCohorts(question),
   targetLanguage?: Exclude<AnswerLanguage, "auto">,
+  searchMissingDetail = false,
 ) {
   if (prior.status !== "insufficient" || prior.reason.includes("provider")) return;
   if (!["no_evidence", "no_document_evidence", "insufficient"].includes(prior.reason) && !prior.diagnostic?.missing) return;
@@ -1077,14 +1082,17 @@ async function correctEvidence(
   const missing = prior.diagnostic?.missing || question;
   const correctionSignal = modelDeadline(9000, signal);
   try {
-    const retry = await planRequest(question, history, correctionSignal, missing, [], targetLanguage);
-    if (retry.mode !== "lookup" || remainingModelTime(correctionSignal) < 4500) {
+    // The grounded draft already identifies the evidence gap for an explicit source search.
+    const directQuery = searchMissingDetail && prior.diagnostic?.kind === "source_gap" && prior.diagnostic.missing;
+    const retry = directQuery ? undefined : await planRequest(question, history, correctionSignal, missing, [], targetLanguage);
+    if ((retry && retry.mode !== "lookup") || remainingModelTime(correctionSignal) < 4500) {
       recordChatQuality({ correction: "deadline" });
       return;
     }
+    const queries = directQuery ? [directQuery] : retry?.searchQueries ?? [];
     const scopedQueries = permittedCohorts.length
-      ? retry.searchQueries.filter(q => questionCohorts(q).every(cohort => permittedCohorts.includes(cohort)))
-      : retry.searchQueries;
+      ? queries.filter(q => questionCohorts(q).every(cohort => permittedCohorts.includes(cohort)))
+      : queries;
     const additional = await new Promise<Evidence[]>((resolve, reject) => {
       const stop = () => reject(correctionSignal.reason);
       if (correctionSignal.aborted) { stop(); return; }

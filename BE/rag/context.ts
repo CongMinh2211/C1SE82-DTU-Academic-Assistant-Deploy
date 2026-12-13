@@ -106,8 +106,12 @@ export function standaloneAcademicLookup(question: string, history: Turn[]) {
   return /\b(?:la gi|bao nhieu|the nao|lam sao|o dau|khi nao|gom nhung gi|can gi|can lam gi|dieu kien|thu tuc|co duoc|what|when|where|how|requirements?)\b/.test(text);
 }
 
+export function requestsOfficialSourceSearch(question: string) {
+  return /\b(?:tim(?: kiem)?|tra cuu|doi chieu)\s+(?:(?:cho|giup)\s+(?:em|minh|toi)\s+)?(?:tai lieu|van ban|nguon|trang(?: web)?|website)\s+(?:chinh thuc|cua (?:dtu|dai hoc duy tan))\b/.test(normalize(question));
+}
+
 export function asksForWebEvidence(question: string) {
-  return /https?:\/\/|\b(?:web|website|internet|google|moi nhat|hien tai|hien nay|hom nay|nam nay|ky nay|cap nhat|khi nao|bao gio|han chot|latest|current|today|this semester|this year|when|deadline|xep hang|ranking)\b/.test(normalize(question));
+  return requestsOfficialSourceSearch(question) || /https?:\/\/|\b(?:web|website|internet|google|moi nhat|hien tai|hien nay|hom nay|nam nay|ky nay|cap nhat|khi nao|bao gio|han chot|latest|current|today|this semester|this year|when|deadline|xep hang|ranking)\b/.test(normalize(question));
 }
 
 export function explicitTopicShift(question: string, history: Turn[]) {

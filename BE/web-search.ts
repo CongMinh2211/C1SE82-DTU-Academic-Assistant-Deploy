@@ -16,6 +16,7 @@ import {
   webRelevance,
   requestedPublisherBoost,
 } from "./web-sources";
+import { timeChatStage } from "./rag/chat-timing";
 import { normalize } from "./rag/parser";
 import { parallelSearch, parallelSearchReady } from "./parallel-search";
 
@@ -277,19 +278,20 @@ export async function searchUniversityWeb(
     0,
     2,
   );
-  const discovery = Promise.allSettled(
-    terms.map((term) => discoverGlobal(term, discoverySignal)),
+  const discovery = timeChatStage("search", "web_discovery", () =>
+    Promise.allSettled(terms.map((term) => discoverGlobal(term, discoverySignal))),
   );
-  const native = searchOfficial(query, webSignal, searchTerms);
+  const native = timeChatStage("search", "web_dtu_index", () => searchOfficial(query, webSignal, searchTerms));
   const reading = discovery.then(async (results) => {
     const candidates = results.flatMap((r) =>
       r.status === "fulfilled" ? r.value : [],
     );
-    const pages = await Promise.allSettled(
-      chooseSearchCandidates(candidates.filter(c => primaryWebSourceForQuestion(c.url, authorityQuestion)), 5, query).map((c) =>
-        readCandidate(c, query, webSignal),
-      ),
-    );
+    const selected = chooseSearchCandidates(candidates.filter(c => primaryWebSourceForQuestion(c.url, authorityQuestion)), 5, query);
+    const pages = selected.length
+      ? await timeChatStage("search", "web_read_sources", () =>
+          Promise.allSettled(selected.map((candidate) => readCandidate(candidate, query, webSignal))),
+        )
+      : [];
     return { results, candidates, pages };
   });
   const [{ results: globalResults, candidates, pages }, university] =
