@@ -68,4 +68,24 @@ test("tìm model nhận dạng dự phòng nếu Gemini trả 404", async () => 
   assert.equal(calls.length, 2);
   assert.match(calls[1], /gemini-2\.5-flash-lite:generateContent/);
 });
+test("Hàn, Trung và Hindi giữ nguyên chữ của bản ghi và gửi đúng gợi ý locale", async () => {
+  for (const [code, language, text] of [
+    ["ko", "Korean", "수강 신청은 언제 시작하나요?"],
+    ["zh", "Mandarin Chinese", "什么时候开始选课？"],
+    ["hi", "Hindi", "पाठ्यक्रम पंजीकरण कब शुरू होगा?"],
+  ]) {
+    const provider: typeof fetch = async (_url, init) => {
+      assert.match(JSON.parse(String(init?.body)).contents[0].parts[0].text, new RegExp(language));
+      return Response.json({candidates: [{finishReason: "STOP", content: {parts: [{thought:true,text:"internal"}, {text}]}}]});
+    };
+    assert.deepEqual(await transcribeVoice(request(audio, code), provider), {text});
+  }
+});
+
+test("không chèn chữ đang chép dở khi nhà cung cấp hết token", async () => {
+  const provider: typeof fetch = async () => Response.json({candidates: [{
+    finishReason: "MAX_TOKENS", content: {parts: [{text:"Bản ghi đang chép dở"}]},
+  }]});
+  await assert.rejects(transcribeVoice(request(), provider), (error: unknown) => (error as {status?:number}).status === 422);
+});
 test.after(async()=>{await db().close();await rm(dir,{recursive:true,force:true});});

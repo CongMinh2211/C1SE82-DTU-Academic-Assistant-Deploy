@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { speechErrorMessage } from "@/lib/voice-errors";
 import { api } from "@/lib/api-client";
-import { composeVoiceTranscript } from "@/lib/voice-transcript";
+import { appendVoiceTranscript, readVoiceTranscript } from "@/lib/voice-transcript";
+import { isVoiceLanguage, speechLanguages, type VoiceLanguage } from "@/lib/voice-language";
 import { useApp } from "@/components/app-provider";
 
-type SpeechEvent = { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> };
+type SpeechEvent = { results: Parameters<typeof readVoiceTranscript>[0] };
 type SpeechEngine = {
   lang: string; continuous: boolean; interimResults: boolean;
   onresult: ((event: SpeechEvent) => void) | null;
@@ -18,23 +19,39 @@ type SpeechEngine = {
 type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechEngine; webkitSpeechRecognition?: new () => SpeechEngine };
 
 type Provider = "local" | "gemini" | "browser";
+const recordingLimit = 45_000;
+const recordingTypes = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm", "audio/wav"];
+
+function canRecordAudio() {
+  return typeof navigator.mediaDevices?.getUserMedia === "function" && typeof MediaRecorder !== "undefined";
+}
 
 export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptureChange, onComplete, showLabel = false }: {
   value: string; onChange: (value: string) => void; disabled?: boolean; onStart?: () => void;
   onCaptureChange?: (active: boolean) => void; onComplete?: (fullText: string) => void; showLabel?: boolean;
 }) {
-  const { language } = useApp();
+  const { language, answerLanguage, user } = useApp();
+  const languageKey = `dtu:voice-language:${user?.id ?? "guest"}`;
+  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("auto");
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState("");
+  const [preview, setPreview] = useState("");
   const [provider, setProvider] = useState<Provider | null>(null);
   const preferServer = useRef(false);
+  const preferBrowser = useRef(false);
   const [processing, setProcessing] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const transcription = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const cancelled = useRef(false);
   const captureActive = listening || processing;
+  useEffect(() => {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(languageKey); } catch {}
+    setVoiceLanguage(isVoiceLanguage(saved) ? saved : "auto");
+  }, [languageKey]);
   useEffect(() => { onCaptureChange?.(captureActive); }, [captureActive, onCaptureChange]);
   useEffect(() => () => onCaptureChange?.(false), [onCaptureChange]);
   useEffect(() => {
@@ -43,35 +60,62 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     api<{serverEnabled:boolean; provider?:Provider}>("voice-config",{signal:AbortSignal.timeout(5000)})
       .then(config => { if (current) setProvider(config.provider ?? (config.serverEnabled ? "gemini" : "browser")); })
       .catch(() => { if (current) setProvider("browser"); });
-    return () => { current = false; alive.current = false; cancelled.current = true; if (timer.current) clearTimeout(timer.current); if (recorder.current?.state !== "inactive") recorder.current?.stop(); stream.current?.getTracks().forEach(track => track.stop()); };
+    return () => {
+      current = false;
+      alive.current = false;
+      cancelled.current = true;
+      if (timer.current) clearTimeout(timer.current);
+      transcription.current?.abort();
+      if (recorder.current?.state === "recording") recorder.current.stop();
+      stream.current?.getTracks().forEach(track => track.stop());
+    };
   }, []);
   const engine = useRef<SpeechEngine | null>(null);
+  const stopEngine = useRef<(() => void) | null>(null);
   const latest = useRef(value);
   const onCompleteRef = useRef(onComplete);
   useEffect(() => { latest.current = value; }, [value]);
   useEffect(() => { onCompleteRef.current = onComplete; }, [onComplete]);
   useEffect(() => () => { const active = engine.current; engine.current = null; active?.abort(); }, []);
   // Tránh tiếp tục nhận giọng nói khi người dùng vừa gửi câu hỏi.
-  useEffect(() => { if (disabled) { cancelled.current = true; engine.current?.abort(); if (recorder.current?.state === "recording") recorder.current.stop(); } }, [disabled]);
+  useEffect(() => {
+    if (!disabled) return;
+    cancelled.current = true;
+    transcription.current?.abort();
+    engine.current?.abort();
+    if (recorder.current?.state === "recording") recorder.current.stop();
+  }, [disabled]);
+
+  function commitTranscript(spoken: string, startValue: string, allowAutoSend = true) {
+    const before = latest.current;
+    const next = appendVoiceTranscript(before, spoken);
+    if (next === before) {
+      setMessage(before.length >= 2500 ? "Ô nhập đã đạt giới hạn ký tự." : "Chưa nhận được lời nói rõ ràng.");
+      return;
+    }
+    latest.current = next;
+    onChange(next);
+    setMessage(next.length >= 2500 ? "Ô nhập đã đạt giới hạn ký tự. Hãy kiểm tra lại nội dung." : "Đã chép lời. Kiểm tra nội dung rồi nhấn Gửi.");
+    if (allowAutoSend && before === startValue && next.length < 2500) onCompleteRef.current?.(next);
+  }
 
   // Ghi âm ngắn rồi chuyển thành chữ ở máy chủ; không gửi tự động câu hỏi.
-  async function recordOnServer() {
-    if (recorder.current?.state === "recording") { recorder.current.stop(); return; }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { setMessage("Thiết bị chưa hỗ trợ ghi âm. Hãy dùng trình duyệt cập nhật hoặc nhập bằng bàn phím."); return; }
-    const types = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm", "audio/wav"];
-    const type = types.find(item => MediaRecorder.isTypeSupported(item));
-    if (!type) { setMessage("Trình duyệt không hỗ trợ định dạng ghi âm tương thích."); return; }
+  async function recordOnServer(type: string) {
     if (provider === "gemini") {
       let informed = false;
       try { informed = sessionStorage.getItem("voice-gemini-notice") === "yes"; } catch {}
-      if (!informed && !window.confirm("Giọng nói sẽ được gửi tới Google Gemini để chuyển thành chữ. Bạn có muốn tiếp tục?")) return;
+      if (!informed && !window.confirm("Giọng nói sẽ được gửi tới Google Gemini để chuyển thành chữ. Bạn có muốn tiếp tục?")) {
+        setMessage("Chọn ngôn ngữ cụ thể để thử nhận diện bằng trình duyệt.");
+        return;
+      }
       try { sessionStorage.setItem("voice-gemini-notice", "yes"); } catch {}
     }
     setMessage("Đang mở micro…");
     setProcessing(true);
+    const startValue = latest.current;
     try {
       cancelled.current = false;
-      const input = await navigator.mediaDevices.getUserMedia({audio:true});
+      const input = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (!alive.current || cancelled.current) { input.getTracks().forEach(track=>track.stop()); return; }
       stream.current = input;
       const recording = new MediaRecorder(input,{mimeType:type});
@@ -91,28 +135,40 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
         input.getTracks().forEach(track=>track.stop()); stream.current = null; recorder.current = null;
         if (!alive.current) return;
         setListening(false);
-        if (cancelled.current) return;
-        const blob = new Blob(chunks,{type:recording.mimeType});
-        if (!blob.size || blob.size > 3 * 1024 * 1024) { setMessage("Bản ghi trống hoặc quá lớn. Hãy thử nói ngắn hơn."); return; }
+        if (cancelled.current) { setProcessing(false); return; }
+        const blob = new Blob(chunks,{type:recording.mimeType || type});
+        if (!blob.size || blob.size > 3 * 1024 * 1024) {
+          setProcessing(false);
+          setMessage("Bản ghi trống hoặc quá lớn. Hãy thử nói ngắn hơn.");
+          return;
+        }
         setProcessing(true); setMessage("Đang chuyển giọng nói thành chữ…");
+        const controller = new AbortController();
+        transcription.current = controller;
         try {
-          const data = new FormData(); data.append("audio",blob,"voice"); data.append("language","auto");
-          data.append("provider", provider!);
-          const result = await api<{text:string}>("voice/transcribe",{method:"POST",body:data,signal:AbortSignal.timeout(provider === "local" ? 95000 : 40000)});
+          const data = new FormData();
+          data.append("audio", blob, "voice");
+          data.append("language", voiceLanguage);
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(provider === "local" ? 95000 : 40000)]);
+          const result = await api<{text:string}>("voice/transcribe",{method:"POST",body:data,signal});
           if (!alive.current || cancelled.current) return;
-          // Nối vào nội dung hiện tại để không xóa chữ đã gõ khi đang xử lý.
-          const prefix = latest.current.trimEnd();
-          latest.current = (prefix ? `${prefix} ${result.text}` : result.text).slice(0,2500);
-          onChange(latest.current); setMessage("Đã nhận giọng nói. Kiểm tra nội dung rồi nhấn Gửi.");
-          if (result.text.trim()) onCompleteRef.current?.(latest.current);
+          commitTranscript(result.text, startValue);
         } catch (error) {
           preferServer.current = false;
-          if (alive.current && !cancelled.current) setMessage(error instanceof Error ? error.message : "Không thể nhận diện. Hãy thử lại.");
+          if (alive.current && !cancelled.current) {
+            const browser = window as SpeechWindow;
+            preferBrowser.current = Boolean(browser.SpeechRecognition || browser.webkitSpeechRecognition);
+            const detail = error instanceof Error ? error.message : "Không thể nhận diện. Hãy thử lại.";
+            setMessage(preferBrowser.current ? `${detail} Nhấn mic để thử bằng trình duyệt.` : detail);
+          }
         }
-        finally { if (alive.current) setProcessing(false); }
+        finally {
+          if (transcription.current === controller) transcription.current = null;
+          if (alive.current) setProcessing(false);
+        }
       };
       recording.start(); setProcessing(false); setListening(true); setMessage("Đang ghi âm… Nhấn mic để chuyển thành chữ (tối đa 45 giây).");
-      timer.current = setTimeout(() => { if (recording.state === "recording") recording.stop(); },45000);
+      timer.current = setTimeout(() => { if (recording.state === "recording") recording.stop(); }, recordingLimit);
     } catch (error) {
       stream.current?.getTracks().forEach(track=>track.stop()); stream.current = null; recorder.current = null;
       if (alive.current && !cancelled.current) setMessage(error instanceof DOMException && error.name === "NotAllowedError" ?
@@ -123,78 +179,113 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
 
   function toggle() {
     if (disabled || processing || !provider) return;
-    if (recorder.current?.state === "recording") { recorder.current.stop(); return; }
-    if (engine.current) { setMessage("Đang kết thúc nhận diện…"); engine.current.stop(); return; }
+    if (recorder.current?.state === "recording") {
+      setProcessing(true);
+      recorder.current.stop();
+      return;
+    }
+    if (engine.current) { stopEngine.current?.(); return; }
     // Ngắt giọng trợ lý trước khi thu âm lượt mới để micro không nhận lại tiếng loa.
     onStart?.();
     const browser = window as SpeechWindow;
     const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition;
-    const serverAvailable = provider !== null && provider !== "browser";
-    if (serverAvailable && (!Recognition || preferServer.current)) { void recordOnServer(); return; }
+    const audioType = canRecordAudio() ? recordingTypes.find(type => MediaRecorder.isTypeSupported(type)) : undefined;
+    const serverAvailable = provider !== "browser" && !!audioType;
+    if (serverAvailable && (!Recognition || preferServer.current || (voiceLanguage === "auto" && !preferBrowser.current))) {
+      void recordOnServer(audioType);
+      return;
+    }
+    preferBrowser.current = false;
     cancelled.current = false;
     if (!Recognition) {
       setMessage("Trình duyệt chưa hỗ trợ nhận diện giọng nói. Hãy thử Chrome hoặc Edge.");
       return;
     }
+    const selected = voiceLanguage === "auto" ? (answerLanguage === "auto" ? language : answerLanguage) : voiceLanguage;
     const recognition = new Recognition();
-    const locales: Record<string, string> = { vi: "vi-VN", en: "en-US", hi: "hi-IN", ko: "ko-KR", zh: "zh-CN" };
-    recognition.lang = locales[language] || locales.vi;
-    recognition.continuous = false;
+    recognition.lang = speechLanguages[selected].locale;
+    recognition.continuous = true;
     recognition.interimResults = true;
-    const prefix = latest.current;
-    let lastRendered = prefix;
-    let received = false;
-    let failed = false;
-    // Không xóa chữ do người dùng gõ trong khi đang nghe.
-    recognition.onstart = () => { if (engine.current === recognition && !cancelled.current) setMessage("Đang nghe… Bạn hãy nói rồi nhấn mic để dừng."); };
+    const startValue = latest.current;
+    let confirmed = "";
+    const isCurrent = () => engine.current === recognition && alive.current;
+    const finish = (errorMessage?: string) => {
+      if (!isCurrent()) return;
+      if (timer.current) clearTimeout(timer.current);
+      engine.current = null;
+      stopEngine.current = null;
+      setListening(false);
+      setProcessing(false);
+      setPreview("");
+      if (cancelled.current) { setMessage(""); return; }
+      if (confirmed) commitTranscript(confirmed, startValue, !errorMessage);
+      else setMessage(errorMessage || "Chưa nhận được câu hoàn chỉnh. Hãy nói lại rồi nhấn mic để dừng.");
+    };
+    const stop = () => {
+      if (!isCurrent()) return;
+      if (timer.current) clearTimeout(timer.current);
+      setProcessing(true);
+      setMessage("Đang chốt chữ…");
+      timer.current = setTimeout(() => { finish(); recognition.abort(); }, 3000);
+      try { recognition.stop(); } catch { finish(); recognition.abort(); }
+    };
+    recognition.onstart = () => {
+      if (!isCurrent() || cancelled.current) return;
+      if (timer.current) clearTimeout(timer.current);
+      setMessage(`Đang nghe ${speechLanguages[selected].label}… Nhấn mic để dừng.`);
+      timer.current = setTimeout(stop, recordingLimit);
+    };
     recognition.onresult = (event) => {
-      if (engine.current !== recognition || cancelled.current || !alive.current) return;
-      // Kết quả tạm cũng xuất hiện ngay, sau đó được thay bằng kết quả chính thức.
-      if (latest.current !== lastRendered) {
-        // Đang sửa bằng bàn phím: giữ nội dung người dùng và kết thúc phiên nhận diện.
-        failed = true;
-        setMessage("Đã dừng nghe để giữ nội dung bạn đang chỉnh sửa.");
-        recognition.abort();
-        return;
-      }
-      latest.current = composeVoiceTranscript(prefix, event.results);
-      lastRendered = latest.current;
-      received = received || event.results.length > 0;
-      onChange(latest.current);
-      if (received) setMessage("Đã nhận giọng nói. Kiểm tra nội dung rồi nhấn Gửi.");
+      if (!isCurrent() || cancelled.current) return;
+      const spoken = readVoiceTranscript(event.results);
+      confirmed = spoken.final;
+      setPreview(spoken.preview);
     };
     recognition.onerror = ({ error }) => {
-      if (engine.current !== recognition || cancelled.current || !alive.current) return;
-      failed = true;
-      preferServer.current = serverAvailable && ["network", "service-not-allowed", "language-not-supported"].includes(error);
-      setMessage(preferServer.current
+      if (!isCurrent()) return;
+      preferServer.current = !cancelled.current && serverAvailable && ["network", "service-not-allowed", "language-not-supported"].includes(error);
+      finish(preferServer.current
         ? `${speechErrorMessage(error)} Nhấn mic lần nữa để thử nhận diện qua máy chủ.`
         : speechErrorMessage(error));
     };
-    recognition.onend = () => {
-      if (engine.current !== recognition || !alive.current) return;
-      engine.current = null;
-      setListening(false);
-      if (cancelled.current) { setMessage(""); return; }
-      if (!failed && received && latest.current.trim()) onCompleteRef.current?.(latest.current);
-      if (!failed) setMessage(received ? "Đã dừng nghe. Kiểm tra nội dung rồi nhấn Gửi." : "Chưa nhận được lời nói. Kiểm tra micro mặc định và thử lại bằng Chrome hoặc Edge.");
-    };
+    recognition.onend = () => finish();
     engine.current = recognition;
-    try { recognition.start(); setListening(true); setMessage("Đang khởi động micro…"); }
-    catch {
-      engine.current = null;
-      setListening(false);
+    stopEngine.current = stop;
+    setPreview("");
+    setListening(true);
+    setMessage("Đang khởi động micro…");
+    timer.current = setTimeout(() => {
       preferServer.current = serverAvailable;
-      setMessage(serverAvailable ? "Không thể bật nhận diện trong trình duyệt. Nhấn mic lần nữa để thử qua máy chủ." : "Không thể bật micro. Hãy kiểm tra quyền truy cập.");
+      finish(serverAvailable ? "Micro chưa bắt đầu nghe. Nhấn mic lần nữa để thử qua máy chủ." : "Micro chưa bắt đầu nghe. Hãy kiểm tra quyền truy cập.");
+      recognition.abort();
+    }, 12000);
+    try { recognition.start(); }
+    catch {
+      preferServer.current = serverAvailable;
+      finish(serverAvailable ? "Không thể bật nhận diện trong trình duyệt. Nhấn mic lần nữa để thử qua máy chủ." : "Không thể bật micro. Hãy kiểm tra quyền truy cập.");
     }
   }
 
   const label = listening ? "Dừng nghe" : processing ? "Đang xử lý…" : !provider ? "Đang chuẩn bị…" : "Bắt đầu nói";
   return <div className="voice-input">
-    <button type="button" className={`voice-button${listening ? " is-listening" : ""}`} onClick={toggle} disabled={disabled || processing || !provider} aria-label={showLabel ? label : listening ? "Dừng nhận diện giọng nói" : "Nhập câu hỏi bằng giọng nói (đa ngôn ngữ VI/EN)"} aria-pressed={listening} title={listening ? "Dừng nghe" : "Nhập bằng giọng nói (đa ngôn ngữ VI/EN)"}>
+    <select className="voice-language-select" aria-label="Ngôn ngữ micro" title="Ngôn ngữ micro" value={voiceLanguage} disabled={disabled || captureActive} onChange={event => {
+      const next = event.currentTarget.value;
+      if (!isVoiceLanguage(next)) return;
+      setVoiceLanguage(next);
+      preferBrowser.current = preferServer.current = false;
+      setMessage("");
+      try { localStorage.setItem(languageKey, next); } catch {}
+    }}>
+      <option value="auto">Tự nhận diện</option>
+      {Object.entries(speechLanguages).map(([code, item]) => <option key={code} value={code} lang={code}>{item.label}</option>)}
+    </select>
+    <button type="button" className={`voice-button${listening ? " is-listening" : ""}`} onClick={toggle} disabled={disabled || processing || !provider} aria-label={showLabel ? label : listening ? "Dừng nhận diện giọng nói" : "Nhập câu hỏi bằng giọng nói"} aria-pressed={listening} title={listening ? "Dừng nghe" : "Nhập bằng giọng nói"}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg>
       {showLabel && <span>{label}</span>}
     </button>
-    <span className="voice-status" role="status">{message || (showLabel && provider === "local" ? "Âm thanh được chuyển thành chữ trên máy chủ của ứng dụng." : "")}</span>
+    {(message || preview) && <div className="voice-status">
+      <span role="status">{message}</span>
+      {preview && <span className="voice-preview" dir="auto" aria-hidden="true">{preview}</span>}
+    </div>}
   </div>;
 }

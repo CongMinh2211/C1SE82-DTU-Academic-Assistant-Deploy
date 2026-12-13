@@ -3296,6 +3296,11 @@ textarea:focus,
 .pointing-hand { display:inline-block; font-size:18px; animation:point-to-question 1.2s ease-in-out infinite; }
 @keyframes point-to-question { 0%,100% { transform:translateY(-3px) } 50% { transform:translateY(3px) } }
 .voice-input { position:relative; display:flex; align-items:center; flex:0 0 auto; gap:3px; }
+.voice-language-select { min-height:38px; width:96px; padding:0 5px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); font-size:12px; }
+.voice-preview { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; overflow-wrap:anywhere; margin-top:4px; border-top:1px solid currentColor; padding-top:4px; white-space:normal; }
+@media (max-width: 480px) {
+  .voice-language-select { width:62px; min-height:40px; }
+}
 .voice-language select { padding:5px 2px; color:#506887; background:transparent; border:0; font-size:12px; cursor:pointer; }
 .voice-button { display:grid; place-items:center; width:38px; height:38px; border:0; border-radius:10px; color:#2450bf; background:#edf3ff; cursor:pointer; }
 .voice-button svg { width:20px; height:20px; }
