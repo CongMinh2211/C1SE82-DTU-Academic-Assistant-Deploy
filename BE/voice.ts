@@ -1,5 +1,6 @@
 import { HttpError, rateLimit, readLimited, sameOrigin, session } from "./http";
 import { isVoiceLanguage, speechLanguages, type VoiceLanguage } from "@/lib/voice-language";
+import { normalizeVoiceSpeech } from "@/lib/voice-transcript";
 
 const maxAudio = 3 * 1024 * 1024;
 const formats: Record<string, string> = {"audio/webm":"webm", "audio/mp4":"m4a", "audio/ogg":"ogg", "audio/wav":"wav"};
@@ -69,7 +70,7 @@ export async function transcribeVoice(request:Request, fetcher:typeof fetch = fe
   // Chỉ trả văn bản nhận diện, kiểm tra kết quả rỗng và giới hạn độ dài trước khi phản hồi.
   const candidate = result?.candidates?.[0];
   if (candidate?.finishReason === "MAX_TOKENS") throw new HttpError(422,"Bản chép lời chưa hoàn tất. Hãy ghi âm ngắn hơn.");
-  const transcript = candidate?.content?.parts?.filter(p => !p.thought).map(p=>p.text || "").join("").trim() || "";
+  const transcript = normalizeVoiceSpeech(candidate?.content?.parts?.filter(p => !p.thought).map(p=>p.text || "").join("") ?? "");
   if (!transcript || transcript === "[NO_SPEECH]") throw new HttpError(422,"Chưa nghe rõ lời nói. Bạn hãy thử nói lại gần micro hơn.");
   if (transcript.length > 4000) throw new HttpError(422,"Kết quả nhận diện quá dài. Hãy ghi âm ngắn hơn.");
   return {text:transcript};

@@ -1,7 +1,11 @@
 type SpeechResult = { isFinal: boolean; 0: { transcript: string } };
 
+export function normalizeVoiceSpeech(text: string): string {
+  return text.replace(/(\p{Script=Han})[ \t\u00a0]+(?=[\p{Script=Han}，。！？；：、,.!?;:])/gu, "$1").trim();
+}
+
 export function appendVoiceTranscript(draft: string, speech: string, limit = 2500): string {
-  const spoken = speech.replace(/\s+/g, " ").trim();
+  const spoken = normalizeVoiceSpeech(speech.replace(/\s+/g, " "));
   if (!spoken || draft.length >= limit) return draft;
   const last = Array.from(draft).at(-1) || "";
   const first = Array.from(spoken)[0];

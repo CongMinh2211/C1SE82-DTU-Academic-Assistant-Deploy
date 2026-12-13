@@ -76,7 +76,8 @@ test("Hàn, Trung và Hindi giữ nguyên chữ của bản ghi và gửi đúng
   ]) {
     const provider: typeof fetch = async (_url, init) => {
       assert.match(JSON.parse(String(init?.body)).contents[0].parts[0].text, new RegExp(language));
-      return Response.json({candidates: [{finishReason: "STOP", content: {parts: [{thought:true,text:"internal"}, {text}]}}]});
+      const transcript = code === "zh" ? "什 么 时 候 开 始 选 课 ？" : text;
+      return Response.json({candidates: [{finishReason: "STOP", content: {parts: [{thought:true,text:"internal"}, {text:transcript}]}}]});
     };
     assert.deepEqual(await transcribeVoice(request(audio, code), provider), {text});
   }

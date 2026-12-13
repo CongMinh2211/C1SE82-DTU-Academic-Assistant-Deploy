@@ -15,6 +15,7 @@ test("kết quả tạm đổi hoặc biến mất mà không đi vào phần đ
 test("nối đúng vào nội dung đang gõ và giữ nguyên chữ, dấu câu và giới hạn", () => {
   assert.equal(appendVoiceTranscript("  Em hỏi:\n", "mã CMU-SE 450"), "  Em hỏi:\nmã CMU-SE 450");
   assert.equal(appendVoiceTranscript("怎么", "选课？"), "怎么选课？");
+  assert.equal(appendVoiceTranscript("", "请 问 CMU-SE 450 怎 么 选 课 ？"), "请问 CMU-SE 450 怎么选课？");
   assert.equal(appendVoiceTranscript("마감일", "알려 주세요."), "마감일 알려 주세요.");
   assert.equal(appendVoiceTranscript("आवेदन कब", "जमा होगा?"), "आवेदन कब जमा होगा?");
   assert.equal(appendVoiceTranscript("abc", "12345", 6), "abc 12");
