@@ -116,7 +116,7 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
     target.page,
   );
   if (!source || !currentlyUsable(source)) return [];
-  if (!explicitlyHistorical && source.scope_key && !(await isPreferredSource(source, question))) return [];
+  if (!explicitlyHistorical && source.scope_key && source.issued_on && source.effective_from && source.effective_until && !(await isPreferredSource(source, question))) return [];
   const results: Evidence[] = [{
     id: "M1",
     chunkId: source.id,
@@ -127,8 +127,8 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
     page: source.page,
     pageEnd: source.page_end,
     section: source.section,
-    text: `${target.tip.replace(/\[\d+\]/g, "").trim()}\n\n${source.text}`.trim(),
-    scope: source.scope,
+    text: source.text,
+    scope: `${source.scope} [Hướng dẫn năm 2021; giao diện hiện tại có thể đã thay đổi, chưa xác nhận các thao tác vẫn giống hệt.]`,
     score: 0.06,
     ...(source.issued_on ? { issuedOn: source.issued_on } : {}),
     ...(source.effective_from ? { effectiveFrom: source.effective_from } : {}),

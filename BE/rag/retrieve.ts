@@ -755,7 +755,7 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     const old = newest.get(c.scope_key);
     if (!old || old < c.issued_on) newest.set(c.scope_key, c.issued_on);
   }
-  const preferred = candidates.filter(c => !c.scopeKey || !c.issuedOn || !c.effectiveFrom || !c.effectiveUntil || !newest.has(c.scopeKey) || c.issuedOn === newest.get(c.scopeKey));
+  const preferred = candidates.filter(c => expiredNamedIds.has(c.revisionId) || !c.scopeKey || !c.issuedOn || !c.effectiveFrom || !c.effectiveUntil || !newest.has(c.scopeKey) || c.issuedOn === newest.get(c.scopeKey));
   if (preferred.length < candidates.length) bumpFiltered("superseded_scope_key");
   const sorted = preferRecentWithinScope(preferred);
   const facets = namedFacets.length > 1 && !requestedPage && !article && !tuitionQuestion(question)

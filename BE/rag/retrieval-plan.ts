@@ -1,6 +1,7 @@
 import { normalize } from "./parser";
 import { matchesCapstone, matchesEducationLevel, questionCohorts, retrieve, type Evidence } from "./retrieve";
 import { preferRecentWithinScope, usableForQuestion } from "./source-validity";
+import { matchesExplicitDocumentScope } from "./source-scope";
 
 // Only exclude a source when both its intake restriction and the cohort's
 // enrollment year are explicitly established by cited/retrieved text or the question.
@@ -46,7 +47,7 @@ export async function retrieveFacets(question: string, facets: string[], search 
   const queries = [...new Map([question, ...facets].filter(q => q.trim()).map(q => [normalize(q.trim()), q])).values()].slice(0, 4);
   // retrieve validates its cache against the complete published corpus, including new documents.
   const lookup = (query: string) => search(query);
-  if (queries.length === 1) return lookup(question);
+  if (queries.length === 1) return (await lookup(question)).filter(e => matchesExplicitDocumentScope(question, e.title));
   const batches = await Promise.allSettled(queries.map(lookup));
   if (batches.every(batch => batch.status === "rejected")) throw (batches[0] as PromiseRejectedResult).reason;
   const cohorts = questionCohorts(question);
@@ -57,7 +58,7 @@ export async function retrieveFacets(question: string, facets: string[], search 
     const candidates = batch.value.filter(e => {
       const sourceCohorts = questionCohorts(e.title);
       return usableForQuestion({ issued_on: e.issuedOn, effective_from: e.effectiveFrom, effective_until: e.effectiveUntil }, question)
-        && matchesEducationLevel(question, e.title) && matchesCapstone(question, e.title, e.text)
+        && matchesExplicitDocumentScope(question, e.title) && matchesEducationLevel(question, e.title) && matchesCapstone(question, e.title, e.text)
         && (!cohorts.length || !sourceCohorts.length || sourceCohorts.some(c => cohorts.includes(c)));
     });
     if (candidates.length) perFacet.push(candidates);

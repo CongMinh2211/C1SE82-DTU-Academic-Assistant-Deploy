@@ -9,6 +9,7 @@ import { conversationMemory, extractActiveContext } from "./conversation-memory"
 import { conversionTableAnswer, publishedGradeTable } from "./grade-table";
 import { documentPages } from "./document-pages";
 import { matchesIntakeScope, retrieveFacets } from "./retrieval-plan";
+import { matchesExplicitDocumentScope } from "./source-scope";
 import { asksForExamSources, requestsCourseExam, resolveExamQuestion } from "./exam-query";
 
 import { normalize } from "./parser";
@@ -819,7 +820,7 @@ async function resolveAnswer(
     const dedupedSupplement = supplementRaw.filter(item =>
       !dbChunks.has(item.chunkId) && !(item.url && dbKeys.has(`${item.url}::${item.page}`)));
     const combinedRaw = mergeEvidencePool(dbRaw, dedupedSupplement);
-    const filtered = combinedRaw.filter(source => matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
+    const filtered = combinedRaw.filter(source => matchesExplicitDocumentScope(resolved, source.title) && matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
     if ((planned?.relation === "continue" || planned?.relation === "update" || Boolean(previousAnswerIntent(question))) && !eventYear && !asksForWebEvidence(question)) {
       const today = universityDate();
       const resolvedNorm = normalize(resolved);
@@ -840,6 +841,7 @@ async function resolveAnswer(
         if (!hasSubstantiveCitedReply(turn)) continue;
         const valid = (turn.citations ?? [])
           .filter(citation => {
+            if (!matchesExplicitDocumentScope(resolved, citation.title)) return false;
             if (!citation.quote?.trim()) return false;
             if (citation.documentId !== "web" && !citation.chunkId.startsWith("curated:") && !activeChunks.has(citation.chunkId)) return false;
             if (requestedCohorts.length) {

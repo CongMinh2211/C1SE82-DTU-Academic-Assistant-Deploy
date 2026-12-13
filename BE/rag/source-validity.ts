@@ -59,6 +59,9 @@ export function currentlyUsable(row: {issued_on?: string | null; effective_from?
 // Với câu hỏi nêu năm, chỉ loại khi khoảng hiệu lực chắc chắn không giao với giai đoạn đó.
 // Không tự suy ra ngày bắt đầu học kỳ từ năm học.
 export function usableForQuestion(row: {issued_on?: string | null; effective_from?: string | null; effective_until?: string | null; scope_key?: string | null}, question: string): boolean {
+  // Invalid metadata cannot establish applicability even for an explicitly
+  // requested historical period; treat it as unknown rather than compare strings.
+  if (validateSourceValidity({ issuedOn: row.issued_on, effectiveFrom: row.effective_from, effectiveUntil: row.effective_until })) return true;
   const periods = [...question.matchAll(/\b(20\d{2})(?:\s*[-–/]\s*(20\d{2}))?\b/g)];
   if (!periods.length) return currentlyUsable(row);
   return periods.some(([, first, last]) => {
