@@ -12,7 +12,7 @@ export async function auditVectorCoverage() {
   const existing = await row<{ present: boolean }>("SELECT to_regclass(?) IS NOT NULL AS present", vectorIndex);
   const vectors = existing?.present ? `EXISTS (
     SELECT 1 FROM "${vectorIndex}" v
-    WHERE v.vector_id=c.id AND v.embedding IS NOT NULL
+    WHERE v.namespace='default' AND v.vector_id=c.id AND v.embedding IS NOT NULL
       AND v.metadata->>'revisionId'=r.id AND v.metadata->>'documentId'=d.id
   )` : "FALSE";
   const counts = await row<{ documents: number; activeChunks: number; lexicalChunks: number; vectorChunks: number; incompleteDocuments: number }>(
