@@ -54,7 +54,7 @@ test("Google callback goes back only to the app host that started the transactio
   const withoutCookie = await auth.handler(new Request(destination));
   assert.match(withoutCookie.headers.get("location") ?? "", /state_mismatch/);
 
-  const exchange = mock.method(globalThis, "fetch", async (input, init) => {
+  const exchange = mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     assert.equal(String(input), "https://oauth2.googleapis.com/token");
     const body = new URLSearchParams(String(init?.body));
     assert.equal(body.get("redirect_uri"), `${railway}${callbackPath}`);
