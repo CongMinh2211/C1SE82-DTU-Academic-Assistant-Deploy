@@ -68,10 +68,6 @@ export async function lecturerProfileAnswer(question: string, web: boolean, sign
   // Lượt tiếp theo có thể chỉ chứa họ tên và từ đệm “á”, “ạ”, “nhé”.
   const nameOnly = question.trim().replace(/\s+(?:á|ạ|nhé|nha|ơi|đó)[.!?]*$/iu, "").trim();
   const hasIntent = /\b(thay|co|giang vien|email|lien he|ho so|sdt|dien thoai)\b/.test(q);
-  if (/^(?:email|mail|so dien thoai|sdt|dien thoai) (?:cua )?(?:thay|co) [a-z]+[?.! ]*$/.test(q)) {
-    return { status: "clarification", reason: "lecturer_identity_required", webStatus: "not_needed", retrieval: [], citations: [],
-      content: "Bạn cho mình họ tên đầy đủ hoặc khoa/bộ môn của giảng viên để mình tìm đúng hồ sơ liên hệ công khai nhé." };
-  }
   if (!hasIntent && (normalize(nameOnly).split(/\s+/).length > 5 || !/^[\p{L} .'-]+$/u.test(nameOnly))) return null;
   // Hồ sơ DTU công khai đã đối chiếu đúng họ tên; thông tin chỉ thuộc trang này.
   if (/\btrinh dinh thanh\b/.test(q) && !/\b(soan|viet|gui)\s+(e-?mail|gmail|mail|thu)\b/.test(q)) {
@@ -84,7 +80,13 @@ export async function lecturerProfileAnswer(question: string, web: boolean, sign
   const sources = await rows<{ pages_json: string; issued_on?:string|null; effective_from?:string|null; effective_until?:string|null; scope_key?:string|null }>("SELECT r.pages_json,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM revisions r JOIN documents d ON d.active_revision=r.id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published' AND r.pages_json LIKE ?", "%is.duytan.edu.vn/international-school/%");
   const profiles = sources.filter(currentlyUsable).flatMap(s => directoryProfiles((JSON.parse(s.pages_json) as SourcePage[]).map(p=>p.text).join("\n")));
   const selected = findLecturer(hasIntent ? question : `giảng viên ${nameOnly}`, profiles);
-  if (!selected) return null;
+  if (!selected) {
+    if (/^(?:email|mail|so dien thoai|sdt|dien thoai) (?:cua )?(?:thay|co) [a-z]+[?.! ]*$/.test(q)) {
+      return { status: "clarification", reason: "lecturer_identity_required", webStatus: "not_needed", retrieval: [], citations: [],
+        content: "Bạn cho mình họ tên đầy đủ hoặc khoa/bộ môn của giảng viên để mình tìm đúng hồ sơ liên hệ công khai nhé." };
+    }
+    return null;
+  }
   // Dùng đúng đường dẫn hồ sơ lưu trong danh bạ đã công bố khi không thể truy cập web.
   // Đây là bản đối chiếu cũ, không giả vờ rằng hồ sơ vừa được xác minh trực tuyến.
   const savedAnswer = (): Answer => {
@@ -95,7 +97,7 @@ export async function lecturerProfileAnswer(question: string, web: boolean, sign
       : [selected.degree && `Học hàm/học vị: ${selected.degree}`, selected.email && `Email: ${selected.email}`, selected.phone && `Điện thoại: ${selected.phone}`].filter(Boolean);
     const quote = [selected.name, ...details].join("\n");
     return { status: "answered", reason: "saved_lecturer_profile", webStatus: "not_needed", retrieval: [],
-      content: `${selected.name}\n${details.join("\n")} [1]\n\nThông tin lấy từ danh bạ đã lưu; bạn nên mở hồ sơ gốc để kiểm tra cập nhật.\nHồ sơ giảng viên: ${selected.url}`,
+      content: `Trong danh bạ Khoa Đào tạo Quốc tế: ${selected.name}\n${details.join("\n")} [1]\n\nThông tin lấy từ danh bạ đã lưu; bạn nên mở hồ sơ gốc để kiểm tra cập nhật.\nHồ sơ giảng viên: ${selected.url}`,
       citations: [{ id:"1", chunkId:`web:${selected.url}`, documentId:"web", revisionId:"web", title:`Hồ sơ giảng viên - ${selected.name}`, version:1, page:1, pageEnd:1, section:selected.name, quote, scope:"Danh bạ đã lưu; chưa kiểm tra lại hồ sơ trực tuyến trong lần hỏi này.", url:selected.url, sourceTier:"official" }] };
   };
   if (!web) return savedAnswer();

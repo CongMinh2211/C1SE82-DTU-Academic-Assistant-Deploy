@@ -40,7 +40,7 @@ const server = createServer(async (req,res) => {
   let input: Payload = {};
   try { input = JSON.parse(content); } catch { /* the test will fail on unexpected protocol */ }
   let out: unknown;
-  if (input.question === "Bạn lấy thông tin ở hai tài liệu nào trong phần so sánh?") {
+  if (!input.EVIDENCE && !input.ALL_EVIDENCE && (input.question === "Bạn lấy thông tin ở hai tài liệu nào trong phần so sánh?" || input.question === "Giải thích rõ hơn câu trả lời vừa rồi và giữ đúng nguồn nếu có.")) {
     planCalls++;
     out={mode:"sources",relation:"continue",tool:"dialogue",reply:"",sourceTurn:2,
       context:{topic:"QA",cohort:"",major:"",program:"",academicYear:""},resolvedQuestion:input.question,searchQueries:[]};
@@ -123,6 +123,28 @@ test("follow-up source requests copy saved revision and quote without retrieving
   const selected = await answerQuestion("Bạn lấy thông tin ở hai tài liệu nào trong phần so sánh?", history, false);
   assert.deepEqual(selected.citations, cited.citations);
   assert.equal(selected.reason, "prior_answer_sources");
+});
+
+test("a request to explain with sources is not reduced to a source list after a failed turn", async () => {
+  const cited = await answerQuestion("So sánh K37 và K38", turns, false, AbortSignal.timeout(15000), true);
+  const history: Turn[] = [
+    { role: "user", content: "So sánh K37 và K38" },
+    { role: "assistant", content: cited.content, status: cited.status, citations: cited.citations },
+    { role: "user", content: "nguồn đâu" },
+    { role: "assistant", content: "Nguồn mình đã dùng trong câu trả lời đó", status: "conversation", citations: cited.citations },
+    { role: "user", content: "Tôi chưa hiểu câu trả lời vừa rồi, hãy giải thích dễ hiểu hơn." },
+    { role: "assistant", content: "Mình chưa có đủ căn cứ", status: "insufficient" },
+  ];
+  const answer = await answerQuestion("Giải thích rõ hơn câu trả lời vừa rồi và giữ đúng nguồn nếu có.", history, false, AbortSignal.timeout(15000), true);
+  assert.notEqual(answer.reason, "prior_answer_sources");
+  assert.equal(answer.status, "answered", JSON.stringify(answer));
+  assert.ok(answer.citations.length > 0);
+  for (const question of ["Tôi chưa hiểu câu trả lời vừa rồi, hãy giải thích dễ hiểu hơn.", "Cho ví dụ minh họa dễ hiểu cho câu trả lời vừa rồi; ghi rõ đó là ví dụ và không bịa quy định."]) {
+    const followUp = await answerQuestion(question, history, false, AbortSignal.timeout(15000), true);
+    assert.equal(followUp.status, "answered", JSON.stringify(followUp));
+    assert.notEqual(followUp.reason, "prior_answer_sources");
+    assert.ok(followUp.citations.some(citation => cited.citations.some(original => original.chunkId === citation.chunkId)));
+  }
 });
 
 test("provider failover skips a repeatedly unavailable gateway and continues with a healthy one", async () => {

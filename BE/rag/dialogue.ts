@@ -9,8 +9,23 @@ const nonSubstantiveAssistantReply = /^(?:Mình chưa kiểm chứng|Mình chưa
 
 export function hasSubstantiveCitedReply(turn: Turn): boolean {
   if (turn.role !== "assistant" || !(turn.citations?.length)) return false;
+  if (/^(?:nguồn (?:mình |tôi )?(?:đã dùng|sử dụng)|sources? (?:used|for))/iu.test(turn.content.trim())) return false;
   if (turn.status === "answered") return true;
   return turn.status === "insufficient" && !nonSubstantiveAssistantReply.test(turn.content.trim());
+}
+
+// Source lists and failed follow-ups are not the substantive answer the user
+// wants explained. Keep the original question attached to that answer.
+export function priorSubstantiveQuestion(history: Turn[]): Turn | undefined {
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (!hasSubstantiveCitedReply(history[i])) continue;
+    for (let j = i - 1; j >= 0; j--) {
+      const turn = history[j];
+      if (turn.role === "user" && !previousAnswerIntent(turn.content) && !chatOverview(turn.content) &&
+          !/^(?:nguồn|trích dẫn|tài liệu|link)\b/iu.test(turn.content.trim())) return turn;
+    }
+  }
+  return undefined;
 }
 
 // Chỉ nhắc đúng lượt người dùng đã gửi trong hội thoại hiện tại, không đoán lịch sử khác.

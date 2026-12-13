@@ -96,16 +96,14 @@ type CuratedSource = {
 const CURATED_SOURCES: CuratedSource[] = [
   {
     id: "curated:dtu-graduation-project-registration",
-    title: "Hướng dẫn đăng ký Thực tập tốt nghiệp, Đồ án tốt nghiệp và Capstone 2 – Đại học Duy Tân",
-    url: urls.gradDec,
+    title: "Thông báo nộp đơn tham dự tốt nghiệp tháng 12/2026 – Khoa Đào tạo Quốc tế",
+    url: "https://is.duytan.edu.vn/news/thong-bao-ve-nop-don-tham-du-tot-nghiep-dot-thang-122026-thuc-tap-tot-nghiep-thi-tot-nghiep-khoa-luan-tot-nghiep-do-an-tot-nghiep-capstone-2n5rpw",
     page: 1,
-    pageEnd: 2,
-    section: "Đăng ký Thực tập tốt nghiệp, Đồ án tốt nghiệp & Capstone 2 (đúng khóa, sớm, nợ, hoãn)",
-    scope: "Tổng hợp từ thông báo tốt nghiệp tháng 12/2026 của DTU và Khoa Đào tạo Quốc tế (CMU). Đối chiếu kế hoạch cụ thể từng đợt của Khoa.",
+    pageEnd: 1,
+    section: "Trường hợp khóa cũ và tốt nghiệp sớm",
+    scope: "Khoa Đào tạo Quốc tế; đợt tốt nghiệp tháng 12/2026; thông báo chỉ nêu các đối tượng nộp đơn được liệt kê.",
     sourceTier: "official",
-    issuedOn: "2026-10-01",
-    effectiveFrom: "2026-10-01",
-    effectiveUntil: "2027-06-30",
+    issuedOn: "2026-08-15",
     scopeKey: "dtu-graduation-project-registration",
     topics: ["do an tot nghiep", "thuc tap tot nghiep", "capstone 2", "dang ky", "tu dang ky", "truong dang ky", "cmu", "khoa dao tao quoc te"],
     phrases: [
@@ -120,14 +118,27 @@ const CURATED_SOURCES: CuratedSource[] = [
       "tot nghiep som",
     ],
     text:
-      "Theo thông báo chính thức của Đại học Duy Tân (DTU), việc đăng ký Thực tập tốt nghiệp và Đồ án tốt nghiệp phân biệt theo tiến độ học tập:\n" +
-      "- Thực tập tốt nghiệp đúng khóa: Nhà trường xét điều kiện và đăng ký tín chỉ theo kế hoạch của khoa (ví dụ thông báo tốt nghiệp tháng 6/2026 của Khoa Kinh tế - Tài chính xác nhận nhà trường đăng ký tín chỉ thực tập vào hệ thống cho sinh viên chính khóa).\n" +
-      "- Đồ án tốt nghiệp đúng khóa: Khoa tổ chức xét điều kiện, lập danh sách; cách đăng ký học phần tùy chương trình đào tạo.\n" +
-      "- Thực tập tốt nghiệp sớm hoặc Đồ án tốt nghiệp sớm: Sinh viên phải chủ động nộp đơn đăng ký.\n" +
-      "- Nợ thực tập tốt nghiệp hoặc Nợ đồ án tốt nghiệp: Sinh viên phải chủ động đăng ký lại.\n" +
-      "- Hoãn thực tập tốt nghiệp: Sinh viên phải làm đơn xin hoãn.\n" +
-      "Riêng chương trình CMU – Khoa Đào tạo Quốc tế (thông báo tốt nghiệp tháng 12/2026): Khoa yêu cầu nộp đơn tham dự tốt nghiệp đối với sinh viên K28 trở về trước chưa hoàn thành Capstone 2 và sinh viên có nhu cầu tốt nghiệp sớm; sinh viên chính khóa đúng tiến độ không phải nộp đơn theo thủ tục này và khoa công bố danh sách xét tham gia Capstone 2 cho các chuyên ngành CMU. Tuy nhiên chưa có văn bản riêng của CMU xác nhận trường tự đăng ký tín chỉ Capstone 2 trên MyDTU cho tất cả sinh viên chính khóa nên cần đối chiếu kế hoạch của CMU.\n" +
-      "Nếu đến kỳ đăng ký tín chỉ mà chưa thấy môn Thực tập tốt nghiệp hoặc Đồ án tốt nghiệp trên MyDTU, có thể khoa chưa xét và cập nhật lên hệ thống. Liên hệ trực tiếp Khoa Đào tạo Quốc tế: Điện thoại 0236 710 9922 (máy lẻ 137), Email intlschool@duytan.edu.vn, Văn phòng Phòng 204–205, tòa G, 120 Hoàng Minh Thảo.",
+      "Khoa Đào tạo Quốc tế thông báo cho sinh viên khóa cũ và sinh viên tốt nghiệp sớm nộp đơn tham dự tốt nghiệp đợt tháng 12/2026. Khối CMU gồm sinh viên K28 bậc đại học trở về trước chưa làm đồ án Capstone 2. Sinh viên tốt nghiệp sớm đủ điều kiện nộp đơn về văn phòng khoa để xét. Hạn nộp đến 10h00 ngày 22/08/2026. Thông báo này không xác nhận ai đăng ký tín chỉ Capstone 2 trên myDTU cho sinh viên đúng khóa.",
+  },
+  {
+    id: "curated:graduation-internship-economics-june-2026",
+    title: "Thông báo nộp giấy giới thiệu thực tập tốt nghiệp đợt tháng 06/2026 – Khoa Kinh tế - Tài chính",
+    url: "https://kkttc.duytan.edu.vn/tot-nghiep/thong-bao-nop-giay-gioi-thieu-thuc-tap-tot-ng-uteve",
+    page: 1, pageEnd: 1, section: "Đăng ký tín chỉ thực tập và hoãn thực tập",
+    scope: "Sinh viên chính khóa K28 Khoa Kinh tế - Tài chính, đợt tốt nghiệp tháng 06/2026; không khẳng định áp dụng cho khoa hay đợt khác.",
+    sourceTier: "official", topics: ["thuc tap tot nghiep", "dang ky", "tu dang ky", "truong dang ky", "k28"],
+    phrases: ["dang ky thuc tap tot nghiep", "truong tu dang ky", "hoan thuc tap tot nghiep"],
+    text: "Thông báo Khoa Kinh tế - Tài chính về đợt tốt nghiệp tháng 06/2026: sinh viên chính khóa K28 được nhà trường đăng ký tín chỉ thực tập vào hệ thống; sinh viên không thực tập đợt này phải làm đơn hoãn trước ngày 17/01/2026. Đây là quy định của thông báo cụ thể, không xác nhận việc đăng ký Capstone hay áp dụng cho khoa và đợt khác.",
+  },
+  {
+    id: "curated:capstone2-cmu-dec-2026-list",
+    title: "Danh sách xét tham gia Đồ án tốt nghiệp Capstone 2 đợt tháng 12/2026 chương trình CMU",
+    url: "https://is.duytan.edu.vn/is/announcements/danh-sach-sinh-vien-xet-tham-gia-lam-do-an-tot-nghiep-capstone-2-dot-thang-122026-chuong-trinh-cmuttqf3",
+    page: 1, pageEnd: 1, section: "Danh sách xét tham gia Capstone 2",
+    scope: "Các ngành CMU thuộc Khoa Đào tạo Quốc tế, đợt tháng 12/2026.", sourceTier: "official",
+    topics: ["do an tot nghiep", "capstone 2", "dang ky", "cmu", "khoa dao tao quoc te"],
+    phrases: ["dang ky capstone 2", "danh sach capstone 2", "dang ky do an tot nghiep"],
+    text: "Khoa Đào tạo Quốc tế thông báo danh sách xét tham gia thực hiện đồ án Capstone 2 đợt tháng 12/2026 cho các ngành Công nghệ phần mềm, Hệ thống thông tin quản lý và An toàn thông tin chuẩn CMU. Danh sách cụ thể nằm trong file đính kèm; thông báo không nêu ai đăng ký tín chỉ trên myDTU.",
   },
   {
     id: "curated:k29-intake",

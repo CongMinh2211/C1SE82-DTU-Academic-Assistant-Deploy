@@ -20,7 +20,7 @@ import { academicModel, groundedAnswerTimeoutMs, groundedDraftBudget, groundedDr
 import { retrieveCuratedSources } from "./curated-sources";
 import { getRetrievalDiagnostics, recordChatQuality, recordModelUsage, recordRetrievalDiagnostics, timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
-import { asksCapabilities, asksGeneralHelp, dialogueFallback, hasSubstantiveCitedReply, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent, previousStepsSummary, summarizesPreviousSteps } from "./dialogue";
+import { asksCapabilities, asksForContact, asksGeneralHelp, dialogueFallback, hasSubstantiveCitedReply, isEnglish, isRepair, obviousStudyTask, conversationSummary, chatOverview, previousAnswerIntent, priorSubstantiveQuestion, previousStepsSummary, summarizesPreviousSteps } from "./dialogue";
 import { procedureContinuation, procedureEvidence, procedureQuestion, procedureRequest } from "./procedure";
 import { mydtuGuideAnswer, mydtuGuideEvidence } from "./mydtu-guide";
 import type { Turn } from "./dialogue";
@@ -488,7 +488,7 @@ async function resolveAnswer(
   if (/^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo )?)?(?:nguon|link|trich dan|duong dan)(?: o dau| dau| nao| nay| do| vay| a| ban| nhe)*$|^(?:show (?:me )?|where(?: is|\x27s) )(?:the )?sources?(?: for that)?$/.test(sourceCommand)) {
     return conversationSources(history, english, documentOnly, undefined, effectiveLanguage);
   }
-  const previousQuestion = recent.findLast(t => t.role === "user");
+  const previousQuestion = (previousAnswerIntent(question) && priorSubstantiveQuestion(history)) || recent.findLast(t => t.role === "user");
   if (!documentOnly && !asksForWebEvidence(question)) {
     const course = courseTask(question, history);
     if (course) {
@@ -672,6 +672,10 @@ async function resolveAnswer(
     }
   }
   if (!writingTurn && !documentOnly) {
+    if (asksForContact(question) || /\b(?:sdt|so dien thoai|dien thoai)\b/.test(sourceCommand)) {
+      const profile = await lecturerProfileAnswer(question, web, signal);
+      if (profile) return profile;
+    }
     const directory = facultyDirectoryAnswer(question) ?? campusAnswer(question, recent);
     if (directory) {
       recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: recent.length, facets: 1, correctedContext: false } });
@@ -684,6 +688,11 @@ async function resolveAnswer(
     if (!writingTurn && !eventYear) planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs), effectiveLanguage);
   } catch {
     signal?.throwIfAborted();
+  }
+  if (planned?.mode === "sources" && previousAnswerIntent(question)) {
+    // A request to explain or illustrate an answer can mention its sources;
+    // it is still a request for an explanation, not a source-list command.
+    planned = { ...planned, mode: "lookup", relation: "continue", tool: "documents", resolvedQuestion: question, searchQueries: [] };
   }
   if (planned?.mode === "sources") {
     if (!explicitSourceSearch) return conversationSources(history, english, documentOnly, planned.sourceTurn, effectiveLanguage);
@@ -710,6 +719,10 @@ async function resolveAnswer(
       (previousAnswerIntent(question) && previousQuestion ? previousQuestion.content + ". " + question : rewriteAcademicFollowUp(question, recent) || question),
     searchQueries: [],
   };
+  if (previousAnswerIntent(question) && priorSubstantiveQuestion(history)) {
+    plan.mode = "lookup";
+    if (planned) planned.relation = "continue";
+  }
   // A short response after a sourced answer may ask how a rule applies to the
   // student. Keep it grounded unless the user requested a writing task.
   const followUpRelation = planned?.relation === "continue" || planned?.relation === "update";
