@@ -2,7 +2,6 @@
 import { useApp } from "@/components/app-provider";
 import { studentCopy } from "@/lib/student-copy";
 import { Button } from "@/components/ui";
-import Image from "next/image";
 import { VoiceInput } from "@/components/voice-input";
 import { ComposerFrostCorners, ComposerSnowCap } from "@/features/chat/components/chat-snow";
 
@@ -25,7 +24,6 @@ export function ChatComposer({
   // Giao diện nhận nội dung; controller chịu trách nhiệm gọi API và quản lý trạng thái.
   return (
     <div className="composer-area">
-      <div className="question-prompt"><Image className="dtu-logo" src="/figma/dtu-logo.png" alt="" width={25} height={25} unoptimized /><span>{copy.prompt}</span><span className="pointing-hand" aria-hidden="true">👇</span></div>
       <div className="chat-composer-snow-wrap">
         <ComposerSnowCap />
         <form
