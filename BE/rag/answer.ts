@@ -95,7 +95,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
   // Kiểm tra riêng từng khẳng định để tránh một nguồn duy nhất che mất ý không có căn cứ.
   draft.claims.forEach((claim, index) => {
     if (draft.status === "answered" && !sourceContentQuery &&
-        /\b(?:khong (?:neu|de cap|ghi ro)|chua (?:xac minh|xac nhan|xac dinh|co thong tin|tim thay)|(?:does not|doesn't) (?:state|specify|mention)|not (?:specified|stated|verified)|could not (?:find|verify|confirm))\b/.test(normalize(claim.text)))
+        /\b(?:(?:khong|chua) (?:neu|de cap|ghi ro|quy dinh ro|cong bo)|chua (?:xac minh|xac nhan|xac dinh|co thong tin|tim thay)|(?:does not|doesn't) (?:state|specify|mention)|not (?:specified|stated|verified)|could not (?:find|verify|confirm))\b/.test(normalize(claim.text)))
       issues.push(`claim_${index}:unresolved_source_gap`);
     const cited = claim.evidence.map((ref) =>
       evidence.find((source) => source.id === ref.sourceId),
@@ -416,6 +416,7 @@ async function resolveAnswer(
   const aiAgentActive = hasAcademicProvider();
   const originalHistory = history;
   const originalQuestion = question;
+  const explicitSourceSearch = requestsOfficialSourceSearch(originalQuestion);
   question = expandAcademicShorthand(canonicalAcademicQuestion(question));
   history = history.map(({ role, content, citations, status }) => ({
     role, citations, status,
@@ -674,7 +675,10 @@ async function resolveAnswer(
   } catch {
     signal?.throwIfAborted();
   }
-  if (planned?.mode === "sources") return conversationSources(history, english, documentOnly, planned.sourceTurn, effectiveLanguage);
+  if (planned?.mode === "sources") {
+    if (!explicitSourceSearch) return conversationSources(history, english, documentOnly, planned.sourceTurn, effectiveLanguage);
+    planned = { ...planned, mode: "lookup", tool: "documents", resolvedQuestion: question, searchQueries: [] };
+  }
   // Without a contextual plan, a generic follow-up can otherwise retrieve a different topic.
   if (!planned && previousAnswerIntent(question) && previousQuestion) {
     if (!aiAgentActive && !documentOnly) {
@@ -976,7 +980,7 @@ async function resolveAnswer(
     // Keep the grounded lookup path available if planning is unavailable.
   }
   // Merge evidence before drafting when the user explicitly requests a source search.
-  const officialSourceRequested = web && requestsOfficialSourceSearch(originalQuestion);
+  const officialSourceRequested = web && explicitSourceSearch;
   const localFirst = web && !officialSourceRequested && planned?.tool !== "web" && !noticeLookup && !asksForWebEvidence(contextQuestion);
   const searchWeb = (webSignal = signal) =>
     timeChatStage("search", "web", () =>
@@ -1055,6 +1059,7 @@ async function resolveAnswer(
     webStatus,
     webCoverage,
     maxAttempts: localAnswer ? 1 : 2,
+    searchMissingDetail: officialSourceRequested,
     signal,
     targetLanguage: effectiveLanguage,
   });
@@ -1199,6 +1204,7 @@ export async function groundAnswer(
     webStatus?: string;
     webCoverage?: "global" | "university_only";
     maxAttempts?: number;
+    searchMissingDetail?: boolean;
     signal?: AbortSignal;
     targetLanguage?: Exclude<AnswerLanguage, "auto">;
   } = {},
@@ -1396,6 +1402,19 @@ export async function groundAnswer(
         : ["no_structured_draft"]);
       if (errors.length || !draft) {
         validationErrors.push(...errors);
+        const unresolvedClaim = options.searchMissingDetail && draft?.claims.find(
+          (_claim, index) => errors.includes(`claim_${index}:unresolved_source_gap`),
+        );
+        if (unresolvedClaim) {
+          recordRetrievalDiagnostics({ outcome: "found_doc_missing_passage" });
+          return {
+            ...fallback(english, "insufficient", webStatus, effectiveLanguage),
+            diagnostic: { kind: "source_gap", missing: unresolvedClaim.text.slice(0, 280) },
+            validationErrors,
+            retrieval,
+            webCoverage,
+          };
+        }
         if (attempt === maxAttempts || remainingModelTime(abortSignal) < 6500) break;
         draft = clean(
           (

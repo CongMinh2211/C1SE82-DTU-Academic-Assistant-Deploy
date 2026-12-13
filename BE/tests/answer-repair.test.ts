@@ -211,13 +211,20 @@ test("saying a source does not specify a requested detail does not complete the 
   const unsupported = {
     ...draft(100),
     claims: [...draft(100).claims, {
-      text: "Văn bản không nêu hạn nộp, bạn cần liên hệ đơn vị phụ trách.",
+      text: "Quy định hiện hành chưa nêu hạn nộp, bạn cần liên hệ đơn vị phụ trách.",
       evidence: [{ sourceId: "S1", quote: evidence[0].text }],
     }],
   };
   const question = "Mức thử nghiệm bao nhiêu và hạn nộp là ngày nào?";
   assert.deepEqual(draftValidationIssues(unsupported, evidence, question), ["claim_1:unresolved_source_gap"]);
   assert.deepEqual(draftValidationIssues(unsupported, evidence, "Văn bản có nêu hạn nộp không?"), []);
+  await withProvider([unsupported], async (calls) => {
+    const answer = await groundAnswer(question, [], evidence, { searchMissingDetail: true });
+    assert.equal(calls(), 1);
+    assert.equal(answer.status, "insufficient");
+    assert.equal(answer.diagnostic?.kind, "source_gap");
+    assert.deepEqual(answer.citations, []);
+  });
   await withProvider([unsupported, unsupported], async (calls) => {
     const answer = await groundAnswer(question, [], evidence);
     assert.equal(calls(), 2);
