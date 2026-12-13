@@ -105,7 +105,9 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
       let informed = false;
       try { informed = sessionStorage.getItem("voice-gemini-notice") === "yes"; } catch {}
       if (!informed && !window.confirm("Giọng nói sẽ được gửi tới Google Gemini để chuyển thành chữ. Bạn có muốn tiếp tục?")) {
-        setMessage("Chọn ngôn ngữ cụ thể để thử nhận diện bằng trình duyệt.");
+        const browser = window as SpeechWindow;
+        preferBrowser.current = Boolean(browser.SpeechRecognition || browser.webkitSpeechRecognition);
+        setMessage(preferBrowser.current ? "Nhấn mic lần nữa để thử nhận diện bằng trình duyệt." : "Bạn có thể nhập câu hỏi bằng bàn phím.");
         return;
       }
       try { sessionStorage.setItem("voice-gemini-notice", "yes"); } catch {}
@@ -191,7 +193,8 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition;
     const audioType = canRecordAudio() ? recordingTypes.find(type => MediaRecorder.isTypeSupported(type)) : undefined;
     const serverAvailable = provider !== "browser" && !!audioType;
-    if (serverAvailable && (!Recognition || preferServer.current || (voiceLanguage === "auto" && !preferBrowser.current))) {
+    const usesServerLanguage = voiceLanguage === "auto" || voiceLanguage === "hi";
+    if (serverAvailable && (!Recognition || (!preferBrowser.current && (preferServer.current || usesServerLanguage)))) {
       void recordOnServer(audioType);
       return;
     }

@@ -75,7 +75,12 @@ test("Hàn, Trung và Hindi giữ nguyên chữ của bản ghi và gửi đúng
     ["hi", "Hindi", "पाठ्यक्रम पंजीकरण कब शुरू होगा?"],
   ]) {
     const provider: typeof fetch = async (_url, init) => {
-      assert.match(JSON.parse(String(init?.body)).contents[0].parts[0].text, new RegExp(language));
+      const prompt = JSON.parse(String(init?.body)).contents[0].parts[0].text;
+      assert.match(prompt, new RegExp(language));
+      if (code === "hi") {
+        assert.match(prompt, /मानक देवनागरी वर्तनी/);
+        assert.match(prompt, /अंग्रेज़ी नाम और कोड मूल लिपि/);
+      }
       const transcript = code === "zh" ? "什 么 时 候 开 始 选 课 ？" : text;
       return Response.json({candidates: [{finishReason: "STOP", content: {parts: [{thought:true,text:"internal"}, {text:transcript}]}}]});
     };
