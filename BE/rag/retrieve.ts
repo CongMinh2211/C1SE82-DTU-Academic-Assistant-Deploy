@@ -497,7 +497,22 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   }>(
     "SELECT d.active_revision,d.title document_title,r.title_snapshot revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
   ));
-  const activeRows = allActiveRows.filter(r => usable(r, question));
+  const todayDate = vietnamToday();
+  const hasExplicitYear = /\b20\d{2}\b/.test(question);
+  const expiredNamedIds = new Set<string>();
+  const activeRows = allActiveRows.filter((r) => {
+    if (usable(r, question)) return true;
+    // Khi sinh viên hỏi đích danh một tài liệu cũ đã hết hạn (và không nêu năm khác mâu thuẫn),
+    // vẫn cho phép tra cứu kèm nhãn cảnh báo lịch sử thay vì ẩn hoàn toàn nguồn đó.
+    if (!hasExplicitYear && sourceValidityAt(validity(r), todayDate) === "expired") {
+      const titleScore = Math.max(scoreTitleMatch(question, r.document_title), scoreTitleMatch(question, r.revision_title));
+      if (titleScore >= 0.04) {
+        expiredNamedIds.add(r.active_revision);
+        return true;
+      }
+    }
+    return false;
+  });
   const unusableActiveCount = allActiveRows.length - activeRows.length;
   // Kiểm tra tên tài liệu chưa xuất bản / đang chờ duyệt để ghi chẩn đoán cho quản trị (tuyệt đối không lộ nội dung).
   const pendingRows = await timeChatStage("search", "pending_titles_sql", () => rows<{
@@ -648,7 +663,8 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   for (const [chunkId, score] of scores) {
     const c = byId.get(chunkId);
     if (!c) continue;
-    if (!usable(c, question)) { bumpFiltered("unusable_validity"); continue; }
+    const isExpiredHistorical = expiredNamedIds.has(c.revision_id);
+    if (!usable(c, question) && !isExpiredHistorical) { bumpFiltered("unusable_validity"); continue; }
     if (!matchesEducationLevel(question, c.title)) { bumpFiltered("education_level"); continue; }
     if (!matchesCapstone(question, c.title, c.text)) { bumpFiltered("capstone_mismatch"); continue; }
     const namedSource = namedRevisions.has(c.revision_id);
@@ -704,7 +720,12 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       pageEnd: c.page_end,
       section: c.section,
       text: c.text,
-      scope: c.scope + (c.effective_from && c.effective_until ? "" : " [Chưa xác minh đầy đủ thời hạn hiệu lực; không khẳng định đang có hiệu lực.]"),
+      scope: c.scope
+        + (isExpiredHistorical
+          ? " [Tài liệu đã hết hạn hiệu lực theo ngày ghi nhận; chỉ dùng để tham khảo lịch sử hoặc đối chiếu.]"
+          : c.effective_from && c.effective_until
+            ? ""
+            : " [Chưa xác minh đầy đủ thời hạn hiệu lực; không khẳng định đang có hiệu lực.]"),
       ...(c.source_url ? { url: c.source_url } : {}),
       mime: c.mime,
       namedDocument: namedSource,
