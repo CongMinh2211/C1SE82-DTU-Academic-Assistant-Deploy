@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { buildVerificationPayload, groundAnswer, groundingAccepted, draftValidationIssues, quoteValidationIssues, restoreEvidenceQuote } from "../../BE/rag/answer";
+import { buildVerificationPayload, groundAnswer, groundingAccepted, draftValidationIssues, quoteValidationIssues, requireCompleteAnswer, restoreEvidenceQuote } from "../../BE/rag/answer";
+import { campusAnswer } from "../../BE/rag/campus";
 import type { Evidence } from "../../BE/rag/retrieve";
 
 const evidence: Evidence[] = [
@@ -175,25 +176,54 @@ test("provider failure does not attach an unverified generic excerpt", async () 
   });
 });
 
-test("a verified partial answer keeps the supported claim and names its remaining gap", async () => {
+test("a partial draft records the gap without publishing any of its claims", async () => {
   const partial = {
     ...draft(100), status: "partial" as const,
     followUp: "Mình chưa xác minh được hạn nộp.",
   };
   const partialVerdict = { ...verdict(true), complete: false, gapJustified: true };
-  assert.equal(groundingAccepted(partial, partialVerdict), true);
-  assert.equal(groundingAccepted(partial, { ...partialVerdict, gapJustified: false }), false);
-  assert.equal(groundingAccepted(partial, { ...partialVerdict, followUpSafe: false }), false);
-  assert.equal(groundingAccepted(partial, { ...partialVerdict, checks: verdict(false).checks }), false);
+  assert.equal(groundingAccepted(partial, partialVerdict), false);
   assert.deepEqual(draftValidationIssues({ ...partial, followUp: "" }, evidence), ["partial_without_safe_gap"]);
   await withProvider([partial, partialVerdict], async (calls) => {
     const answer = await groundAnswer("Mức thử nghiệm bao nhiêu và hạn nộp khi nào?", [], evidence);
+    assert.equal(calls(), 1);
+    assert.equal(answer.status, "insufficient");
+    assert.equal(answer.reason, "insufficient");
+    assert.doesNotMatch(answer.content, /100 đơn vị|\[1\]/);
+    assert.match(answer.diagnostic?.missing ?? "", /chưa xác minh được hạn nộp/);
+    assert.deepEqual(answer.citations, []);
+  });
+});
+
+test("the completion gate preserves verified campus directions and suppresses incomplete tool results", () => {
+  const verified = campusAnswer("Địa chỉ cơ sở 120 Hoàng Minh Thảo ở đâu?")!;
+  assert.match(verified.content, /www\.google\.com\/maps\/dir/);
+  assert.equal(requireCompleteAnswer(verified, "vi"), verified);
+  assert.equal(requireCompleteAnswer({ ...verified, citations: [] }, "vi").status, "insufficient");
+  const partial = requireCompleteAnswer({ ...verified, status: "partial", reason: "fixture_tool" }, "vi");
+  assert.equal(partial.status, "insufficient");
+  assert.equal(partial.diagnostic?.kind, "source_gap");
+  assert.doesNotMatch(partial.content, /Hoàng Minh Thảo|google\.com/);
+  assert.deepEqual(partial.citations, []);
+});
+
+test("saying a source does not specify a requested detail does not complete the answer", async () => {
+  const unsupported = {
+    ...draft(100),
+    claims: [...draft(100).claims, {
+      text: "Văn bản không nêu hạn nộp, bạn cần liên hệ đơn vị phụ trách.",
+      evidence: [{ sourceId: "S1", quote: evidence[0].text }],
+    }],
+  };
+  const question = "Mức thử nghiệm bao nhiêu và hạn nộp là ngày nào?";
+  assert.deepEqual(draftValidationIssues(unsupported, evidence, question), ["claim_1:unresolved_source_gap"]);
+  assert.deepEqual(draftValidationIssues(unsupported, evidence, "Văn bản có nêu hạn nộp không?"), []);
+  await withProvider([unsupported, unsupported], async (calls) => {
+    const answer = await groundAnswer(question, [], evidence);
     assert.equal(calls(), 2);
     assert.equal(answer.status, "insufficient");
-    assert.equal(answer.reason, "grounded_partial");
-    assert.match(answer.content, /100 đơn vị\. \[1\]/);
-    assert.match(answer.content, /chưa xác minh được hạn nộp/);
-    assert.equal(answer.citations[0].chunkId, "source-row");
+    assert.doesNotMatch(answer.content, /100 đơn vị|liên hệ đơn vị/);
+    assert.deepEqual(answer.citations, []);
   });
 });
 
@@ -295,7 +325,7 @@ test("a fabricated excerpt is repaired before the answer is verified and shown",
   });
 });
 
-test("provider failure attaches matching original PDF article when section and intake scope fit", async () => {
+test("provider failure does not present matching PDF excerpts as an answer", async () => {
   const article18: Evidence = {
     ...evidence[0],
     id: "S1",
@@ -338,11 +368,10 @@ test("provider failure attaches matching original PDF article when section and i
   }];
   await withProvider([null], async () => {
     const answer = await groundAnswer("Điều kiện học đồng thời hai chương trình cho K29 là gì?", history, [article21_2026, article18]);
-    assert.equal(answer.status, "insufficient");
-    assert.equal(answer.reason, "provider_unavailable_sources_shown");
-    assert.equal(answer.citations.length, 1);
-    assert.equal(answer.citations[0].documentId, "QD300");
-    assert.match(answer.content, /Điều 18\. Học cùng lúc hai chương trình/);
+    assert.equal(answer.status, "error");
+    assert.equal(answer.reason, "provider_unavailable");
+    assert.deepEqual(answer.citations, []);
+    assert.doesNotMatch(answer.content, /Điều 18\. Học cùng lúc hai chương trình/);
   });
 });
 
@@ -479,7 +508,7 @@ test("groundAnswer stops without regenerating a second draft when the verifier r
   });
 });
 
-test("salvages independently verified claims and strips unsupported claims instead of empty grounding_rejected", async () => {
+test("mixed supported and unsupported claims are withheld after repair fails", async () => {
   const mixedDraft = {
     status: "answered" as const,
     claims: [
@@ -501,10 +530,8 @@ test("salvages independently verified claims and strips unsupported claims inste
     const answer = await groundAnswer("Mức thử nghiệm và mức phụ thêm là bao nhiêu?", [], evidence);
     assert.equal(calls(), 4);
     assert.equal(answer.status, "insufficient");
-    assert.equal(answer.reason, "grounded_partial");
-    assert.match(answer.content, /100 đơn vị\. \[1\]/);
-    assert.doesNotMatch(answer.content, /999/);
-    assert.equal(answer.citations.length, 1);
-    assert.equal(answer.citations[0].chunkId, "source-row");
+    assert.equal(answer.reason, "insufficient");
+    assert.doesNotMatch(answer.content, /100 đơn vị|999/);
+    assert.deepEqual(answer.citations, []);
   });
 });

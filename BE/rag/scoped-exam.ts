@@ -144,8 +144,7 @@ export async function scopedExamLookup(question: string, query: Query, useWeb: b
     return eligible.map(doc => ({ ...doc, index: indexes.get(doc.revision_id), pages: pages.get(doc.revision_id) || [] }));
   });
   const local = answerScopedExam(query, candidates);
-  if (!useWeb || local.status === "answered" || !local.diagnostic?.missing ||
-      (query.elapsed && local.diagnostic.kind === "partial")) return local;
+  if (!useWeb || local.status === "answered" || !local.diagnostic?.missing) return local;
   const result = await timeChatStage("search", "web_exam_schedules", () =>
     searchUniversityWeb(question, signal).catch(() => null));
   signal?.throwIfAborted();

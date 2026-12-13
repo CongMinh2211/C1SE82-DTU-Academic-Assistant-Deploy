@@ -58,7 +58,7 @@ test("retrieveFacets balances multi-facet evidence so one long document does not
   assert.ok(mydtuCount >= 2, `Expected myDTU guide represented >=2 times in top 6, got ${mydtuCount}`);
 });
 
-test("groundingAccepted accepts partial answers when verified claim addresses one requirement and unaddressed gap is justified", () => {
+test("groundingAccepted requires all requested material points even when one claim is verified", () => {
   const partialDraft = {
     status: "partial" as const,
     claims: [{ text: "Theo quy chế chung, sinh viên rớt môn bắt buộc phải học lại học phần đó.", evidence: [{ sourceId: "S1", quote: "học lại học phần đó" }] }],
@@ -74,7 +74,7 @@ test("groundingAccepted accepts partial answers when verified claim addresses on
     ],
     checks: [{ index: 0, supported: true }],
   };
-  assert.equal(groundingAccepted(partialDraft, partialVerdict), true);
+  assert.equal(groundingAccepted(partialDraft, partialVerdict), false);
   assert.equal(
     groundingAccepted(partialDraft, {
       ...partialVerdict,

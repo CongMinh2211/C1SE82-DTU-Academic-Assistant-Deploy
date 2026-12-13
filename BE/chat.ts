@@ -90,7 +90,8 @@ export async function chat(request: Request) {
   const previous = input.conversationId
     ? (await conversationDetail(conversationId, user.id)).messages
     : [];
-  const savedHistory = previous.filter((m) => m.status !== "processing" && m.status !== "error");
+  const savedHistory = previous.filter((m) =>
+    m.status !== "processing" && m.status !== "error" && m.status !== "partial" && m.diagnostic?.kind !== "partial");
   const history = savedHistory
     .map((m) => ({ role: m.role, content: m.content.slice(0, 3500), citations: m.citations, status: m.status }));
   const gradeDraftHistory = savedHistory.filter((m) => m.role === "user").slice(-16)
@@ -183,7 +184,7 @@ export async function chat(request: Request) {
       timing.reason = answer.reason;
       if (answer.validationErrors?.length) {
         const errors = answer.validationErrors.slice(0, 10);
-        const recovered = answer.status === "answered" || answer.reason === "grounded_repaired" || answer.reason === "grounded_partial";
+        const recovered = answer.status === "answered";
         if (recovered) timing.recoveredValidationErrors = errors;
         else timing.validationErrors = errors;
       }
