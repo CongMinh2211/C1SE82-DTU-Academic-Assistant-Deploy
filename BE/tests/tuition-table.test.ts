@@ -9,10 +9,12 @@ import {
   tuitionLookupSpec,
   currentTuitionScope,
   currentTuitionTableAnswer,
+  maximumTuitionScope,
 } from "../../BE/rag/tuition";
 import type { Evidence } from "../../BE/rag/retrieve";
 import { canonicalAcademicQuestion } from "../../BE/rag/academic-query-language";
 import { tuitionFollowUp } from "../../BE/rag/context";
+import { retrieveCuratedSources } from "../../BE/rag/curated-sources";
 const sources = parseConsolidated(
   await readFile("knowledge/originals/Tailieu_AI_Tong_hop.txt", "utf8"),
 );
@@ -89,6 +91,38 @@ test("current tuition reports distinct CMU programmes and compares exact rows wi
   assert.equal(currentTuitionScope("học phí K32 CMU", today), null);
   assert.equal(currentTuitionScope("học phí CMU mới nhất", "2027-08-01"), null);
   assert.equal(currentTuitionScope("hạn nộp học phí CMU", today), null);
+});
+
+test("maximum registration uses the published semester fee across programmes and respects the topic and fee scope", () => {
+  const today = "2026-12-14";
+  const user = (content: string) => ({ role: "user" as const, content });
+  const previous = user("Học phí một tín chỉ ngành Kỹ Thuật Phần Mềm CMU khóa K29 năm học 2026–2027 là bao nhiêu?");
+  const follow = "Vậy đăng ký tối đa tín chỉ thì chi phí là bao nhiêu";
+  const cases = [
+    { question: follow, history: [previous], expected: /17\.600\.000/, code: /Phần mềm.*K29/i },
+    { question: "Đăng ký 19 tín chỉ thì đóng bao nhiêu tiền học kỳ 2?", history: [user("Học phí ngành Digital Marketing K31 năm 2026-2027")], expected: /19\.680\.000/, code: /Digital Marketing.*K31/i, cap: 19 },
+    { question: "Học phí K31 mã 116(CMU) khi đăng ký tối đa tín chỉ học kỳ II năm 2026-2027 là bao nhiêu?", history: [], expected: /19\.040\.000/, code: /An Ninh Mạng.*K31/i },
+  ];
+  for (const c of cases) {
+    const request = maximumTuitionScope(c.question, c.history, today);
+    assert.ok(request, c.question);
+    const limits = request.terms.flatMap(term => retrieveCuratedSources(
+      `Đăng ký học phần tối đa bao nhiêu tín chỉ học kỳ ${term} năm học 2026-2027`, [], today,
+    ).filter(source => source.chunkId === `curated:reg-notice-hk${term}-2627`));
+    assert.equal(limits.length, request.terms.length, c.question);
+    const answer = currentTuitionTableAnswer(request.scope, corpus, limits);
+    assert.match(answer?.content ?? "", c.code);
+    assert.match(answer?.content ?? "", /tương đương \*\*16 ×/);
+    assert.match(answer?.content ?? "", /chưa tính 1 tín chỉ Giáo dục thể chất/);
+    assert.doesNotMatch(answer?.content ?? "", /22\.000\.000/);
+    assert.match(answer?.content ?? "", c.expected);
+    assert.match(answer?.content ?? "", new RegExp(`tối đa \\*\\*${c.cap ?? 20} tín chỉ`));
+    assert.equal(answer?.citations.length, limits.length + 1);
+    assert.ok(answer?.citations.every(citation => citation.url?.endsWith(".pdf")));
+  }
+  assert.equal(maximumTuitionScope(follow, [previous, user("điều kiện tốt nghiệp")], today), null);
+  assert.equal(maximumTuitionScope(follow + " năm 2025-2026", [previous], today), null);
+  assert.equal(maximumTuitionScope("Nếu đăng ký tối đa tín chỉ học lại thì đóng bao nhiêu tiền?", [previous], today), null);
 });
 
 test("current tuition resolves public major names without a code and keeps multiple matching programmes separate", () => {

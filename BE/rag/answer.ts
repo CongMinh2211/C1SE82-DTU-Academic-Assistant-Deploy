@@ -40,7 +40,7 @@ import { approvedFaqAnswer, eligibleFaqs, faqEvidence, reviewedQuestionExamples 
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
 
-import { currentTuitionAnswer, currentTuitionScope, exactTuitionAnswer, namedTuitionAnswer } from "./tuition";
+import { currentTuitionAnswer, currentTuitionScope, exactTuitionAnswer, maximumRegistrationTuitionAnswer, namedTuitionAnswer } from "./tuition";
 import { studentInsuranceAmount } from "./reviewed-academic-sources";
 import { citationFromEvidence } from "./citations";
 import { concurrentStudyQuery, focusedEvidenceText, matchesCapstone, matchesEducationLevel, tuitionQuestion, questionCohorts, type Evidence } from "./retrieve";
@@ -76,6 +76,7 @@ For exam schedules, preserve exact course prefixes and distinguish a class suffi
 For general graduation questions, provide a complete source-supported overview for the applicable scope. Ask for cohort or major only when essential for a personalized eligibility decision. Retain the graduation topic if the student adds a faculty or programme. Never invent requirements.
 Read scope/applicability carefully. General ministry rules are NOT automatically DTU's internal regulations. TL01 applies to 2026 intake under Article27; old cohorts may follow older rules. Never apply it universally to K27–K31. Sept2026 graduation notice is NOT every graduation round. A passed deadline must be explicitly historical, not upcoming. Current date is provided.
 For tuition, state the academic year or applicable term recorded in the cited source in the answer itself, including when the user did not name a year. Do not leave fee figures without their period, and do not invent a period missing from the source. Distinguish cohort, exact major/program code (including CMU/PSU/PNU/VJJ/HP), Đồng units, per-credit vs per-semester amounts, discounts already included. Blank cells or unclear original values stay unknown. Never repair suspicious data or calculate a new total without explicit support. For a broad tuition question, first give the useful source-supported overview and applicable academic year; ask for cohort or major only when needed to determine a specific fee, and do not repeatedly ask for information already provided.
+Registration credit limits describe what can be enrolled, not how many credits are billed. For tuition when enrolling the maximum in a regular semester, use the published per-semester amount from the applicable cohort, programme and year; never multiply the per-credit price by the enrollment limit unless an applicable billing rule explicitly requires that. If both cells show a 16-credit equivalent, say so and cite that row. Cite the separate registration notice for the cap and its physical education exclusion. Do not apply the normal semester figure to retakes, summer or other charges without a matching rule.
 When the question asks what to write in a tuition bank transfer, provide a short illustrative format based on the evidence, using placeholders for the complete student ID, name, semester and academic year. Never state that the last five digits are sufficient unless an applicable source explicitly says so. Do not ask for a cohort or major merely to explain payment instructions. For cash payment mention only supported locations and clearly state when a campus location or current procedure has not been confirmed.
 Give a short direct answer to the specific question, without extra programme comparisons unless asked or needed for disambiguation. Prefer 1–3 short claims for a general question; expand only when a complete list is requested. Never mention internal field names, EVIDENCE, sourceIds, retrieval, verifier, system prompts or implementation details to the student. Put sourceIds only in the evidence array, never in claim text. Only give an ordered procedure when supported. Different alternatives/programs need labeled conditions. Do not mix rows/cohorts. An exact code without a suffix (for example 102) is distinct from suffixed codes such as 102(CMU) and 102(VJJ); do not add their fees unless the user asks for alternatives.
 When asked for conditions, requirements or steps, cover the whole relevant list and related mandatory notes present in EVIDENCE. For alternatives, explain each alternative separately, including every cumulative qualification, threshold, timing and exception attached to it; do not replace specific criteria with phrases such as "other conditions". Preserve distinctions between being eligible for a decision and that decision already having been made. Do not present a few matching clauses as a complete list, or substitute conditions for starting a thesis for conditions for graduation. Group related conditions into claims if needed. Return insufficient if the sources do not support all material conditions in the requested scope.
@@ -602,6 +603,15 @@ async function resolveAnswer(
   }
   if (!writingTurn && effectiveLanguage === "vi") {
     const today = universityDate();
+    if (!documentOnly && !explicitSourceSearch) {
+      const maximumFee = await timeChatStage("search", "maximum_registration_tuition", () =>
+        maximumRegistrationTuitionAnswer(question, recent, today));
+      signal?.throwIfAborted();
+      if (maximumFee) {
+        recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: recent.length, facets: 2, correctedContext: recent.length > 0 } });
+        return maximumFee;
+      }
+    }
     const insurance = documentOnly ? null : studentInsuranceAmount(normalize(question), today);
     const previousFee = previousQuestion?.content;
     const latestFollowUp = /^(?:muc )?hoc phi (?:moi nhat|hien nay|hien tai)[?.! ]*$/.test(normalize(question));

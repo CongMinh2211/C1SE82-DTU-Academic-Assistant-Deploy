@@ -10,6 +10,8 @@ import {
 } from "./retrieve";
 import { isEnglish } from "./dialogue";
 import { citationFromEvidence } from "./citations";
+import { retrieveCuratedSources } from "./curated-sources";
+import type { Turn } from "./dialogue";
 import type { Answer } from "./answer";
 
 const official2026Tables: Readonly<Record<string, string>> = {
@@ -253,6 +255,7 @@ export function currentTuitionScope(question: string, today: string) {
   const period = q.match(/\b20\d{2}\s*[-–/]\s*20\d{2}\b/)?.[0]?.replace(/\s/g, "").replace(/[–/]/g, "-");
   if ((period && period !== referencePeriod) || (!period && /\b20\d{2}\b/.test(q))) return null;
   const cleaned = q
+    .replace(/\bnam\s+(?=20\d{2}\s*[-–/]\s*20\d{2}\b)/g, "")
     .replace(/\b(?:dong|mat|ton)\s+bao nhieu(?: tien)?\b/g, " ")
     .replace(/\b(?:2026\s*[-–/]\s*2027|chuyen nganh|nganh|chuong trinh|chuan|cua|dtu|nam hoc nay|nam hoc|moi nhat|hien nay|hien tai|muc|moi hoc ky|moi ky|mot hoc ky|mot ky|moi tin chi|mot tin chi|theo tin chi|tung khoa|bao nhieu(?: tien)?|the nao|la)\b/g, " ");
   if (/\b(?:han|nop|dong|mien|giam|hoc bong|hoan|bao luu|bao hiem|phat|tre|truoc|qua han|viet|soan|email|dang ky|co so|tinh|tong|web|website|tim tren|hoac|so sanh)\b/.test(cleaned)) return null;
@@ -261,11 +264,15 @@ export function currentTuitionScope(question: string, today: string) {
   const programme = q.match(/\b(cmu|psu|pnu|vjj|csu)\b/)?.[1];
   const detail = feeWords(cleaned)
     .replace(/\b(?:hoc phi|tuition|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|thi)\b/g, " ").replace(/\s+/g, " ").trim();
-  return { period: referencePeriod, cohort: cohorts[0], programme, detail };
+  return { period: referencePeriod, cohort: cohorts[0], programme, detail, code: undefined as string | undefined };
 }
 
-export function currentTuitionTableAnswer(scope: NonNullable<ReturnType<typeof currentTuitionScope>>, evidence: Evidence[]): Answer | null {
-  if (!scope.programme && !scope.detail) {
+export function currentTuitionTableAnswer(
+  scope: NonNullable<ReturnType<typeof currentTuitionScope>>,
+  evidence: Evidence[],
+  registrationLimits: Evidence[] = [],
+): Answer | null {
+  if (!scope.programme && !scope.detail && !scope.code && !registrationLimits.length) {
     const overview = tuitionCatalogueAnswer({ period: scope.period, cohort: scope.cohort, all: false }, evidence);
     if (overview && !scope.cohort) overview.content += "\n\nCác phụ lục này áp dụng cho K27–K31. Với khóa khác, xem khoản thu của khóa mình trong myDTU.";
     return overview;
@@ -275,7 +282,8 @@ export function currentTuitionTableAnswer(scope: NonNullable<ReturnType<typeof c
     const line = source.text.split("\n").find(value => /^\d+\s*\|/.test(value));
     if (!cohort || !line || (scope.cohort && cohort !== scope.cohort)) return [];
     const [, name, code, credit, semester] = line.split("|").map(value => value.trim());
-    if (!name || !code || (scope.programme && !code.toLowerCase().endsWith("(" + scope.programme + ")"))) return [];
+    if (!name || !code || (scope.programme && !code.toLowerCase().endsWith("(" + scope.programme + ")")) ||
+        (scope.code && code.replace(/\s/g, "").toLowerCase() !== scope.code)) return [];
     if (![credit, semester].every(value => /^\d[\d,.]*$/.test(value ?? ""))) return [];
     const nameKey = feeWords(name.replace(/\([^()]*\)/g, " ")).replace(/\b(?:chuan|chuong trinh|cmu|psu|pnu|vjj|csu)\b/g, " ").replace(/\s+/g, " ").trim();
     return [{ cohort, source, nameKey, name: name.replace(/\s*\(Đạt kiểm định ABET\)/i, ""), code, credit: Number(credit.replace(/\D/g, "")), semester: Number(semester.replace(/\D/g, "")) }];
@@ -300,6 +308,31 @@ export function currentTuitionTableAnswer(scope: NonNullable<ReturnType<typeof c
   if (codes.length > 20) return null;
   const ordered = [...entries.values()].sort((a, b) => a.code.localeCompare(b.code) || a.cohort.localeCompare(b.cohort));
   const format = (n: number) => new Intl.NumberFormat("vi-VN").format(n);
+  if (registrationLimits.length) {
+    // Bind the normal semester fee to one verified row. Special charges and rows
+    // with a different published billing basis stay with the regular evidence path.
+    if (ordered.length !== 1 || bySection.length) return null;
+    const [row] = ordered;
+    if (!row.credit || row.semester !== 16 * row.credit) return null;
+    const limits = registrationLimits.map((_, i) => `[${i + 2}]`).join(" ");
+    const international = /\((?:cmu|psu|csu|pnu|vjj)\)$/i.test(row.code);
+    const cap = international
+      ? "Chương trình Tiên tiến và Quốc tế được đăng ký tối đa **20 tín chỉ**"
+      : /^\d{3}$/.test(row.code)
+        ? "Chương trình thường được đăng ký tối đa **19 tín chỉ**"
+        : "Mức tối đa là **19 tín chỉ** với chương trình thường và **20 tín chỉ** với chương trình Tiên tiến, Quốc tế";
+    return {
+      status: "answered",
+      content: `Nếu đăng ký tối đa trong học kỳ chính, mức học phí công bố cho **${row.name} · K${row.cohort}**, năm học ${scope.period}, là **${format(row.semester)} đồng/học kỳ**. Mức này tương đương **16 × ${format(row.credit)} đồng/tín chỉ** theo bảng [1].\n\n${cap}, chưa tính 1 tín chỉ Giáo dục thể chất ${limits}. Mình không cộng riêng tín chỉ Giáo dục thể chất vào phép tính học phí ở trên.`,
+      citations: [
+        tuitionCitation(row.source, "1", row.cohort, scope.period),
+        ...registrationLimits.map((source, i) => citationFromEvidence(source, String(i + 2))),
+      ],
+      retrieval: [row.source, ...registrationLimits].map(source => ({ chunkId: source.chunkId, score: source.score })),
+      reason: "structured_maximum_registration_tuition",
+      webStatus: "not_needed",
+    };
+  }
   const cited = new Map<string, { source: Evidence; cohort: string; id: string }>();
   const cite = (item: typeof ordered[number]) => {
     if (!cited.has(item.source.chunkId)) cited.set(item.source.chunkId, { ...item, id: String(cited.size + 1) });
@@ -340,4 +373,58 @@ export async function currentTuitionAnswer(question: string, today: string) {
   const scope = currentTuitionScope(question, today);
   if (!scope) return null;
   return currentTuitionTableAnswer(scope, await tuitionCatalogueEvidence(scope.period, scope.cohort, Boolean(scope.programme || scope.detail)));
+}
+
+export function maximumTuitionScope(question: string, history: Turn[], today: string) {
+  const q = normalize(question);
+  const previous = history.findLast(turn => turn.role === "user")?.content ?? "";
+  const maximum = /\b(?:toi da|max(?:imum)?|(?:19|20)\s*(?:tin(?: chi)?|credits?))\b/;
+  const credits = /\b(?:tin(?: chi)?|credits?|dang ky|enrol(?:l)?|register)\b/;
+  const fee = /\b(?:hoc phi|chi phi|tien|dong|ton|mat|tuition|cost|fee|pay)\b/;
+  if (!maximum.test(q) || !credits.test(q) ||
+      (!fee.test(q) && !(tuitionQuestion(previous) && /\bbao nhieu\b/.test(q))) ||
+      /\b(?:hoc lai|cai thien|he|phu thu|mien giam|hoc bong|hoan|phat|retake|summer|discount|refund)\b/.test(q)) return null;
+
+  const normalizedPeriod = (text: string) => text.match(/\b20\d{2}\s*[-–/]\s*20\d{2}\b/)?.[0].replace(/\s/g, "").replace(/[–/]/g, "-");
+  const period = normalizedPeriod(q);
+  if ((period && period !== referencePeriod) || (!period && /\b20\d{2}\b/.test(q))) return null;
+  const terms = [...q.matchAll(/\b(?:hoc k[yi]|hk|semester|term)\s*(ii|i|2|1)\b/g)]
+    .map(match => match[1] === "ii" || match[1] === "2" ? 2 : 1);
+  if (new Set(terms).size > 1) return null;
+
+  const codes = questionMajorCodes(question);
+  if (codes.length > 1) return null;
+  const cleaned = q.replace(/\b\d{3}(?:\s*\([a-z]+\))?(?!\d)/g, " ")
+    .replace(/\b(?:dang k[y i]|dang ky|dang ki|ghi danh|toi da|max(?:imum)?|(?:19|20)\s*(?:tin chi|tin|credits?)|so tin chi|tin chi|tin|hoc (?:ky|ki)\s*(?:ii|i|2|1)|hk\s*[12]|semester\s*[12]|term\s*[12]|tong(?: cong)?|chi phi|tong tien|tien|tinh|dong|mat|ton|vay|neu|thi|khi|cho|muc|ma(?: chuyen nganh)?|hoc phi|tuition|register|credits?|cost|pay|fee|how much)\b/g, " ")
+    .replace(/\s+/g, " ");
+  const direct = currentTuitionScope("Học phí " + cleaned, today);
+  const priorCodes = questionMajorCodes(previous);
+  const priorScope = tuitionQuestion(previous) && priorCodes.length <= 1
+    ? currentTuitionScope(previous.replace(/\b\d{3}(?:\s*\([a-z]+\))?(?!\d)/gi, " "), today)
+    : null;
+  if (!direct) return null;
+  const hasNewMajor = !!(direct.detail || direct.programme || codes.length);
+  const code = codes[0] ?? (hasNewMajor || !priorScope ? undefined : priorCodes[0]);
+  const scope = {
+    ...direct,
+    cohort: direct.cohort ?? priorScope?.cohort,
+    programme: hasNewMajor ? direct.programme : priorScope?.programme,
+    detail: code ? "" : hasNewMajor ? direct.detail : priorScope?.detail ?? "",
+    code,
+  };
+  if (!scope.cohort || (!scope.detail && !scope.code)) return null;
+  return { scope, terms: terms.length ? [...new Set(terms)] : today < "2026-12-09" ? [1] : [1, 2] };
+}
+
+export async function maximumRegistrationTuitionAnswer(question: string, history: Turn[], today: string) {
+  const request = maximumTuitionScope(question, history, today);
+  if (!request) return null;
+  const { scope, terms } = request;
+  const limits = terms.flatMap(term =>
+    retrieveCuratedSources(`Đăng ký học phần tối đa bao nhiêu tín chỉ học kỳ ${term} năm học ${scope.period}`, [], today)
+      .filter(source => source.chunkId === `curated:reg-notice-hk${term}-2627`),
+  );
+  if (limits.length !== terms.length) return null;
+  const rows = await tuitionCatalogueEvidence(scope.period, scope.cohort, true);
+  return currentTuitionTableAnswer(scope, rows, limits);
 }
