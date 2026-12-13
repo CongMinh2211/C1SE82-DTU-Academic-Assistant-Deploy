@@ -554,7 +554,8 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     .slice(0, 6);
   const titleBoostByRevision = new Map(titleScored.map((item) => [item.revision, item.boost]));
   const titleMatchedIds = titleScored.map((item) => item.revision);
-  const directTerms = searchTerms(normalize(question));
+  const strictNoise = new Set(["thay", "co", "ong", "ba", "anh", "chi", "ban", "giang", "vien", "cua", "cho", "xin", "hoi", "biet"]);
+  const directTerms = searchTerms(normalize(question)).filter((t) => !strictNoise.has(t));
   const strictTerms = directTerms.slice().sort((a, b) => b.length - a.length).slice(0, 4);
   const lexicalSearch = lexicalCandidates(terms, active, 100, "lexical_sql");
   // Strict AND lookup on the raw question's most specific terms ensures newly uploaded/short

@@ -95,6 +95,41 @@ type CuratedSource = {
 
 const CURATED_SOURCES: CuratedSource[] = [
   {
+    id: "curated:dtu-graduation-project-registration",
+    title: "Hướng dẫn đăng ký Thực tập tốt nghiệp, Đồ án tốt nghiệp và Capstone 2 – Đại học Duy Tân",
+    url: urls.gradDec,
+    page: 1,
+    pageEnd: 2,
+    section: "Đăng ký Thực tập tốt nghiệp, Đồ án tốt nghiệp & Capstone 2 (đúng khóa, sớm, nợ, hoãn)",
+    scope: "Tổng hợp từ thông báo tốt nghiệp tháng 12/2026 của DTU và Khoa Đào tạo Quốc tế (CMU). Đối chiếu kế hoạch cụ thể từng đợt của Khoa.",
+    sourceTier: "official",
+    issuedOn: "2026-10-01",
+    effectiveFrom: "2026-10-01",
+    effectiveUntil: "2027-06-30",
+    scopeKey: "dtu-graduation-project-registration",
+    topics: ["do an tot nghiep", "thuc tap tot nghiep", "capstone 2", "dang ky", "tu dang ky", "truong dang ky", "cmu", "khoa dao tao quoc te"],
+    phrases: [
+      "dang ky do an tot nghiep",
+      "dang ky thuc tap tot nghiep",
+      "tu dang ky do an",
+      "truong tu dang ky",
+      "tu dang ky hay truong dang ky",
+      "dang ky capstone 2",
+      "hoan thuc tap tot nghiep",
+      "no do an tot nghiep",
+      "tot nghiep som",
+    ],
+    text:
+      "Theo thông báo chính thức của Đại học Duy Tân (DTU), việc đăng ký Thực tập tốt nghiệp và Đồ án tốt nghiệp phân biệt theo tiến độ học tập:\n" +
+      "- Thực tập tốt nghiệp đúng khóa: Nhà trường xét điều kiện và đăng ký tín chỉ theo kế hoạch của khoa (ví dụ thông báo tốt nghiệp tháng 6/2026 của Khoa Kinh tế - Tài chính xác nhận nhà trường đăng ký tín chỉ thực tập vào hệ thống cho sinh viên chính khóa).\n" +
+      "- Đồ án tốt nghiệp đúng khóa: Khoa tổ chức xét điều kiện, lập danh sách; cách đăng ký học phần tùy chương trình đào tạo.\n" +
+      "- Thực tập tốt nghiệp sớm hoặc Đồ án tốt nghiệp sớm: Sinh viên phải chủ động nộp đơn đăng ký.\n" +
+      "- Nợ thực tập tốt nghiệp hoặc Nợ đồ án tốt nghiệp: Sinh viên phải chủ động đăng ký lại.\n" +
+      "- Hoãn thực tập tốt nghiệp: Sinh viên phải làm đơn xin hoãn.\n" +
+      "Riêng chương trình CMU – Khoa Đào tạo Quốc tế (thông báo tốt nghiệp tháng 12/2026): Khoa yêu cầu nộp đơn tham dự tốt nghiệp đối với sinh viên K28 trở về trước chưa hoàn thành Capstone 2 và sinh viên có nhu cầu tốt nghiệp sớm; sinh viên chính khóa đúng tiến độ không phải nộp đơn theo thủ tục này và khoa công bố danh sách xét tham gia Capstone 2 cho các chuyên ngành CMU. Tuy nhiên chưa có văn bản riêng của CMU xác nhận trường tự đăng ký tín chỉ Capstone 2 trên MyDTU cho tất cả sinh viên chính khóa nên cần đối chiếu kế hoạch của CMU.\n" +
+      "Nếu đến kỳ đăng ký tín chỉ mà chưa thấy môn Thực tập tốt nghiệp hoặc Đồ án tốt nghiệp trên MyDTU, có thể khoa chưa xét và cập nhật lên hệ thống. Liên hệ trực tiếp Khoa Đào tạo Quốc tế: Điện thoại 0236 710 9922 (máy lẻ 137), Email intlschool@duytan.edu.vn, Văn phòng Phòng 204–205, tòa G, 120 Hoàng Minh Thảo.",
+  },
+  {
     id: "curated:k29-intake",
     title: "Hướng dẫn nhập học K29 – Đại học Duy Tân",
     url: urls.k29Enroll,

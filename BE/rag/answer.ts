@@ -828,7 +828,7 @@ async function resolveAnswer(
         const valid = (turn.citations ?? [])
           .filter(citation => {
             if (!citation.quote?.trim()) return false;
-            if (citation.documentId !== "web" && !activeChunks.has(citation.chunkId)) return false;
+            if (citation.documentId !== "web" && !citation.chunkId.startsWith("curated:") && !activeChunks.has(citation.chunkId)) return false;
             if (requestedCohorts.length) {
               const citeCohorts = questionCohorts(citation.title + " " + citation.scope);
               if (citeCohorts.length && !citeCohorts.some(cohort => requestedCohorts.includes(cohort))) return false;
@@ -845,7 +845,7 @@ async function resolveAnswer(
             ...citation,
             id: `P${index + 1}`,
             text: citation.quote,
-            score: 0,
+            score: previousAnswerIntent(question) ? 0.12 : 0.06,
           }))
           .filter(source => matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
         if (valid.length) {
