@@ -1,8 +1,38 @@
-import { row, rows } from "../db";
+import { cloudDatabase, row, rows } from "../db";
 import { openSource } from "../source-storage";
 import { retrieve } from "../rag/retrieve";
 import type { SourcePage } from "../rag/parser";
 import { usableForQuestion } from "../rag/source-validity";
+import { vectorIndex } from "../rag/vectors";
+
+export async function auditVectorCoverage() {
+  const mode = process.env.RAG_LEXICAL_ONLY === "true" ? "lexical" : "hybrid";
+  if (!cloudDatabase()) return { status: "not_postgres" as const, mode };
+  // Inspect the existing index without calling vectors(), which could create it.
+  const existing = await row<{ present: boolean }>("SELECT to_regclass(?) IS NOT NULL AS present", vectorIndex);
+  const vectors = existing?.present ? `EXISTS (
+    SELECT 1 FROM "${vectorIndex}" v
+    WHERE v.vector_id=c.id AND v.embedding IS NOT NULL
+      AND v.metadata->>'revisionId'=r.id AND v.metadata->>'documentId'=d.id
+  )` : "FALSE";
+  const counts = await row<{ documents: number; activeChunks: number; lexicalChunks: number; vectorChunks: number; incompleteDocuments: number }>(
+    `WITH coverage AS (
+       SELECT d.id, COUNT(c.id)::int AS total,
+         COUNT(c.id) FILTER (WHERE f.id IS NOT NULL)::int AS lexical,
+         COUNT(c.id) FILTER (WHERE ${vectors})::int AS semantic
+       FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id
+       LEFT JOIN chunks c ON c.revision_id=r.id AND c.document_id=d.id
+       LEFT JOIN chunks_fts f ON f.id=c.id
+       WHERE d.deleted_at IS NULL AND r.status='published'
+       GROUP BY d.id
+     )
+     SELECT COUNT(*)::int AS documents, COALESCE(SUM(total),0)::int AS "activeChunks",
+       COALESCE(SUM(lexical),0)::int AS "lexicalChunks", COALESCE(SUM(semantic),0)::int AS "vectorChunks",
+       COUNT(*) FILTER (WHERE semantic<total OR total=0)::int AS "incompleteDocuments"
+     FROM coverage`,
+  );
+  return { status: existing?.present ? "indexed" as const : "vector_index_missing" as const, mode, ...counts };
+}
 
 type Source = {
   id: string;

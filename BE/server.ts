@@ -62,6 +62,10 @@ server.listen(port, process.env.API_HOST || "127.0.0.1", () => {
       .then(({ backfillDocumentIndexes }) => backfillDocumentIndexes())
       .then(outcome => console.info("document_index_backfill", JSON.stringify(outcome)))
       .catch(error => console.error("document_index_backfill_failed", error instanceof Error ? error.name : "unknown"));
+    void import("./queries/source-audit")
+      .then(({ auditVectorCoverage }) => auditVectorCoverage())
+      .then(outcome => console.info("rag_vector_coverage", JSON.stringify(outcome)))
+      .catch(error => console.error("rag_vector_coverage_failed", error instanceof Error ? error.name : "unknown"));
   }
   if (process.env.IN_PROCESS_INDEX_WORKER === "true") {
     const tick = async () => {
