@@ -813,7 +813,10 @@ async function resolveAnswer(
       : withinEventYear([
           ...(await mydtuGuideEvidence(resolved)),
           ...faqEvidence(resolved, faqs),
-          ...retrieveCuratedSources(resolved, scopedHistory, universityDate()),
+          ...retrieveCuratedSources(
+            procedureRequest(question) && normalize(question) !== normalize(resolved) ? resolved + "\n" + question : resolved,
+            scopedHistory, universityDate(),
+          ),
         ]);
     const dbKeys = new Set(dbRaw.map(item => `${item.url ?? ""}::${item.page}`));
     const dbChunks = new Set(dbRaw.map(item => item.chunkId));
@@ -1285,7 +1288,7 @@ export async function groundAnswer(
   const presentation = procedureContinuation(question) && isProcedure
       ? "Answer the next action(s) after the exact step in the latest user turn. Use earlier turns to resolve the workflow. Cite the precise page for each next action. Skip earlier steps unless needed to identify the action."
       : isProcedure
-      ? "For an end-to-end procedure, read the adjacent pages in order. Include each mandatory documented action through the requested endpoint when giving instructions, including any confirmation or activation. For navigation, give the exact parent menu → submenu and the location of any requested list or status shown in the guide. Cite a page containing a list or success indicator separately from the menu page. Use a relevant official help source as evidence for the same workflow when it explicitly documents the requested confirmation. Keep the steps in source order and distinguish browser pages, inboxes and confirmation screens. If the same button label appears on different screens, describe both with their screen names and separate their effects. Preserve the final submit action and use only that workflow’s evidence for its success indicator. Cite each step to its own page."
+      ? "For an end-to-end procedure, read the adjacent pages in order. Include each mandatory documented action through the requested endpoint when giving instructions, including any confirmation or activation. For navigation, give the exact parent menu → submenu and the location of any requested list or status shown in the guide. Cite a page containing a list or success indicator separately from the menu page. When an official help source documents the full workflow, use it as a coherent sequence, especially for the final action and confirmation. Keep older guide variants separate rather than combining contradictory steps. Keep the steps in source order and distinguish browser pages, inboxes and confirmation screens. If the same button label appears on different screens, describe both with their screen names and separate their effects. Preserve the final submit action and use only that workflow’s evidence for its success indicator. Cite each step to its own page."
       : followUp === "example"
       ? "Give a short labeled hypothetical example that applies only conditions stated in the evidence. Do not present invented details as DTU policy or a student's real outcome."
       : followUp === "explanation"
