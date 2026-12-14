@@ -1,7 +1,7 @@
 // Mục đích file: Kiểm thử: FAQ trùng câu hỏi chỉ được trả trực tiếp khi có nguồn hợp lệ.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { approvedFaqAnswer } from "../../BE/rag/faq-answer";
+import { approvedFaqAnswer, currentFaqAnswer } from "../../BE/rag/faq-answer";
 
 const faq = {
   question: "Đăng ký học phần ở đâu?",
@@ -34,4 +34,13 @@ test("không trả lời FAQ khi khác câu hỏi, trùng mâu thuẫn hoặc th
     null,
   );
   assert.equal(approvedFaqAnswer(faq.question, [{ ...faq, text: "" }]), null);
+});
+
+test("an older graduation FAQ cannot answer an unscoped starter for a later round", () => {
+  const question = "Cần điều kiện gì để được xét tốt nghiệp?";
+  const historical = { ...faq, question, answer: "Theo kế hoạch tốt nghiệp DTU đợt tháng 9/2026." };
+  assert.equal(currentFaqAnswer(question, [historical], "2026-12-15"), null);
+  assert.equal(currentFaqAnswer(question, [historical], "2026-09-15")?.status, "answered");
+  const explicit = "Điều kiện tốt nghiệp đợt tháng 9/2026?";
+  assert.equal(currentFaqAnswer(explicit, [{ ...historical, question: explicit }], "2026-12-15")?.status, "answered");
 });

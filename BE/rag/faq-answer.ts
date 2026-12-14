@@ -126,6 +126,21 @@ export function approvedFaqAnswer(
   };
 }
 
+// A question card can remain useful when its published FAQ is a historical example.
+export function currentFaqAnswer(question: string, candidates: ApprovedFaq[], today: string): Answer | null {
+  const key = faqQuestionKey(question);
+  const match = candidates.find(item => faqQuestionKey(item.question) === key);
+  if (!match || asksForWebEvidence(question)) return null;
+  const rounds = [...normalize(match.title + "\n" + match.scope + "\n" + match.answer.slice(0, 220))
+    .matchAll(/\bdot (?:thang )?(0?[1-9]|1[0-2])[ /-]+(20\d{2})\b/g)];
+  const scope = normalize(question);
+  if (rounds.some(([, month, year]) => {
+    const explicitlyRequested = new RegExp(`\\b(?:thang )?0?${Number(month)}[ /-]+${year}\\b`).test(scope);
+    return !explicitlyRequested && `${year}-${month.padStart(2, "0")}` !== today.slice(0, 7);
+  })) return null;
+  return approvedFaqAnswer(question, candidates);
+}
+
 export async function eligibleFaqs() {
   // Chỉ lấy FAQ đã công bố có đoạn nguồn thuộc phiên bản tài liệu hiện đang hoạt động.
   const candidates =

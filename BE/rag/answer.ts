@@ -37,7 +37,7 @@ import { canonicalAcademicQuestion } from "./academic-query-language";
 
 import { answerLanguageForQuestion, responseLanguageLabel, type AnswerLanguage } from "./translate-answer";
 import { reviewedGraduationProgress, reviewedDtuAnswer, reviewedGradeEmail, reviewedRetake } from "./reviewed-dtu-answer";
-import { approvedFaqAnswer, eligibleFaqs, faqEvidence, reviewedQuestionExamples } from "./faq-answer";
+import { approvedFaqAnswer, currentFaqAnswer, eligibleFaqs, faqEvidence, faqQuestionKey, reviewedQuestionExamples } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
 
@@ -555,8 +555,18 @@ async function resolveAnswer(
     }
   }
   const faqs = await eligibleFaqs();
-  const exact = !aiAgentActive && !recent.length ? approvedFaqAnswer(question, faqs) : null;
-  if (exact) return exact;
+  if (!recent.length && !documentOnly && effectiveLanguage === "vi" && !asksForWebEvidence(question)) {
+    const key = faqQuestionKey(originalQuestion);
+    if (faqs.some(faq => faqQuestionKey(faq.question) === key)) {
+      // Reuse reviewed, currently scoped tools ahead of the dated FAQ example.
+      const today = universityDate();
+      const exact = currentFaqAnswer(originalQuestion, faqs, today) ?? reviewedDtuAnswer(originalQuestion, today);
+      if (exact) {
+        recordChatQuality({ routing: { mode: "lookup", tool: "documents", recentTurns: 0, facets: 1, correctedContext: false } });
+        return exact;
+      }
+    }
+  }
   // For a standalone portal navigation question, use the exact page in the published guide when offline.
   if (!aiAgentActive && !recent.length && !asksForWebEvidence(question) && !obviousStudyTask(question, recent)) {
     const guide = await mydtuGuideAnswer(question);
@@ -684,9 +694,22 @@ async function resolveAnswer(
     }
   }
   const stepQuestion = procedureQuestion(question, history);
+  const explanation = previousAnswerIntent(question);
+  const explanationAnchor = explanation ? priorSubstantiveQuestion(history) : undefined;
+  const latestCitedReply = explanationAnchor ? history.findLast(hasSubstantiveCitedReply) : undefined;
+  const anchoredExplanation = aiAgentActive && !explicitSourceSearch && !writingTurn;
   let planned: Awaited<ReturnType<typeof planRequest>> | undefined;
   try {
-    if (!writingTurn && !eventYear) planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs), effectiveLanguage);
+    if (anchoredExplanation && explanationAnchor && latestCitedReply) {
+      planned = {
+        mode: "lookup", tool: "documents", relation: "continue", reply: "",
+        resolvedQuestion: [explanationAnchor.content, latestCitedReply.citations?.[0]?.title, question].filter(Boolean).join(". "),
+        searchQueries: [],
+        context: { topic: explanationAnchor.content, cohort: "", major: "", program: "", academicYear: "" },
+      };
+    } else if (!writingTurn && !eventYear) {
+      planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs), effectiveLanguage);
+    }
   } catch {
     signal?.throwIfAborted();
   }
@@ -779,7 +802,7 @@ async function resolveAnswer(
   const searchQueries = drift ? [] : plan.searchQueries.filter(q =>
     questionCohorts(q).every(cohort => permittedCohorts.includes(cohort)));
   if (!aiAgentActive && plan.mode === "lookup" && planned?.relation !== "compare" && searchQueries.length < 2) {
-    const reviewed = approvedFaqAnswer(contextQuestion, faqs);
+    const reviewed = currentFaqAnswer(contextQuestion, faqs, universityDate());
     if (reviewed) return reviewed;
   }
   recordChatQuality({ routing: { mode: plan.mode, relation: planned?.relation, tool: planned?.tool,
