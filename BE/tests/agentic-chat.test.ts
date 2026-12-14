@@ -96,6 +96,18 @@ test("new topic and empty first lookup: one corrective search returns fresh evid
   assert.deepEqual(answer.citations.map(c=>c.documentId),["K38"]);
 });
 
+test("an older applicable guide remains searchable alongside a newer source of the same scope", async () => {
+  const { retrieve } = await import("../rag/retrieve");
+  publish("Hướng dẫn ký túc xá nhận chìa khóa", "Sinh viên nhận chìa khóa phòng tại quầy quản lý ký túc xá.");
+  publish("Hướng dẫn ký túc xá gửi xe", "Đăng ký biển số tại cổng để gửi xe trong ký túc xá.");
+  database.prepare("UPDATE revisions SET scope_key='dormitory', issued_on=? WHERE id=?")
+    .run("2020-01-01", "Hướng dẫn ký túc xá nhận chìa khóa");
+  database.prepare("UPDATE revisions SET scope_key='dormitory', issued_on=? WHERE id=?")
+    .run("2022-01-01", "Hướng dẫn ký túc xá gửi xe");
+  const results = await retrieve("Nhận chìa khóa ký túc xá ở đâu?");
+  assert.ok(results.some(source => source.text.includes("tại quầy quản lý")));
+});
+
 test("a curriculum comparison cites each course and declines unsupported criteria", async () => {
   const { courseComparison } = await import("../rag/course-comparison");
   const question = "So sánh CMU-SE 450 và CMU-SE 451";

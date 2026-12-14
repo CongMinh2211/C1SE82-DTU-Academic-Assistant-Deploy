@@ -4,7 +4,7 @@ import { examQuery, matchesExamRow } from "./exam-query";
 import { cloudDatabase, rows } from "../db";
 import { isTableExcerpt, normalize, type SourcePage } from "./parser";
 import { embedTexts } from "./embeddings";
-import { usableForQuestion, preferRecentWithinScope, sourceValidityAt, vietnamToday } from "./source-validity";
+import { usableForQuestion, sourceValidityAt, vietnamToday } from "./source-validity";
 import { EvidenceCache } from "./evidence-cache";
 import { universityDate } from "./date";
 import { QueryVectorCache } from "./query-vector-cache";
@@ -493,14 +493,19 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   const allActiveRows = await timeChatStage("search", "active_revisions_sql", () => rows<{
     active_revision: string; document_title: string; revision_title: string;
     issued_on: string | null; effective_from: string | null; effective_until: string | null; scope_key: string | null;
-    scope_snapshot: string; source_url: string | null; version: number;
+    scope_snapshot: string; source_url: string | null; version: number; has_chunks: boolean | number;
   }>(
-    "SELECT d.active_revision,d.title document_title,r.title_snapshot revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
+    "SELECT d.active_revision,d.title document_title,r.title_snapshot revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version,EXISTS(SELECT 1 FROM chunks c WHERE c.revision_id=r.id AND c.document_id=d.id) has_chunks FROM documents d JOIN revisions r ON r.id=d.active_revision AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published'",
   ));
   const todayDate = vietnamToday();
   const hasExplicitYear = /\b20\d{2}\b/.test(question);
   const expiredNamedIds = new Set<string>();
+  const filteredReasons: Record<string, number> = {};
   const activeRows = allActiveRows.filter((r) => {
+    if (!r.has_chunks) {
+      filteredReasons.published_without_chunks = (filteredReasons.published_without_chunks ?? 0) + 1;
+      return false;
+    }
     if (usable(r, question)) return true;
     // Khi sinh viên hỏi đích danh một tài liệu cũ đã hết hạn (và không nêu năm khác mâu thuẫn),
     // vẫn cho phép tra cứu kèm nhãn cảnh báo lịch sử thay vì ẩn hoàn toàn nguồn đó.
@@ -511,9 +516,9 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         return true;
       }
     }
+    filteredReasons.unusable_validity = (filteredReasons.unusable_validity ?? 0) + 1;
     return false;
   });
-  const unusableActiveCount = allActiveRows.length - activeRows.length;
   // Kiểm tra tên tài liệu chưa xuất bản / đang chờ duyệt để ghi chẩn đoán cho quản trị (tuyệt đối không lộ nội dung).
   const pendingRows = await timeChatStage("search", "pending_titles_sql", () => rows<{
     document_title: string; revision_title: string; status: string;
@@ -535,14 +540,13 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   if (!active.length) {
     recordRetrievalDiagnostics({
       queryCount: 1,
-      filteredReasons: unusableActiveCount ? { unusable_validity: unusableActiveCount } : {},
+      filteredReasons,
       unpublishedMatches,
     });
     return [];
   }
   // Kiểm tra trạng thái nguồn mỗi lượt; khóa đổi ngay khi duyệt, gỡ hay sửa ngày/phạm vi.
   const fingerprint = activeRows.map(r => [r.active_revision,r.document_title,r.revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
-  const filteredReasons: Record<string, number> = unusableActiveCount ? { unusable_validity: unusableActiveCount } : {};
   const results = await retrievalCache.get(question.trim().replace(/\s+/g, " "), [mode, universityDate(), fingerprint], async () => {
   // Mở rộng cách diễn đạt và tách khóa/mã ngành nhằm hỗ trợ cả từ khóa lẫn ngữ nghĩa.
   const query = expand(question),
@@ -745,19 +749,17 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   // Re-rank the shortlist by continuous cosine similarity. Exact table/article matches
   // keep their larger boosts; a low semantic score cannot erase lexical evidence.
   const semanticBoost = (c: Evidence) => 0.03 * Math.max(0, ((semanticScores.get(c.chunkId) ?? 0) - 0.66) / 0.34);
-  candidates.sort((a, b) => (b.score + semanticBoost(b)) - (a.score + semanticBoost(a)));
-  // Chỉ loại bản cũ khi quản trị viên đã xác nhận cùng phạm vi và cả hai có ngày hiệu lực.
-  // Nếu câu hỏi nêu năm cụ thể, không tự gộp các giai đoạn theo nhóm mới nhất.
-  const explicitYear = /\b20\d{2}\b/.test(question);
+  // Chỉ ưu tiên bản mới trong các đoạn đã tìm thấy và đang có hiệu lực.
+  // Cùng phạm vi không có nghĩa là bản mới chứa mọi nội dung của bản cũ.
   const newest = new Map<string, string>();
-  if (!explicitYear) for (const c of activeRows) {
-    if (!c.scope_key || !c.issued_on || !c.effective_from || !c.effective_until) continue;
-    const old = newest.get(c.scope_key);
-    if (!old || old < c.issued_on) newest.set(c.scope_key, c.issued_on);
+  if (!hasExplicitYear) for (const c of candidates) {
+    if (!c.scopeKey || !c.issuedOn || sourceValidityAt(c, today) !== "current") continue;
+    const old = newest.get(c.scopeKey);
+    if (!old || old < c.issuedOn) newest.set(c.scopeKey, c.issuedOn);
   }
-  const preferred = candidates.filter(c => expiredNamedIds.has(c.revisionId) || !c.scopeKey || !c.issuedOn || !c.effectiveFrom || !c.effectiveUntil || !newest.has(c.scopeKey) || c.issuedOn === newest.get(c.scopeKey));
-  if (preferred.length < candidates.length) bumpFiltered("superseded_scope_key");
-  const sorted = preferRecentWithinScope(preferred);
+  const rankedScore = (c: Evidence) => c.score + semanticBoost(c)
+    + (c.scopeKey && c.issuedOn && newest.get(c.scopeKey) === c.issuedOn && sourceValidityAt(c, today) === "current" ? 0.008 : 0);
+  const sorted = candidates.sort((a, b) => rankedScore(b) - rankedScore(a));
   const facets = namedFacets.length > 1 && !requestedPage && !article && !tuitionQuestion(question)
     ? namedFacets.flatMap((facet, index) => {
         const ids = new Set(scoped[index].map(item => item.id));

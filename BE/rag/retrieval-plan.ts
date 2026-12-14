@@ -1,6 +1,6 @@
 import { normalize } from "./parser";
 import { matchesCapstone, matchesEducationLevel, questionCohorts, retrieve, type Evidence } from "./retrieve";
-import { preferRecentWithinScope, usableForQuestion } from "./source-validity";
+import { usableForQuestion } from "./source-validity";
 import { matchesExplicitDocumentScope } from "./source-scope";
 
 // Only exclude a source when both its intake restriction and the cohort's
@@ -100,5 +100,5 @@ export async function retrieveFacets(question: string, facets: string[], search 
     if (selected.length >= 12) break;
     tryAdd(source, false);
   }
-  return preferRecentWithinScope(selected.slice(0, 12)).map((e, i) => ({ ...e, id: `E${i + 1}` }));
+  return selected.slice(0, 12).map((e, i) => ({ ...e, id: `E${i + 1}` }));
 }
