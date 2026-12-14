@@ -56,7 +56,7 @@ export default async function SharedConversation({ params }: {
           </Link>
           <div className="share-header-actions">
             {snapshot && <CopyShareLinkButton />}
-            <Link href="/" className="share-header-cta">Hỏi Trợ lý DTU <span aria-hidden="true">→</span></Link>
+            <Link href="/" className="share-header-link">Trang chủ</Link>
           </div>
         </div>
       </header>
@@ -65,17 +65,15 @@ export default async function SharedConversation({ params }: {
           <>
             <section className="share-hero">
               <div className="share-hero-top">
-                <span className="share-eyebrow"><span aria-hidden="true">✦</span> HỘI THOẠI ĐƯỢC CHIA SẺ</span>
-                <div className="share-meta-pills">
-                  <span className="share-meta-pill">{snapshot.messages.length} tin nhắn</span>
-                  {totalSources > 0 && <span className="share-meta-pill share-meta-pill-accent">{totalSources} trích dẫn nguồn</span>}
-                </div>
+                <span className="share-eyebrow">Hội thoại được chia sẻ</span>
+                <span className="share-meta-text">
+                  {snapshot.messages.length} tin nhắn{totalSources > 0 ? ` · ${totalSources} nguồn trích dẫn` : ""}
+                </span>
               </div>
               <h1>{snapshot.title}</h1>
-              <div className="share-notice">
-                <span aria-hidden="true">ⓘ</span>
-                <span>Đây là bản chụp chỉ đọc tại thời điểm chia sẻ. Nội dung hội thoại sẽ không tự động thay đổi.</span>
-              </div>
+              <p className="share-notice">
+                Đây là bản chụp chỉ đọc tại thời điểm chia sẻ. Nội dung hội thoại sẽ không tự động cập nhật.
+              </p>
             </section>
 
             <section className="share-thread" aria-label="Nội dung hội thoại">
@@ -83,69 +81,60 @@ export default async function SharedConversation({ params }: {
                 <article className={`share-message ${m.role === "user" ? "share-message-user" : "share-message-assistant"}`} key={i}>
                   {m.role === "user" ? (
                     <div className="share-user-wrap">
-                      <div className="share-user-meta"><span>Sinh viên</span></div>
+                      <div className="share-user-meta">Sinh viên</div>
                       <div className="share-message-content">{m.content.normalize("NFC")}</div>
                     </div>
                   ) : (
-                    <>
-                      <div className="share-avatar" aria-hidden="true">✦</div>
-                      <div className="share-message-body">
-                        <div className="share-message-label">
-                          <div className="share-message-author">
-                            <strong>Trợ lý DTU</strong>
-                            <span className="share-role-badge">TRỢ LÝ HỌC VỤ</span>
-                          </div>
-                          <CopyMessageButton text={m.content.normalize("NFC")} />
+                    <div className="share-message-body">
+                      <div className="share-message-label">
+                        <div className="share-message-author">
+                          <span className="share-avatar" aria-hidden="true">DTU</span>
+                          <strong>Trợ lý học vụ DTU</strong>
                         </div>
-                        <div className="share-message-content">
-                          <SharedContent content={m.content} citations={m.citations} index={i} />
-                        </div>
-                        {m.citations.length > 0 && (
-                          <div className="share-sources" aria-label="Nguồn tham khảo">
-                            <div className="share-sources-heading">
-                              <span>Nguồn tham khảo</span>
-                              <span className="share-sources-count">{m.citations.length}</span>
-                            </div>
-                            <div className="share-source-list">
-                              {m.citations.map((c) => (
-                                <div className="share-source" id={`share-source-${i}-${c.id}`} key={c.id}>
-                                  <span className="share-source-number">{c.id}</span>
-                                  <div className="share-source-info">
-                                    <strong>{c.title}</strong>
-                                    {c.page > 0 && <small>Trang {c.page}</small>}
-                                  </div>
-                                  {c.url && (
-                                    <a className="share-source-link" href={c.url} target="_blank" rel="noopener noreferrer">
-                                      Xem nguồn <span aria-hidden="true">↗</span>
-                                    </a>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
+                        <CopyMessageButton text={m.content.normalize("NFC")} />
                       </div>
-                    </>
+                      <div className="share-message-content">
+                        <SharedContent content={m.content} citations={m.citations} index={i} />
+                      </div>
+                      {m.citations.length > 0 && (
+                        <div className="share-sources" aria-label="Nguồn tham khảo">
+                          <div className="share-sources-heading">
+                            <span>Nguồn tham khảo ({m.citations.length})</span>
+                          </div>
+                          <div className="share-source-list">
+                            {m.citations.map((c) => (
+                              <div className="share-source" id={`share-source-${i}-${c.id}`} key={c.id}>
+                                <span className="share-source-number">{c.id}</span>
+                                <div className="share-source-info">
+                                  <strong>{c.title}</strong>
+                                  {c.page > 0 && <small>Trang {c.page}</small>}
+                                </div>
+                                {c.url && (
+                                  <a className="share-source-link" href={c.url} target="_blank" rel="noopener noreferrer">
+                                    Mở nguồn ↗
+                                  </a>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </article>
               ))}
             </section>
 
-            <section className="share-cta-card">
-              <div>
-                <span className="share-cta-eyebrow">DTU ACADEMIC ASSISTANT</span>
-                <h2>Bạn có câu hỏi học vụ khác?</h2>
-                <p>Tra cứu quy chế, đăng ký học phần, học phí, lịch thi và thủ tục DTU có trích dẫn nguồn rõ ràng.</p>
-              </div>
-              <Link href="/" className="share-cta-btn">Bắt đầu hỏi ngay <span aria-hidden="true">→</span></Link>
-            </section>
+            <footer className="share-footer">
+              <span>DTU Academic Assistant · Thông tin học vụ có nguồn đối chiếu</span>
+              <Link href="/" className="share-footer-link">Mở Trợ lý học vụ →</Link>
+            </footer>
           </>
         ) : (
           <section className="share-unavailable">
-            <div className="share-unavailable-icon" aria-hidden="true">↗</div>
             <h1>Liên kết không khả dụng</h1>
             <p>Liên kết đã hết hạn, bị thu hồi hoặc không tồn tại. Bạn hãy liên hệ người chia sẻ để nhận liên kết mới.</p>
-            <Link href="/" className="share-cta-btn">Về trang chủ →</Link>
+            <Link href="/" className="share-header-link">Về trang chủ</Link>
           </section>
         )}
       </main>
