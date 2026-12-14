@@ -23,6 +23,7 @@ export type Evidence = {
   section: string;
   text: string;
   matchedText?: string;
+  figureText?: string;
   namedDocument?: boolean;
   scope: string;
   url?: string;

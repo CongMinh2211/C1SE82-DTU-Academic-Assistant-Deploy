@@ -95,6 +95,19 @@ type CuratedSource = {
 
 const CURATED_SOURCES: CuratedSource[] = [
   {
+    id: "curated:sakai-assignment-confirmation",
+    title: "Trợ giúp Sakai trên hệ thống DTU – Xác nhận nộp bài tập",
+    url: "https://studyresource.duytan.edu.vn/portal/help/TOCDisplay/content.hlp?docId=howdostudentssubmitanassignment",
+    page: 1, pageEnd: 1,
+    section: "View the submission confirmation message",
+    scope: "Xác nhận gửi bài trong công cụ Assignments của Sakai. Mục Tests & Quizzes có quy trình riêng.",
+    text: "Once you have submitted your assignment, you will receive a confirmation message on screen.",
+    sourceTier: "official",
+    topics: ["bài tập", "nộp bài", "gửi bài", "assignments", "submission", "submitted", "thành công", "đính kèm"],
+    phrases: ["sakai"],
+    requirePhrase: true,
+  },
+  {
     id: "curated:dtu-graduation-project-registration",
     title: "Thông báo nộp đơn tham dự tốt nghiệp tháng 12/2026 – Khoa Đào tạo Quốc tế",
     url: "https://is.duytan.edu.vn/news/thong-bao-ve-nop-don-tham-du-tot-nghiep-dot-thang-122026-thuc-tap-tot-nghiep-thi-tot-nghiep-khoa-luan-tot-nghiep-do-an-tot-nghiep-capstone-2n5rpw",

@@ -232,16 +232,16 @@ export async function withAcademicProvider<T>(
 
   const runOne = async (provider: AcademicProvider, budgetMs: number, hedgeAbort?: AbortController, isPrimary = false) => {
     const parentSignal = hedgeAbort ? AbortSignal.any([phase, hedgeAbort.signal]) : phase;
-    const singleGateways = availableProviders.length === 1 && provider.id === "savegate";
-    const stepLimit = singleGateways
-      ? Math.max(provider.modelSettings.timeout.stepMs, 8500)
-      : !isPrimary && provider.id === "savegate"
-        ? Math.min(provider.modelSettings.timeout.stepMs, 5500)
-        : provider.modelSettings.timeout.stepMs;
-    const attempt = modelDeadline(Math.min(stepTimeoutMs ?? stepLimit, budgetMs), parentSignal);
-    const attemptProvider = stepTimeoutMs === undefined ? provider : {
+    const savegate = provider.id === "savegate" || provider.id === "savegate-fast";
+    const defaultLimit = provider.modelSettings.timeout.stepMs;
+    // A phase budget cannot override the gateway's individual deadline.
+    const gatewayLimit = !isPrimary ? Math.min(defaultLimit, 5500) : defaultLimit;
+    const stepLimit = savegate ? Math.min(stepTimeoutMs ?? Infinity, gatewayLimit) : (stepTimeoutMs ?? defaultLimit);
+    const budget = Math.max(1, Math.floor(Math.min(stepLimit, budgetMs)));
+    const attempt = modelDeadline(budget, parentSignal);
+    const attemptProvider = {
       ...provider,
-      modelSettings: { ...provider.modelSettings, timeout: { stepMs: stepTimeoutMs } },
+      modelSettings: { ...provider.modelSettings, timeout: { stepMs: budget } },
     };
     const start = performance.now();
     try {

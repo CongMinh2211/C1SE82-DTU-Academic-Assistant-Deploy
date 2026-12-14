@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { Agent } from "@mastra/core/agent";
 import { z } from "zod";
-import { withAcademicProvider } from "../rag/model";
+import { setTimeout as delay } from "node:timers/promises";
+import { modelDeadline, withAcademicProvider } from "../rag/model";
 
 // Máy chủ giả lập lỗi nhà cung cấp chính; xác nhận nhà cung cấp dự phòng được gọi.
 test("nhà cung cấp dự phòng được thử khi nguồn chính trả lỗi hoặc hết thời gian", async () => {
@@ -97,4 +98,22 @@ test("nhà cung cấp dự phòng được thử khi nguồn chính trả lỗi 
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+test("the draft phase budget does not override the SaveGate fallback deadline", async () => {
+  const model = { id: "custom/test" as const, url: "http://127.0.0.1:1", apiKey: "test", api: "chat" as const };
+  const tested: number[] = [];
+  const result = await withAcademicProvider("ai", "draft_deadline_fixture", modelDeadline(3000), async (provider, signal) => {
+    if (provider.id === "primary") throw Object.assign(new Error("unauthorized"), { statusCode: 401 });
+    if (provider.id === "reserve") return "verified fallback";
+    tested.push(provider.modelSettings.timeout.stepMs);
+    await delay(1200, undefined, { signal });
+    return "slow gateway";
+  }, [
+    { id: "primary", model, maxRetries: 0, modelSettings: { timeout: { stepMs: 200 } } },
+    { id: "savegate", model, maxRetries: 0, modelSettings: { timeout: { stepMs: 150 } } },
+    { id: "reserve", model, maxRetries: 0, modelSettings: { timeout: { stepMs: 200 } } },
+  ], 2500);
+  assert.deepEqual(tested, [150]);
+  assert.equal(result, "verified fallback");
 });

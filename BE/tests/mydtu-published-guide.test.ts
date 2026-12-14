@@ -25,8 +25,11 @@ test("published older guide with unknown validity keeps actual source text and a
   assert.match(evidence[0]?.scope ?? "", /2021.*có thể đã thay đổi/);
   assert.equal(evidence[0]?.page, 24);
   assert.deepEqual(evidence.map(item => item.page), [24, 25, 26, 27]);
+  assert.equal(evidence[3].figureText, undefined);
+  database.prepare("UPDATE revisions SET sha256=? WHERE id=?").run("d1363edab387872a172252ef7369063f91db3c636dcd54a7ecb755d24b7f398c", "guide-v1");
   const withYear = await mydtuGuideEvidence("Hướng dẫn đăng ký môn myDTU học kỳ II năm học 2026–2027");
   assert.deepEqual(withYear.map(item => item.page), [24, 25, 26, 27]);
+  assert.match(withYear[3].text, /DANH SÁCH LỚP ĐÃ ĐĂNG KÝ THÀNH CÔNG/);
 });
 test("a condition on the next page remains a separate citation with its own chunk", async () => {
   const text = "Điều kiện riêng cho một chương trình nằm ở trang tiếp theo.";

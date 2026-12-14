@@ -7,6 +7,13 @@ import { isEnglish } from "./dialogue";
 import type { Answer } from "./answer";
 import type { Evidence } from "./retrieve";
 
+// Transcribed from the screenshot in this edition of the training office PDF.
+const registrationFigure = {
+  sha256: "d1363edab387872a172252ef7369063f91db3c636dcd54a7ecb755d24b7f398c",
+  page: 27,
+  text: "Đăng ký Lớp — DANH SÁCH LỚP ĐÃ ĐĂNG KÝ THÀNH CÔNG",
+};
+
 // Các trang được đối chiếu với PDF gốc, không gán trang nếu nguồn chưa xuất bản.
 export function guidePage(question: string) {
   // Chuẩn hóa chữ có dấu để nhận diện các cách gõ tương tự của sinh viên.
@@ -111,8 +118,9 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
     effective_from?: string | null;
     effective_until?: string | null;
     scope_key?: string | null;
+    sha256: string;
   }>(
-    `SELECT c.id,c.document_id,c.revision_id,c.page,c.page_end,c.section,c.text,r.title_snapshot title,r.scope_snapshot scope,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM chunks c JOIN revisions r ON r.id=c.revision_id JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id WHERE d.deleted_at IS NULL AND r.status='published' AND r.title_snapshot=? AND c.page=? ORDER BY length(c.text) DESC LIMIT 1`,
+    `SELECT c.id,c.document_id,c.revision_id,c.page,c.page_end,c.section,c.text,r.title_snapshot title,r.scope_snapshot scope,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.sha256 FROM chunks c JOIN revisions r ON r.id=c.revision_id JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id WHERE d.deleted_at IS NULL AND r.status='published' AND r.title_snapshot=? AND c.page=? ORDER BY length(c.text) DESC LIMIT 1`,
     "Hướng dẫn sử dụng myDTU cho sinh viên - 2021",
     target.page,
   );
@@ -139,13 +147,15 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
   }];
   if ("endPage" in target && target.endPage) {
     const pages = await rows<typeof source>(
-      `SELECT c.id,c.document_id,c.revision_id,c.page,c.page_end,c.section,c.text,r.title_snapshot title,r.scope_snapshot scope,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM chunks c JOIN revisions r ON r.id=c.revision_id JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id WHERE d.deleted_at IS NULL AND r.status='published' AND r.id=? AND c.page>? AND c.page<=? ORDER BY c.page,length(c.text) DESC`,
+      `SELECT c.id,c.document_id,c.revision_id,c.page,c.page_end,c.section,c.text,r.title_snapshot title,r.scope_snapshot scope,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.sha256 FROM chunks c JOIN revisions r ON r.id=c.revision_id JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id WHERE d.deleted_at IS NULL AND r.status='published' AND r.id=? AND c.page>? AND c.page<=? ORDER BY c.page,length(c.text) DESC`,
       source.revision_id, source.page, target.endPage,
     );
     const seenPages = new Set<number>();
     for (const next of pages) {
       if (seenPages.has(next.page)) continue;
       seenPages.add(next.page);
+      const figureText = next.page === registrationFigure.page && next.sha256.toLowerCase() === registrationFigure.sha256
+        ? registrationFigure.text : undefined;
       results.push({
         id: `M${next.page}`,
         chunkId: next.id,
@@ -157,7 +167,8 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
         page: next.page,
         pageEnd: next.page,
         section: next.section,
-        text: next.text,
+        text: figureText ? next.text + "\n" + figureText : next.text,
+        figureText,
         scope: `${next.scope} [Hướng dẫn năm 2021; giao diện hiện tại có thể đã thay đổi, chưa xác nhận các thao tác vẫn giống hệt.]`,
         score: 0.055,
         ...(next.issued_on ? { issuedOn: next.issued_on } : {}),

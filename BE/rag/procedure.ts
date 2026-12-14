@@ -73,13 +73,17 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
   const expanded = selected.flatMap(page => {
     const chunkId = byPage.get(page.page);
     if (!chunkId) return [];
+    const figure = sameRevision.find(item => item.page === page.page && item.figureText)?.figureText;
     return [{
       ...anchor, id: `J${page.page}`, chunkId, page: page.page, pageEnd: page.page,
-      text: page.text, section: "", matchedText: undefined,
+      text: figure ? page.text + "\n" + figure : page.text, figureText: figure, section: "", matchedText: undefined,
     }];
   });
   const used = new Set(expanded.map(page => page.page));
-  return [...expanded, ...evidence.filter(item => item.revisionId !== anchor.revisionId || !used.has(item.page))];
+  const remaining = evidence.filter(item => item.revisionId !== anchor.revisionId || !used.has(item.page));
+  // Keep one official companion source in the draft window, after the PDF steps.
+  const companion = remaining.find(item => item.sourceTier === "official" && item.chunkId.startsWith("curated:"));
+  return companion ? [...expanded, companion, ...remaining.filter(item => item !== companion)] : [...expanded, ...remaining];
 }
 
 // Keep neighboring pages separate so conditions and exceptions cite the page
