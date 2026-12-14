@@ -52,7 +52,10 @@ export default async function SharedConversation({ params }: {
           <Link href="/" className="share-brand" aria-label="DTU Academic Assistant - Trang chủ">
             <Image src={assets.logo} alt="Đại học Duy Tân" width={120} height={36} unoptimized />
             <span className="share-brand-divider" aria-hidden="true" />
-            <span className="share-brand-text">DTU <strong>Academic Assistant</strong></span>
+            <span className="share-brand-text">
+              <strong>DTU Academic Assistant</strong>
+              <small>Trợ lý học vụ Đại học Duy Tân</small>
+            </span>
           </Link>
           <div className="share-header-actions">
             {snapshot && <CopyShareLinkButton />}
@@ -88,7 +91,9 @@ export default async function SharedConversation({ params }: {
                     <div className="share-message-body">
                       <div className="share-message-label">
                         <div className="share-message-author">
-                          <span className="share-avatar" aria-hidden="true">DTU</span>
+                          <span className="share-avatar" aria-hidden="true">
+                            <Image src={assets.logo} alt="DTU" width={54} height={22} unoptimized />
+                          </span>
                           <strong>Trợ lý học vụ DTU</strong>
                         </div>
                         <CopyMessageButton text={m.content.normalize("NFC")} />
