@@ -1282,6 +1282,15 @@ export async function groundAnswer(
     sourceTier, issuedOn, effectiveFrom, effectiveUntil,
   }));
   const followUp = previousAnswerIntent(question);
+  const presentation = procedureContinuation(question) && isProcedure
+      ? "Answer the next action(s) after the exact step in the latest user turn. Use earlier turns to resolve the workflow. Cite the precise page for each next action. Skip earlier steps unless needed to identify the action."
+      : isProcedure
+      ? "For an end-to-end procedure, read the adjacent pages in order. Include each mandatory documented action through the requested endpoint when giving instructions, including any confirmation or activation. For navigation, give the exact parent menu → submenu and the location of any requested list or status shown in the guide. Cite a page containing a list or success indicator separately from the menu page. Use a relevant official help source as evidence for the same workflow when it explicitly documents the requested confirmation. Keep the steps in source order and distinguish browser pages, inboxes and confirmation screens. If the same button label appears on different screens, describe both with their screen names and separate their effects. Preserve the final submit action and use only that workflow’s evidence for its success indicator. Cite each step to its own page."
+      : followUp === "example"
+      ? "Give a short labeled hypothetical example that applies only conditions stated in the evidence. Do not present invented details as DTU policy or a student's real outcome."
+      : followUp === "explanation"
+        ? "Explain what the criteria mean in practical terms, how to distinguish them, and how the student can check them. Do not repeat the previous wording."
+        : undefined;
   const payload = JSON.stringify({
     currentDate: universityDate(),
     currentTimezone: "Asia/Ho_Chi_Minh",
@@ -1289,15 +1298,7 @@ export async function groundAnswer(
     question,
     resolvedQuestion: contextQuestion,
     inferredContext: options.context,
-    presentation: procedureContinuation(question) && isProcedure
-      ? "Answer the next action(s) after the exact step in the latest user turn. Use earlier turns to resolve the workflow. Cite the precise page for each next action. Skip earlier steps unless needed to identify the action."
-      : isProcedure
-      ? "For an end-to-end procedure, read the adjacent pages in order. Include every documented action through the requested endpoint, including any confirmation or activation. For navigation, give the exact parent menu → submenu and the location of any requested list or status shown in the guide. Cite a page containing a list or success indicator separately from the menu page. Use a relevant official help source as evidence for the same workflow when it explicitly documents the requested confirmation. Keep the steps in source order and distinguish browser pages, inboxes and confirmation screens. If the same button label appears on different screens, describe both with their screen names and separate their effects. Preserve the final submit action and use only that workflow’s evidence for its success indicator. Cite each step to its own page."
-      : followUp === "example"
-      ? "Give a short labeled hypothetical example that applies only conditions stated in the evidence. Do not present invented details as DTU policy or a student's real outcome."
-      : followUp === "explanation"
-        ? "Explain what the criteria mean in practical terms, how to distinguish them, and how the student can check them. Do not repeat the previous wording."
-        : undefined,
+    presentation,
     memory: conversationMemory(history, question),
     clarificationPolicy: "Lead with the supported result, explain the reason and relevant exceptions briefly. Scope metadata is descriptive context, not evidence: cite page text containing each fact, not a different page. Check adjacent passages for exceptions affecting the student's known programme and state them explicitly. For a requested procedure, prioritize actual interface actions in order; label old guides and do not claim the current interface is identical. Use the latest user changes. Ask one question only if missing detail prevents a useful conditional answer. Treat previous assistant replies as context, not evidence.",
     EVIDENCE: modelEvidence,
@@ -1347,6 +1348,11 @@ export async function groundAnswer(
           for (const ref of claim.evidence) {
             const stripped = ref.sourceId.trim().replace(/^\[+|\]+$/g, "");
             ref.sourceId = validIds.get(stripped.toLowerCase()) ?? stripped;
+            if (isProcedure && ref.quote && !restoreEvidenceQuote(ref.quote, windows.get(ref.sourceId) ?? "")) {
+              // Let the server recover the selected page verbatim; semantic verification still runs.
+              ref.quote = undefined;
+              ref.passage = true;
+            }
           }
         }
       }
@@ -1459,6 +1465,7 @@ export async function groundAnswer(
                 question,
                 resolvedQuestion: contextQuestion,
                 EVIDENCE: modelEvidence,
+                presentation,
                 rejectedDraft: draft || null,
                 validationErrors: errors,
                 allowedSourceIds: selectedEvidence.map((source) => source.id),
@@ -1512,6 +1519,7 @@ export async function groundAnswer(
                 question,
                 resolvedQuestion: contextQuestion,
                 EVIDENCE: modelEvidence,
+                presentation,
                 rejectedDraft: draft,
                 verification: checked.object,
                 repair:

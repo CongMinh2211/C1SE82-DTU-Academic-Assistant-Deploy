@@ -45,16 +45,25 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
   if (!pages?.length) return evidence;
   const key = normalize(question);
   const action = continuation && /\b(?:sau khi|after) (?:(?:bam|nhan|chon|click(?:ing)?|i) )?(.+?)(?:\s+(?:thi|lam gi|what|can|tiep theo)\b|[?.!]|$)/.exec(key)?.[1]?.trim();
-  const terms = [...new Set(key.split(/[^\p{L}\p{N}]+/u).filter(word => word.length >= 4))];
+  const tokens = key.match(/[a-z0-9]+/g) ?? [];
+  const terms = [...new Set(tokens.filter(word => word.length >= 3))];
+  const pairs = [...new Set(tokens.slice(0, -1).map((word, i) => word + " " + tokens[i + 1])
+    .filter(pair => pair.split(" ").every(word => word.length >= 3)))];
   const score = (text: string) => {
-    const key = normalize(text);
-    return terms.filter(word => key.includes(word)).length;
+    const key = " " + normalize(text).replace(/[^a-z0-9]+/g, " ").trim() + " ";
+    return terms.filter(word => key.includes(" " + word + " ")).length
+      + 3 * pairs.filter(pair => key.includes(" " + pair + " ")).length;
   };
   // For a complete workflow prefer its first instruction; a continuation
   // instead starts at the matching action and keeps the pages that follow it.
   const related = pages.filter(page => score(page.text) > 0);
   const maxScore = Math.max(...related.map(page => score(page.text)));
+  const headingScore = (text: string) => Math.max(0, ...text.split(/\r?\n/)
+    .filter(line => /^\s*(?:[IVX]+\.\s*)?\d+\.\s*[^\d]/i.test(line) && !/\.{3,}/.test(line))
+    .map(score));
+  const heading = [...related].sort((a, b) => headingScore(b.text) - headingScore(a.text))[0];
   const start = (!continuation && indexedSection && pages.find(page => page.page === indexedSection.page)) ||
+    (!continuation && heading && headingScore(heading.text) >= 5 && heading) ||
     (!continuation && related.find(page => /\b(?:buoc|step)\s*1\b/.test(normalize(page.text)) && score(page.text) >= maxScore - 2)) ||
     (continuation && action && related.find(page => normalize(page.text).replace(/\s+/g, " ").includes(action))) ||
     (continuation && related.find(page => score(page.text) === maxScore)) ||
@@ -81,9 +90,9 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
   });
   const used = new Set(expanded.map(page => page.page));
   const remaining = evidence.filter(item => item.revisionId !== anchor.revisionId || !used.has(item.page));
-  // Keep one official companion source in the draft window, after the PDF steps.
+  // Keep the companion before long trailing PDF pages can exhaust the model window.
   const companion = remaining.find(item => item.sourceTier === "official" && item.chunkId.startsWith("curated:"));
-  return companion ? [...expanded, companion, ...remaining.filter(item => item !== companion)] : [...expanded, ...remaining];
+  return companion ? [...expanded.slice(0, 2), companion, ...expanded.slice(2), ...remaining.filter(item => item !== companion)] : [...expanded, ...remaining];
 }
 
 // Keep neighboring pages separate so conditions and exceptions cite the page
