@@ -73,3 +73,24 @@ test("câu hỏi ngắn về cơ sở Quang Trung có chỉ đường", () => {
   assert.match(answer.content, /google\.com\/maps\/dir/);
   assert.equal(campusAnswer("lịch học cơ sở 03 Quang Trung"), null);
 });
+
+test("mỗi cơ sở có địa chỉ rõ đều có bản đồ đúng điểm đến", () => {
+  const cases = [
+    ["cơ sở Hòa Khánh", "120 Hoàng Minh Thảo"],
+    ["cơ sở 120 HMT", "120 Hoàng Minh Thảo"],
+    ["cơ sở 254 NVL", "254 Nguyễn Văn Linh"],
+    ["cơ sở 209 Phan Thanh", "209 Phan Thanh"],
+    ["cơ sở 137 NVL", "137 Nguyễn Văn Linh"],
+    ["cơ sở 03 Quang Trung", "03 Quang Trung"],
+    ["địa chỉ Ban Đào tạo", "K7/25 Quang Trung"],
+  ];
+  for (const [question, address] of cases) {
+    const answer = campusAnswer(question);
+    assert.equal(answer?.status, "answered", question);
+    const link = answer!.content.match(/https:\/\/www\.google\.com\/maps\/\S+/)?.[0];
+    assert.ok(link, question);
+    assert.match(new URL(link).searchParams.get("destination")!, new RegExp(address));
+    assert.ok(answer!.citations.length, question);
+  }
+  assert.equal(campusAnswer("lịch học cơ sở Hòa Khánh"), null);
+});

@@ -45,7 +45,7 @@ export function campusAnswer(question: string, history: CampusTurn[] = []): Answ
     };
   }
   let matches = findCampuses(q);
-  const standaloneAddress = matches.length === 1 && /^(?:(?:co so|co so truong|truong)\s+)?(?:254 nguyen van linh|209 phan thanh|137 nguyen van linh|120 hoang minh thao|03 quang trung|3 quang trung|k7\/25 quang trung|k7 25 quang trung)[?.! ]*$/.test(q.trim());
+  const standaloneAddress = matches.length === 1 && /^(?:(?:co so|co so truong|truong)\s+)?(?:254 nguyen van linh|209 phan thanh|137 nguyen van linh|120 hoang minh thao|hoa khanh|03 quang trung|3 quang trung|k7\/25 quang trung|k7 25 quang trung)[?.! ]*$/.test(q.trim());
   const asksWhere = /\b(o dau|nam o dau)\b/.test(q) && (matches.length > 0 || /\bco so\b/.test(q));
   const intent = /\b(chi duong|duong di|duong den|duong toi|di den|di sao|di nhu the nao|tim duong|dia chi|ban do|map|lien he|so dien thoai|hotline)\b/.test(q) || asksWhere || standaloneAddress || (history.length > 0 && /^(?:nguyen van linh|phan thanh)[?.! ]*$/.test(q.trim()));
   if (!intent) return null;
