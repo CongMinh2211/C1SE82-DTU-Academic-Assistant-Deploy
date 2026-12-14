@@ -48,3 +48,22 @@ test("chuyển sang dựng ảnh OCR nếu kiểm tra ảnh của trang bị l�
   assert.equal(pages[0].ocr, true);
   assert.match(pages[0].text, /Chữ OCR từ ảnh trang 7/);
 });
+
+test("giữ số trang trắng và từ chối trang có nét chưa nhận dạng", async () => {
+  const { createCanvas } = await import("@napi-rs/canvas");
+  const canvas = createCanvas(100, 100);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "white";
+  context.fillRect(0, 0, 100, 100);
+  const blank = canvas.toBuffer("image/png");
+  context.fillStyle = "black";
+  context.fillRect(50, 50, 1, 1);
+  const marked = canvas.toBuffer("image/png");
+  const parser = (image: Uint8Array) => ({
+    getText: async () => ({ total: 1, pages: [{ num: 4, text: "" }] }),
+    getImage: async () => ({ pages: [] }),
+    getScreenshot: async () => ({ pages: [{ data: image }] }),
+  });
+  assert.deepEqual(await extractPdfPages(parser(blank) as never, async () => ""), [{ page: 4, text: "" }]);
+  await assert.rejects(extractPdfPages(parser(marked) as never, async () => ""), /trang 4/);
+});

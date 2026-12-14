@@ -20,12 +20,14 @@ import { RevisionPreview } from "@/features/documents/components/revision-previe
 
 export function IndexingStatus() {
   // Tự tải lại danh sách job và số liệu tổng hợp mỗi ba giây khi màn hình còn mở.
+  const [filter, setFilter] = useState(""),
+    [busy, setBusy] = useState("");
   const r = useResource<
       (JobRecord & {
         active_revision: string | null;
         revision_status: string;
       })[]
-    >("admin/jobs", 3000),
+    >(filter ? `admin/jobs?status=${encodeURIComponent(filter)}` : "admin/jobs", 3000),
     summary = useResource<{
       queued: number;
       running: number;
@@ -33,8 +35,6 @@ export function IndexingStatus() {
       completedToday: number;
     }>("admin/jobs-summary", 3000),
     { notify, showModal } = useApp();
-  const [filter, setFilter] = useState(""),
-    [busy, setBusy] = useState("");
   // Mỗi phiên bản chỉ hiển thị job đầu tiên trong thứ tự API trả về.
   const jobs = (r.data || []).filter(
       (job, index, all) =>
@@ -103,7 +103,7 @@ export function IndexingStatus() {
           </Select>
         </label>
         <small className="muted">
-          Hiển thị tác vụ mới nhất của từng phiên bản trong 100 tác vụ gần đây.
+          Hiển thị tối đa 100 tác vụ mới nhất phù hợp với trạng thái đã chọn.
         </small>
       </div>
       <ResourceState {...r} retry={r.refresh} />

@@ -55,6 +55,26 @@ function withTimeout<T>(task: Promise<T>, ms: number, message: string): Promise<
   });
 }
 
+// Chỉ chấp nhận trang trắng khi mọi điểm ảnh gần trắng và ảnh giải mã được.
+async function isBlankPage(image: Uint8Array): Promise<boolean> {
+  try {
+    const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+    const decoded = await loadImage(Buffer.from(image));
+    const canvas = createCanvas(decoded.width, decoded.height);
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, decoded.width, decoded.height);
+    context.drawImage(decoded, 0, 0);
+    const pixels = context.getImageData(0, 0, decoded.width, decoded.height).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] < 250 || pixels[i + 1] < 250 || pixels[i + 2] < 250) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Chỉ OCR trang thiếu chữ hoặc chứa ảnh lớn; giữ số trang PDF thật để dẫn nguồn.
 export async function extractPdfPages(parser: Parser, recognize = recognizeImage): Promise<SourcePage[]> {
   const result = await parser.getText();
@@ -90,7 +110,13 @@ export async function extractPdfPages(parser: Parser, recognize = recognizeImage
     if (!rendered.pages[0]?.data?.length) throw new Error(`Không thể đọc ảnh trang ${page.num}.`);
     const scanned = await recognize(rendered.pages[0].data);
     // Tránh bỏ sót chữ nằm trong hình khi trang đã có một phần văn bản gốc.
-    if (!scanned && original.length < 25) throw new Error(`Không nhận diện được nội dung trang ${page.num}; cần kiểm tra bản gốc.`);
+    if (!scanned && original.length < 25) {
+      if (await isBlankPage(rendered.pages[0].data)) {
+        pages.push({ page: page.num, text: "" });
+        continue;
+      }
+      throw new Error(`Không nhận diện được nội dung trang ${page.num}; cần kiểm tra bản gốc.`);
+    }
     // Giữ cả chữ gốc và chữ nhận dạng; đánh dấu OCR để người đọc đối chiếu với PDF.
     const text = original && scanned ? `${original}\n\n[Nội dung nhận diện từ ảnh - cần đối chiếu bản gốc]\n${scanned}` : original || scanned;
     pages.push({ page: page.num, text: pdfMarkdown(text), ocr: Boolean(scanned) });

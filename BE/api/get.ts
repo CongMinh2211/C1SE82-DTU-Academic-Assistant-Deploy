@@ -362,8 +362,12 @@ export const getResource = async (request: Request) => {
     if (path[1] === "jobs") {
       const { recoverQueuedJobs } = await import("@/server/cloud-index");
       await recoverQueuedJobs();
+      const status = new URL(request.url).searchParams.get("status") || "";
+      if (status && !["queued", "running", "failed", "done"].includes(status))
+        throw new HttpError(400, "Trạng thái tác vụ không hợp lệ.");
       return await rows(
-        "SELECT j.*,d.id document_id,d.title,d.active_revision,r.version,r.status revision_status FROM jobs j JOIN revisions r ON r.id=j.revision_id JOIN documents d ON d.id=r.document_id WHERE d.deleted_at IS NULL ORDER BY j.created_at DESC,j.id DESC LIMIT 100",
+        `SELECT j.*,d.id document_id,d.title,d.active_revision,r.version,r.status revision_status FROM jobs j JOIN revisions r ON r.id=j.revision_id JOIN documents d ON d.id=r.document_id WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM jobs newer WHERE newer.revision_id=j.revision_id AND (newer.created_at>j.created_at OR (newer.created_at=j.created_at AND newer.id>j.id))) ${status ? "AND j.status=?" : ""} ORDER BY j.created_at DESC,j.id DESC LIMIT 100`,
+        ...(status ? [status] : []),
       );
     }
     if (path[1] === "ai-quality") {
