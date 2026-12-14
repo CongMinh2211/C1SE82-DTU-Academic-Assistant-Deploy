@@ -24,14 +24,11 @@ import { Sources } from "@/features/chat/components/sources";
 export function ChatPage() {
   // Tạo vùng chat theo hội thoại hoặc câu hỏi được chuyển từ trang khác.
   const params = useSearchParams();
-  const [web, setWeb] = useState(true);
   const [voiceMode, setVoiceMode] = useState(false);
   const [voiceRequestId, setVoiceRequestId] = useState<string | null>(null);
   return (
     <ChatView
       key={`${params.get("c") || "new"}:${params.get("q") || ""}`}
-      web={web}
-      onWebChange={setWeb}
       voiceMode={voiceMode}
       onVoiceModeChange={setVoiceMode}
       voiceRequestId={voiceRequestId}
@@ -41,12 +38,8 @@ export function ChatPage() {
 }
 
 function ChatView({
-  web,
-  onWebChange,
   voiceMode, onVoiceModeChange, voiceRequestId, onVoiceRequest,
 }: {
-  web: boolean;
-  onWebChange: (value: boolean) => void;
   voiceMode: boolean; onVoiceModeChange: (value: boolean) => void;
   voiceRequestId: string | null; onVoiceRequest: (id: string | null) => void;
 }) {
@@ -78,7 +71,7 @@ function ChatView({
     exportChat,
     setSourceMessageId,
     setSourceReveal,
-  } = useChatController(web, voiceMode, onVoiceRequest);
+  } = useChatController(voiceMode, onVoiceRequest);
   function editDraft(value: string) {
     setInput(value);
     try { sessionStorage.setItem(draftKey, value); } catch {}
@@ -235,8 +228,6 @@ function ChatView({
             setInput={editDraft}
             send={send}
             busy={busy}
-            web={web}
-            onWebChange={onWebChange}
             voiceMode={voiceMode}
           />
         </Card>

@@ -25,7 +25,7 @@ function subscribeDraft(callback: () => void) {
 }
 const emptyDraft = () => "";
 // Quản lý bản nháp, trạng thái gửi câu hỏi, lịch sử và thao tác xem nguồn trên màn hình chat.
-export function useChatController(web: boolean, voiceMode = false, onVoiceRequest?: (id: string | null) => void) {
+export function useChatController(voiceMode = false, onVoiceRequest?: (id: string | null) => void) {
   const params = useSearchParams(),
     router = useRouter(),
     { notify, user, showModal, closeModal } = useApp();
@@ -187,7 +187,7 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
             question,
             ...(cid ? { conversationId: cid } : {}),
             requestId: attempt.current.id,
-            useWeb: web,
+            useWeb: true,
             documentOnly: false,
             background: !voiceMode,
           }),
@@ -225,7 +225,7 @@ export function useChatController(web: boolean, voiceMode = false, onVoiceReques
         }
       }
     },
-    [cid, web, voiceMode, onVoiceRequest, router, draftKey, setInput, setData, processing, user?.id],
+    [cid, voiceMode, onVoiceRequest, router, draftKey, setInput, setData, processing, user?.id],
   );
   useEffect(() => {
     if (cid || q || !user?.id || inFlight.current) return;

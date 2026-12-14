@@ -12,13 +12,11 @@ export function ChatComposer({
   setInput,
   send,
   busy,
-  web,
-  onWebChange,
   voiceMode = false,
 }: Pick<
   ChatController,
   "input" | "textarea" | "setInput" | "send" | "busy"
-> & { web: boolean; onWebChange: (value: boolean) => void; voiceMode?: boolean }) {
+> & { voiceMode?: boolean }) {
   const { language } = useApp();
   const copy = studentCopy[language];
   // Giao diện nhận nội dung; controller chịu trách nhiệm gọi API và quản lý trạng thái.
@@ -69,22 +67,12 @@ export function ChatComposer({
           </Button>
         </form>
       </div>
-      <div className="composer-meta">
-        {busy && <span role="status" className="composer-wait-status">{copy.waitDesc}</span>}
-        <label className="web-toggle">
-          <input
-            type="checkbox"
-            checked={web}
-            // Báo cho controller biết người dùng có cho phép tìm thêm nguồn web.
-            onChange={(e) => onWebChange(e.target.checked)}
-            disabled={busy}
-          />{" "}
-          {copy.web}
-        </label>
-        <small className="input-counter" aria-live="off">
-          {input.length > 2000 ? `${input.length}/2500` : ""}
-        </small>
-      </div>
+      {(busy || input.length > 2000) && (
+        <div className="composer-meta">
+          {busy && <span role="status" className="composer-wait-status">{copy.waitDesc}</span>}
+          {input.length > 2000 && <small className="input-counter" aria-live="off">{input.length}/2500</small>}
+        </div>
+      )}
     </div>
   );
 }

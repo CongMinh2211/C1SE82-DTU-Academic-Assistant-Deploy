@@ -33,19 +33,6 @@
 .message-list:empty {
   display: none;
 }
-.web-toggle {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  font-size: 13px;
-  line-height: 20px;
-}
-.web-toggle input {
-  accent-color: #1d4ed8;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
 .form-error,
 .resource-error {
   color: #b3263e;
@@ -3353,17 +3340,6 @@ textarea:focus,
   flex-wrap: wrap;
   gap: 8px 16px;
   margin-top: 12px;
-}
-.web-toggle {
-  font-size: 12px;
-  color: var(--muted);
-  cursor: pointer;
-  min-height: 24px;
-  gap: 8px;
-}
-.web-toggle input {
-  width: 15px;
-  height: 15px;
 }
 .keyboard-hint {
   margin-left: auto;
