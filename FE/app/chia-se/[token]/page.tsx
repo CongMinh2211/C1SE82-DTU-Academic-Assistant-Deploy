@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import assets from "@/lib/figma-assets.json";
 import { readConversationShare } from "@/lib/server-api";
+import { AnswerMarkdown } from "@/features/chat/components/answer-markdown";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -17,15 +18,21 @@ function SharedContent({ content, citations, index }: {
   citations: { id: string; url?: string }[];
   index: number;
 }) {
-  return content.split(/(\[\d+\]|https:\/\/[^\s<>]+)/g).map((part, i) => {
-    const id = part.match(/^\[(\d+)\]$/)?.[1];
-    const url = part.replace(/[.,;!?]+$/, "");
-    if (id && citations.some((citation) => citation.id === id))
-      return <a className="share-inline-citation" href={`#share-source-${index}-${id}`} key={i} aria-label={`Xem nguồn ${id}`}>{part}</a>;
-    if (url.startsWith("https://") && citations.some((citation) => citation.url === url))
-      return <span key={i}><a href={url} target="_blank" rel="noopener noreferrer">{url}</a>{part.slice(url.length)}</span>;
-    return part;
-  });
+  const ids = new Set(citations.map(citation => citation.id));
+  const urls = new Set(citations.map(citation => citation.url));
+  return <AnswerMarkdown content={content.normalize("NFC")} inline={text =>
+    text.split(/(\[[^\]\n]+\]\(https:\/\/[^\s<>()]+\)|\[\d+\]|https:\/\/[^\s<>]+)/g).map((part, i) => {
+      const id = part.match(/^\[(\d+)\]$/)?.[1];
+      if (id && ids.has(id))
+        return <a className="share-inline-citation" href={`#share-source-${index}-${id}`} key={i} aria-label={`Xem nguồn ${id}`}>{part}</a>;
+
+      const markdown = part.match(/^\[([^\]\n]+)\]\((https:\/\/[^\s<>()]+)\)$/);
+      const url = markdown?.[2] ?? part.replace(/[.,;!?]+$/, "");
+      if (url.startsWith("https://") && urls.has(url))
+        return <span key={i}><a href={url} target="_blank" rel="noopener noreferrer">{markdown?.[1] ?? url}</a>{!markdown && part.slice(url.length)}</span>;
+      return part;
+    })
+  } />;
 }
 
 export default async function SharedConversation({ params }: {
@@ -60,7 +67,9 @@ export default async function SharedConversation({ params }: {
                   <div className="share-avatar" aria-hidden="true">{m.role === "user" ? "SV" : "✦"}</div>
                   <div className="share-message-body">
                     <div className="share-message-label"><strong>{m.role === "user" ? "Sinh viên" : "Trợ lý DTU"}</strong>{m.role !== "user" && <span>TRỢ LÝ HỌC VỤ</span>}</div>
-                    <div className="share-message-content"><SharedContent content={m.content} citations={m.citations} index={i} /></div>
+                    <div className="share-message-content">
+                      {m.role === "user" ? m.content.normalize("NFC") : <SharedContent content={m.content} citations={m.citations} index={i} />}
+                    </div>
                     {m.citations.length > 0 && (
                       <div className="share-sources" aria-label="Nguồn tham khảo">
                         <div className="share-sources-heading">Nguồn tham khảo <span>{m.citations.length}</span></div>

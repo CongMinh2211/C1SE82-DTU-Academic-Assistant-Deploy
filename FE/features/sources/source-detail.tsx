@@ -1,7 +1,7 @@
 // Mục đích file: Hiển thị chi tiết nguồn của câu trả lời và mở tài liệu tại trang được trích dẫn.
 "use client";
 import { ExcelSource } from "./excel-source";
-import { DocumentText } from "./document-text";
+import { DocumentText, splitDocumentText } from "./document-text";
 import { useSearchParams } from "next/navigation";
 import { routes } from "@/lib/routes";
 import { useResource, dateText } from "@/lib/api-client";
@@ -39,6 +39,15 @@ export function SourceDetail() {
       .map((p) => p.text)
       .join("\n\n")
       .trim() === c.quote.trim();
+  const sourceFile = !resource.data?.web && (faq
+    ? `/api/app/faq-source/${faq}/file`
+    : message && citationId ? `/api/app/sources/${message}/${citationId}/file` : null);
+  const pages = resource.data?.pages ?? [];
+  const quoteText = c?.quote.trim();
+  const quoteFromScan = !!quoteText && pages.some(page => {
+    const { readable, recognized } = splitDocumentText(page.text, page.ocr);
+    return recognized.includes(quoteText) && !readable.includes(quoteText);
+  });
   return (
     <>
       <Heading
@@ -80,10 +89,17 @@ export function SourceDetail() {
                   ? `Phiên bản ${c.version} • Văn bản trích từ tài liệu`
                   : `Phiên bản ${c.version} • Trang nguồn ${c.page}${c.pageEnd > c.page ? `–${c.pageEnd}` : ""}`}
             </p>
+            {sourceFile && (
+              <div className="source-original-action">
+                <a className="btn btn-outline" href={sourceFile + (wordSource || excelSource ? "" : `#page=${c.page}`)} target="_blank" rel="noreferrer">
+                  Mở tài liệu gốc ↗
+                </a>
+              </div>
+            )}
             {!quoteIsWholePage && (
               <>
                 <h3>Đoạn được trích dẫn</h3>
-                {excelSource ? <ExcelSource text={c.quote} /> : <DocumentText text={c.quote} quote />}
+                {excelSource ? <ExcelSource text={c.quote} /> : <DocumentText text={c.quote} quote scanned={quoteFromScan} />}
               </>
             )}
             <h3>
@@ -91,15 +107,14 @@ export function SourceDetail() {
                 ? "Nội dung nguồn được trích dẫn"
                 : "Nội dung trang nguồn"}
             </h3>
-            {resource.data?.pages.map((p) => (
+            {pages.map((p) => (
               <section key={p.page}>
                 {!resource.data?.web && (
                   <h4>
                     {excelSource ? "Nội dung bảng tính" : wordSource ? "Văn bản tài liệu" : `Trang nguồn ${p.page}`}
                   </h4>
                 )}
-                {p.ocr && <p>Trang có nội dung nhận diện từ ảnh; hãy đối chiếu bản gốc.</p>}
-                {excelSource ? <ExcelSource text={p.text} /> : <DocumentText text={p.text} />}
+                {excelSource ? <ExcelSource text={p.text} /> : <DocumentText text={p.text} scanned={p.ocr} />}
               </section>
             ))}
           </Card>
@@ -139,21 +154,6 @@ export function SourceDetail() {
                 rel="noreferrer"
               >
                 Mở website nguồn ↗
-              </a>
-            )}
-            {!resource.data?.web && (message || faq) && (
-              <a
-                className="btn btn-outline"
-                href={
-                  // Fragment #page giúp trình đọc PDF mở gần vị trí trích dẫn.
-                  faq
-                    ? `/api/app/faq-source/${faq}/file${wordSource || excelSource ? "" : `#page=${c.page}`}`
-                    : `/api/app/sources/${message}/${citationId}/file${wordSource || excelSource ? "" : `#page=${c.page}`}`
-                }
-                target="_blank"
-                rel="noreferrer"
-              >
-                Mở tài liệu gốc ↗
               </a>
             )}
             <p className="muted">

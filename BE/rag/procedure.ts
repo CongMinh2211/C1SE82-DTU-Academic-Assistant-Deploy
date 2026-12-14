@@ -85,7 +85,7 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
     const figure = sameRevision.find(item => item.page === page.page && item.figureText)?.figureText;
     return [{
       ...anchor, id: `J${page.page}`, chunkId, page: page.page, pageEnd: page.page,
-      text: figure ? page.text + "\n" + figure : page.text, figureText: figure, section: "", matchedText: undefined,
+      text: figure ? page.text + "\n\n[Chữ trong hình đã đối chiếu]\n" + figure : page.text, figureText: figure, section: "", matchedText: undefined,
     }];
   });
   const used = new Set(expanded.map(page => page.page));

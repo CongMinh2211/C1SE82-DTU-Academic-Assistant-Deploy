@@ -167,7 +167,7 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
         page: next.page,
         pageEnd: next.page,
         section: next.section,
-        text: figureText ? next.text + "\n" + figureText : next.text,
+        text: figureText ? next.text + "\n\n[Chữ trong hình đã đối chiếu]\n" + figureText : next.text,
         figureText,
         scope: `${next.scope} [Hướng dẫn năm 2021; giao diện hiện tại có thể đã thay đổi, chưa xác nhận các thao tác vẫn giống hệt.]`,
         score: 0.055,

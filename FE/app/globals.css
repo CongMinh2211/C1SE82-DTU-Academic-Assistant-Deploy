@@ -3882,6 +3882,11 @@ summary:focus-visible {
 .source-reading-card section > h4 {
   margin-bottom: 10px;
 }
+.source-original-action { align-self: flex-start; }
+.source-ocr { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.source-ocr > summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.source-ocr > p { margin: 10px 0; color: var(--muted); font-size: 13px; }
+.source-ocr > .source-page { margin: 0; }
 .source-context-card .web-source-meta {
   margin: 0;
 }
@@ -4353,6 +4358,12 @@ summary:focus-visible {
 .share-message-label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 9px; font-size: 14px; }
 .share-message-label span { color: #7690ab; font-size: 10px; font-weight: 700; letter-spacing: .07em; }
 .share-message-content { padding: 16px 18px; border-radius: 3px 14px 14px 14px; background: #f6f8fc; color: #263f60; font-size: 15px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.share-message-assistant .share-message-content { white-space: normal; }
+.share-message-content > :first-child { margin-top: 0; }
+.share-message-content > :last-child { margin-bottom: 0; }
+.share-message-content p { white-space: pre-line; }
+.share-message-content pre, .share-message-content .table-scroll { max-width: 100%; overflow-x: auto; }
+.share-message-content pre { white-space: pre; }
 .share-message-user .share-message-content { background: #edf4ff; color: #173f78; }
 .share-message-content a, .share-source a { color: #2857c9; text-decoration: underline; text-underline-offset: 3px; }
 .share-message-content .share-inline-citation { display: inline-block; margin: 0 2px; font-size: .85em; font-weight: 700; }
