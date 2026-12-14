@@ -27,6 +27,10 @@ export async function createConversationShare(id: string, owner: string) {
         id: c.id,
         title: c.title,
         page: c.page,
+        pageEnd: c.pageEnd && c.pageEnd > c.page ? c.pageEnd : undefined,
+        section: c.section?.trim() || undefined,
+        quote: c.quote?.trim() ? c.quote.trim().slice(0, 1200) : undefined,
+        scope: c.scope?.trim() || undefined,
         url: c.url?.startsWith("https://") ? c.url : undefined,
       })),
     })),
@@ -74,6 +78,10 @@ export async function readConversationShare(token: string) {
             id: string;
             title: string;
             page: number;
+            pageEnd?: number;
+            section?: string;
+            quote?: string;
+            scope?: string;
             url?: string;
           }[];
         }[];

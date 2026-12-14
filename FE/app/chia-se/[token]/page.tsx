@@ -102,20 +102,39 @@ export default async function SharedConversation({ params }: {
                             <span>Nguồn tham khảo ({m.citations.length})</span>
                           </div>
                           <div className="share-source-list">
-                            {m.citations.map((c) => (
-                              <div className="share-source" id={`share-source-${i}-${c.id}`} key={c.id}>
-                                <span className="share-source-number">{c.id}</span>
-                                <div className="share-source-info">
-                                  <strong>{c.title}</strong>
-                                  {c.page > 0 && <small>Trang {c.page}</small>}
+                            {m.citations.map((c) => {
+                              const pageLabel = c.page > 0
+                                ? c.pageEnd && c.pageEnd > c.page
+                                  ? `Trang ${c.page}–${c.pageEnd}`
+                                  : `Trang ${c.page}`
+                                : "";
+                              return (
+                                <div className="share-source" id={`share-source-${i}-${c.id}`} key={c.id}>
+                                  <div className="share-source-row">
+                                    <span className="share-source-number">{c.id}</span>
+                                    <div className="share-source-info">
+                                      <strong>{c.title}</strong>
+                                      <div className="share-source-meta">
+                                        {pageLabel && <span>{pageLabel}</span>}
+                                        {c.section && <span>{pageLabel ? " · " : ""}{c.section}</span>}
+                                      </div>
+                                    </div>
+                                    {c.url && (
+                                      <a className="share-source-link" href={c.url} target="_blank" rel="noopener noreferrer">
+                                        Mở tài liệu gốc ↗
+                                      </a>
+                                    )}
+                                  </div>
+                                  {(c.quote || c.scope) && (
+                                    <details className="share-source-details">
+                                      <summary>Xem trích đoạn nguồn</summary>
+                                      {c.quote && <blockquote className="share-source-quote">{c.quote}</blockquote>}
+                                      {c.scope && <p className="share-source-scope">Phạm vi: {c.scope}</p>}
+                                    </details>
+                                  )}
                                 </div>
-                                {c.url && (
-                                  <a className="share-source-link" href={c.url} target="_blank" rel="noopener noreferrer">
-                                    Mở nguồn ↗
-                                  </a>
-                                )}
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
                       )}
