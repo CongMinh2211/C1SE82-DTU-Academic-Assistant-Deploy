@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { tuitionFollowUp, explicitTopicShift, rewriteAcademicFollowUp, faqExplanationQuestion, standaloneAcademicLookup, asksForWebEvidence } from "../rag/context";
 import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/retrieve";
 
+import { matchesExplicitDocumentScope } from "../rag/source-scope";
 import { expandAcademicShorthand } from "../rag/academic-shorthand";
 import { conversationSummary } from "../rag/dialogue";
 import { reviewedCapstoneDefense, reviewedDtuAnswer, reviewedGraduationExamSchedule, reviewedRetake, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
@@ -49,6 +50,16 @@ test("Thông báo 1411 áp dụng điểm, xét vớt và lịch bảo vệ đú
   const schedule = reviewedThesisCase("Thông báo 1411 ghi khung thời gian bảo vệ KLTN/ĐATN đợt tháng 12/2026 bắt đầu và kết thúc ngày nào?", undefined, today);
   assert.match(schedule?.content ?? "", /20\/12\/2026 đến 23\/12\/2026.*không ghi riêng ngày bảo vệ KLTN/);
   assert.equal(schedule?.citations[0].page, 2);
+});
+
+test("a thesis follow-up keeps the notice round and uses the supplied GPA", () => {
+  const starter = "Thông báo 1411 – Kế hoạch tốt nghiệp tháng 12/2026. Điều kiện KLTN";
+  const question = "Ngành em cho chọn giữa thi và làm khóa luận, em GPA 3,10 và không nợ môn thì sao?";
+  assert.match(reviewedThesisCase(question, starter, "2026-12-15")?.content ?? "", /3,10.*chưa đạt mốc GPA 3,20/);
+  assert.equal(reviewedThesisCase(question, "Điều kiện học bổng", "2026-12-15"), null);
+  assert.equal(reviewedThesisCase(question + " Đợt tháng 9/2026", starter, "2026-12-15"), null);
+  assert.equal(matchesExplicitDocumentScope(starter, "Kế hoạch tốt nghiệp tháng 9/2026"), false);
+  assert.equal(matchesExplicitDocumentScope(starter, "Quy chế đào tạo trình độ đại học"), true);
 });
 
 test("lịch thi tốt nghiệp giữ giờ kế hoạch và cả hai ca trong phụ lục ban hành sau", async () => {

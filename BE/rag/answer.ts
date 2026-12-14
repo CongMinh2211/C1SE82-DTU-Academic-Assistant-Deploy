@@ -9,7 +9,7 @@ import { conversationMemory, extractActiveContext } from "./conversation-memory"
 import { conversionTableAnswer, publishedGradeTable } from "./grade-table";
 import { documentPages } from "./document-pages";
 import { matchesIntakeScope, retrieveFacets } from "./retrieval-plan";
-import { matchesExplicitDocumentScope } from "./source-scope";
+import { graduationRound, matchesExplicitDocumentScope } from "./source-scope";
 import { asksForExamSources, requestsCourseExam, resolveExamQuestion } from "./exam-query";
 
 import { normalize } from "./parser";
@@ -36,7 +36,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 
 import { answerLanguageForQuestion, responseLanguageLabel, type AnswerLanguage } from "./translate-answer";
-import { reviewedGraduationProgress, reviewedDtuAnswer, reviewedGradeEmail, reviewedRetake } from "./reviewed-dtu-answer";
+import { reviewedGraduationProgress, reviewedDtuAnswer, reviewedGradeEmail, reviewedRetake, reviewedThesisCase } from "./reviewed-dtu-answer";
 import { approvedFaqAnswer, currentFaqAnswer, eligibleFaqs, faqEvidence, faqQuestionKey, reviewedQuestionExamples } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -694,6 +694,14 @@ async function resolveAnswer(
     }
   }
   const stepQuestion = procedureQuestion(question, history);
+  const previousCitedTurn = history.at(-1);
+  const priorScope = previousCitedTurn && hasSubstantiveCitedReply(previousCitedTurn)
+    ? previousCitedTurn.citations?.find(citation => graduationRound(citation.title))?.title
+    : undefined;
+  if (priorScope && effectiveLanguage === "vi" && !writingTurn && !asksForWebEvidence(question) && previousQuestion) {
+    const result = reviewedThesisCase(question, priorScope + ". " + previousQuestion.content);
+    if (result) return result;
+  }
   const explanation = previousAnswerIntent(question);
   const explanationAnchor = explanation ? priorSubstantiveQuestion(history) : undefined;
   const latestCitedReply = explanationAnchor ? history.findLast(hasSubstantiveCitedReply) : undefined;
@@ -798,9 +806,19 @@ async function resolveAnswer(
   const drift = lostYear || cohorts.some(c => !resolvedCohorts.includes(c)) ||
     (planned?.relation === "update" && cohorts.length > 0 && resolvedCohorts.some(c => !cohorts.includes(c)));
   if (drift) contextQuestion = tuitionFollowUp(question, recent) || rewriteAcademicFollowUp(question, recent) || question;
+  const priorRound = priorScope && graduationRound(priorScope);
+  const inheritedRound = priorRound && followUpRelation && !writingTurn &&
+    /\btot nghiep\b/.test(normalize(contextQuestion + " " + (previousQuestion?.content ?? ""))) &&
+    !/\b(?:dot|thang) (?:thang )?\d{1,2}\b|\b20\d{2}\b/.test(normalize(question)) &&
+    !explicitSourceSearch ? priorRound : undefined;
+  if (inheritedRound && graduationRound(contextQuestion) !== inheritedRound) {
+    // The student's latest message did not change the graduation round.
+    contextQuestion = question + ". " + (previousQuestion?.content ?? "") + ". " + priorScope;
+  }
   const permittedCohorts = questionCohorts(contextQuestion);
   const searchQueries = drift ? [] : plan.searchQueries.filter(q =>
-    questionCohorts(q).every(cohort => permittedCohorts.includes(cohort)));
+    questionCohorts(q).every(cohort => permittedCohorts.includes(cohort)) &&
+    (!inheritedRound || matchesExplicitDocumentScope(contextQuestion, q)));
   if (!aiAgentActive && plan.mode === "lookup" && planned?.relation !== "compare" && searchQueries.length < 2) {
     const reviewed = currentFaqAnswer(contextQuestion, faqs, universityDate());
     if (reviewed) return reviewed;
@@ -1275,6 +1293,9 @@ export async function groundAnswer(
     contextQuestion = options.resolvedQuestion || question,
     webStatus = options.webStatus || "not_requested";
   signal?.throwIfAborted();
+  if (graduationRound(contextQuestion)) {
+    evidence = evidence.filter(source => matchesExplicitDocumentScope(contextQuestion, source.title));
+  }
   if (!evidence.length) {
     const diag = getRetrievalDiagnostics();
     recordRetrievalDiagnostics({ outcome: diag?.unpublishedMatches.length ? "unpublished_pending" : "no_matching_source" });

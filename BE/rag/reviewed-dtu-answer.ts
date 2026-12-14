@@ -396,8 +396,11 @@ export function reviewedThesisCase(question: string, previousQuestion?: string, 
   const key = faqQuestionKey(question);
   const prior = previousQuestion ? faqQuestionKey(previousQuestion) : "";
   const explicit = decemberNotice.test(key);
+  const asksAboutGpa = /\b(?:chuyen nganh|nganh)(?: (?:cua )?(?:em|minh|toi))? cho chon\b/.test(key) && thesisTopic.test(key) && /\bthi\b/.test(key)
+    && (/\b(?:dat|du|qua) moc gpa\b/.test(key) ||
+      /\b(?:gpa|diem tich luy) [0-4](?: [0-9]{1,3})?(?: va khong no (?:mon|hoc phan))? thi sao$/.test(key));
   const followsDecemberNotice = decemberNotice.test(prior) && thesisTopic.test(prior)
-    && /^(?:con|vay)(?: neu)?\b/.test(key) && !/\b(?:thong bao|quyet dinh|quy dinh|dot|thang|20\d{2})\b/.test(key);
+    && (asksAboutGpa || /^(?:con|vay)(?: neu)?\b/.test(key)) && !/\b(?:thong bao|quyet dinh|quy dinh|dot|thang|20\d{2})\b/.test(key);
   if ((!explicit && !followsDecemberNotice) || /\b(?:cao dang|thac si|tien si|capstone|moi nhat|thay the)\b/.test(key)) return null;
   if (/\b20(?!26)\d{2}\b|\bthang (?!12\b)\d{1,2}\b|\b(?:thong bao|quyet dinh|quy dinh) (?:so )?(?!1411\b)\d{2,5}\b/.test(key))
     return null;
@@ -411,9 +414,7 @@ export function reviewedThesisCase(question: string, previousQuestion?: string, 
 
   const text = normalize(question);
   const gpaText = /\b(?:gpa|diem tich luy)\s*(?:la\s+|[=:]\s*)?([0-4](?:[,.]\d{1,3})?)(?!\d|[,.]\d)/.exec(text)?.[1];
-  if (gpaText && /\b(?:chuyen nganh|nganh) cho chon\b/.test(key)
-      && /\b(?:dat|du|qua) moc gpa\b/.test(key) && thesisTopic.test(key)
-      && /\bthi\b/.test(key)) {
+  if (gpaText && asksAboutGpa && !/\b(?:so sanh|hay la|neu doi|tuong duong)\b/.test(key)) {
     const gpa = Number(gpaText.replace(",", "."));
     if (gpa > 4) return null;
     const value = gpa.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
