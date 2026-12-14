@@ -259,6 +259,21 @@ export const getResource = async (request: Request) => {
             ),
           }
         : await documentList();
+    if (path[1] === "revision" && path[2] && path[3] === "file") {
+      const revision = await row<{ raw_path: string; mime: string }>(
+        "SELECT r.raw_path,r.mime FROM revisions r JOIN documents d ON d.id=r.document_id WHERE r.id=? AND d.deleted_at IS NULL",
+        path[2],
+      );
+      if (!revision) throw new HttpError(404, "Không tìm thấy phiên bản tài liệu.");
+      return new Response(await openSource(revision.raw_path), {
+        headers: {
+          "Content-Type": revision.mime.startsWith("text/") ? `${revision.mime}; charset=utf-8` : revision.mime,
+          "Content-Disposition": "inline",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "sandbox",
+        },
+      });
+    }
     if (path[1] === "revision" && path[2]) {
       const revision = await row<{
         pages_json: string;

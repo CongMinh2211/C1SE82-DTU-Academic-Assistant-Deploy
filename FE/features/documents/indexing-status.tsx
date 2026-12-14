@@ -194,6 +194,14 @@ export function IndexingStatus() {
                 Xem nội dung
               </Button>
             )}
+            <a
+              className="btn btn-outline"
+              href={`/api/app/admin/revision/${encodeURIComponent(job.revision_id)}/file`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Mở tài liệu gốc ↗
+            </a>
             <ButtonLink
               href={`${routes.documents}?q=${encodeURIComponent(job.title)}`}
             >
