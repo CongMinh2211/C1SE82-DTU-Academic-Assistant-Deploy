@@ -29,8 +29,8 @@ publish("obsolete", "Chuyên đề hổ phách K37 có 90 buổi.", "2021-12-31"
 const turns: Turn[] = [{role:"user",content:"Mình đang học chuyên đề hổ phách chương trình Polaris, khóa K37."}];
 for (let i=0; i<7; i++) turns.push({role:"user",content:"Ghi chú số " + i}, {role:"assistant",content:"Đã ghi nhận."});
 turns.push({role:"user",content:"Khóa tiếp theo của mình là K38."});
-type Payload = {question?:string; missingEvidence?:string; memory?:unknown; history?:unknown; EVIDENCE?:{id:string;text:string}[]; ALL_EVIDENCE?:unknown; claims?:unknown[]};
-let planCalls = 0, correctiveCalls = 0, remembered = false;
+type Payload = {purpose?:string; question?:string; missingEvidence?:string; memory?:unknown; history?:unknown; EVIDENCE?:{id:string;text:string}[]; ALL_EVIDENCE?:unknown; claims?:unknown[]};
+let planCalls = 0, correctiveCalls = 0, remembered = false, verifiedExample = false;
 const server = createServer(async (req,res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
@@ -45,7 +45,9 @@ const server = createServer(async (req,res) => {
     out={mode:"sources",relation:"continue",tool:"dialogue",reply:"",sourceTurn:2,
       context:{topic:"QA",cohort:"",major:"",program:"",academicYear:""},resolvedQuestion:input.question,searchQueries:[]};
   } else if (input.ALL_EVIDENCE) {
-    out = {complete:true,followUpSafe:true,requirements:[],checks:input.claims?.map((_,index)=>({index,supported:true,reason:"Matches the fixture."}))};
+    const example = input.purpose === "illustrative_example";
+    if (example) verifiedExample = true;
+    out = {complete:true,followUpSafe:true,requirements:example ? [{requirement:"Apply the cited rule to a hypothetical example.",addressed:true}] : [],checks:input.claims?.map((_,index)=>({index,supported:true,reason:"Matches the fixture."}))};
   } else if (input.EVIDENCE) {
     out = {status:"answered",claims:input.EVIDENCE.map(e=>({text:e.text,evidence:[{sourceId:e.id,quote:e.text.slice(0,600)}]})),followUp:""};
   } else if (input.question === "Học phí xem ở đâu?") {
@@ -157,6 +159,7 @@ test("a request to explain with sources is not reduced to a source list after a 
     assert.notEqual(followUp.reason, "prior_answer_sources");
     assert.ok(followUp.citations.some(citation => cited.citations.some(original => original.chunkId === citation.chunkId)));
   }
+  assert.equal(verifiedExample, true);
 });
 
 test("provider failover skips a repeatedly unavailable gateway and continues with a healthy one", async () => {
