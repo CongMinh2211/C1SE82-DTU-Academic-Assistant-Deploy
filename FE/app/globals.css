@@ -4923,29 +4923,32 @@ html[data-theme="dark"] .conversation-panel > .composer-area {
 @media (max-width: 760px), (prefers-reduced-motion: reduce) {
   .composer-snow-sky, .composer-snow-cap, .composer-frost-overlay { display: none; }
 }
+.student-hero .home-question-highlight:has(.voice-status) {
+  flex-wrap: wrap;
+}
+.student-hero .home-question-highlight:has(.voice-status) > input {
+  flex: 1 1 0;
+}
+.student-hero .home-question-highlight > .voice-input:has(.voice-status) {
+  display: contents;
+}
+.student-hero .home-question-highlight .voice-status:not(:empty) {
+  position: static;
+  order: 1;
+  flex: 0 0 100%;
+  width: 100%;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
 @media (max-width: 760px) {
-  .student-hero .home-question-highlight {
-    flex-wrap: wrap;
-  }
   .student-hero .home-question-highlight > input {
     flex: 1 1 0;
-  }
-  .student-hero .home-question-highlight > .voice-input {
-    display: contents;
   }
   .student-hero .home-question-highlight .voice-button {
     flex: none;
     min-width: 44px;
     min-height: 44px;
-  }
-  .student-hero .home-question-highlight .voice-status:not(:empty) {
-    position: static;
-    order: 1;
-    flex: 0 0 100%;
-    width: 100%;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    box-shadow: none;
   }
 }
 .student-hero .hero-question-hint {
