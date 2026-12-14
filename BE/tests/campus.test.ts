@@ -66,3 +66,10 @@ test("the physical education centre location cites the centre rather than a site
   assert.equal(answer?.citations[0].url, "https://gdtcqp.duytan.edu.vn/lien-he");
   assert.equal(campusAnswer("Lịch thi Trung tâm Giáo dục thể chất - Quốc phòng?"), null);
 });
+
+test("câu hỏi ngắn về cơ sở Quang Trung có chỉ đường", () => {
+  const answer = campusAnswer("cơ sở 03 quang trung");
+  assert.ok(answer);
+  assert.match(answer.content, /google\.com\/maps\/dir/);
+  assert.equal(campusAnswer("lịch học cơ sở 03 Quang Trung"), null);
+});

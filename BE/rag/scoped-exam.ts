@@ -112,7 +112,6 @@ export function answerScopedExam(query: Query, schedules: Schedule[], webUnavail
     statements.push(alternatives.length && phase
       ? `Bảng trên cho biết ca được xếp. Mình chưa tìm thấy tài liệu xác nhận tên đợt “giai đoạn ${phase}” cho câu hỏi này.`
       : `Để đối chiếu ${request}, mình còn thiếu ${missing.charAt(0).toLowerCase() + missing.slice(1)}`);
-  if (webUnavailable) statements.push("Tra cứu web đang gián đoạn.");
   if (!statements.length) statements.push(`Mình chưa tìm thấy lịch phù hợp cho ${request} trong ${scope}.`);
   const kind = alternatives.length ? "partial" :
     incomplete.length ? "lookup_failed" :

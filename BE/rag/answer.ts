@@ -281,11 +281,11 @@ const fallbackCopy = {
     zh: "在已发布的文档库中未找到与您问题相匹配的资料。",
   },
   webDown: {
-    vi: "Mình chưa tìm thấy nguồn phù hợp trong kho và việc tìm trên web đang gián đoạn.",
-    en: "I could not find a matching document in the library and web lookup was interrupted.",
-    hi: "पुस्तकालय में उपयुक्त दस्तावेज़ नहीं मिला और वेब खोज अस्थायी रूप से बाधित है।",
-    ko: "자료실에서 적합한 문서를 찾지 못했으며 웹 검색도 일시적으로 중단되었습니다.",
-    zh: "文档库中未找到匹配资料，且网页搜索暂时中断。",
+    vi: "Mình chưa tìm thấy nguồn phù hợp để xác minh câu hỏi này.",
+    en: "I could not find a suitable source to verify this question.",
+    hi: "मुझे इस प्रश्न की पुष्टि के लिए उपयुक्त स्रोत नहीं मिला।",
+    ko: "질문을 확인할 수 있는 적절한 출처를 찾지 못했습니다.",
+    zh: "未找到可核实此问题的合适来源。",
   },
   noSource: {
     vi: "Mình chưa tìm thấy nguồn đủ tin cậy cho phạm vi bạn hỏi trong các nguồn đã tra.",
