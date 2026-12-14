@@ -122,3 +122,20 @@ export async function adjacentQualificationEvidence(evidence: Evidence[]) {
   }
   return result;
 }
+
+// Prefer a matching section heading when retrieval found several stages of the
+// same process. Keep stable ordering when the question does not match a heading.
+export function prioritizeQuestionSections(evidence: Evidence[], question: string): Evidence[] {
+  const words = normalize(question).match(/[a-z0-9]+/g) ?? [];
+  const phrases = words.slice(0, -2)
+    .map((word, index) => [word, words[index + 1], words[index + 2]].join(" "))
+    .filter(phrase => phrase.split(" ").every(word => word.length >= 3));
+  if (!phrases.length) return evidence;
+  return [...evidence].sort((a, b) => {
+    const match = (item: Evidence) => {
+      const section = normalize(item.section).replace(/[^a-z0-9]+/g, " ");
+      return phrases.filter(phrase => section.includes(phrase)).length;
+    };
+    return match(b) - match(a);
+  });
+}

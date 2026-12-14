@@ -49,3 +49,14 @@ test("procedure retrieval opens neighbouring published PDF pages and keeps disti
   assert.deepEqual(await procedureEvidence([anchor], question, true), [anchor]);
   await db().close();
 });
+
+test("section ranking favors the specific requested stage while preserving unrelated ordering", async () => {
+  const { prioritizeQuestionSections } = await import("../rag/procedure");
+  const items = [
+    { id: "a", section: "1. Điều kiện tham gia tốt nghiệp" },
+    { id: "b", section: "4. Xét công nhận tốt nghiệp và cấp bằng" },
+    { id: "c", section: "Lịch học" },
+  ] as any;
+  assert.deepEqual(prioritizeQuestionSections(items, "Điều kiện xét công nhận tốt nghiệp là gì?").map((item: any) => item.id), ["b", "a", "c"]);
+  assert.deepEqual(prioritizeQuestionSections(items, "Xin chào").map((item: any) => item.id), ["a", "b", "c"]);
+});
