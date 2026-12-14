@@ -4366,8 +4366,8 @@ summary:focus-visible {
 .share-message-body { min-width: 0; flex: 1; }
 .share-message-label { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; font-size: 14px; }
 .share-message-author { display: flex; align-items: center; gap: 8px; }
-.share-avatar { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 3px 7px; border-radius: 7px; background: #ffffff; border: 1px solid #e2eaf4; }
-.share-avatar img { height: 18px; width: auto; object-fit: contain; display: block; }
+.share-avatar { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; background: transparent; border: 0; padding: 0; }
+.share-avatar img { width: 24px; height: 24px; object-fit: contain; display: block; }
 .share-msg-copy-btn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid #e2eaf4; border-radius: 6px; background: #fff; color: #566e8a; font-size: 12px; font-weight: 600; cursor: pointer; }
 .share-msg-copy-btn:hover { background: #f4f7fc; color: #1d46b3; }
 
