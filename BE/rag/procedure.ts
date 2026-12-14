@@ -11,7 +11,7 @@ export function procedureContinuation(question: string) {
 
 export function procedureRequest(question: string) {
   return procedureContinuation(question) ||
-    /\b(?:huong dan|thu tuc|quy trinh|cac buoc|tu dau den|lam the nao|lam sao|cach (?:dang ky|nop|tao)|how (?:do|to|can)|steps? to|walk me through)\b/.test(normalize(question));
+    /\b(?:huong dan|thu tuc|quy trinh|cac buoc|tu dau den|lam the nao|lam sao|cach (?:dang ky|nop|tao)|(?:menu|muc) nao|duong dan menu|how (?:do|to|can)|steps? to|walk me through)\b/.test(normalize(question));
 }
 
 export function procedureQuestion(question: string, history: Turn[]) {
@@ -31,7 +31,8 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
       + (/\b(?:huong dan|guide|manual)\b/.test(title) ? 3 : 0)
       + (/\b(?:buoc|step)\s*\d+\b/.test(body) ? 3 : 0);
   };
-  const first = [...candidates].sort((a, b) => relevance(b) - relevance(a))[0];
+  const indexedSection = candidates.find(item => item.id === "M1");
+  const first = indexedSection ?? [...candidates].sort((a, b) => relevance(b) - relevance(a))[0];
   if (!first) return evidence;
   const sameRevision = candidates.filter(item => item.revisionId === first.revisionId);
   const opening = sameRevision.find(item =>
@@ -53,7 +54,8 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
   // instead starts at the matching action and keeps the pages that follow it.
   const related = pages.filter(page => score(page.text) > 0);
   const maxScore = Math.max(...related.map(page => score(page.text)));
-  const start = (!continuation && related.find(page => /\b(?:buoc|step)\s*1\b/.test(normalize(page.text)) && score(page.text) >= maxScore - 2)) ||
+  const start = (!continuation && indexedSection && pages.find(page => page.page === indexedSection.page)) ||
+    (!continuation && related.find(page => /\b(?:buoc|step)\s*1\b/.test(normalize(page.text)) && score(page.text) >= maxScore - 2)) ||
     (continuation && action && related.find(page => normalize(page.text).replace(/\s+/g, " ").includes(action))) ||
     (continuation && related.find(page => score(page.text) === maxScore)) ||
     pages.find(page => page.page === anchor.page);

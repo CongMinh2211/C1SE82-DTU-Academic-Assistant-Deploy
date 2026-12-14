@@ -10,7 +10,7 @@ test("procedure retrieval opens neighbouring published PDF pages and keeps disti
   process.env.DATABASE_URL = "";
   const { db } = await import("../db");
   const { storeDocumentPages } = await import("../rag/document-pages");
-  const { procedureEvidence, procedureQuestion } = await import("../rag/procedure");
+  const { procedureEvidence, procedureQuestion, procedureRequest } = await import("../rag/procedure");
   const title = "Hướng dẫn mượn thiết bị học tập";
   const date = "2026-12-01";
   const anchor: Evidence = {
@@ -38,6 +38,12 @@ test("procedure retrieval opens neighbouring published PDF pages and keeps disti
   assert.equal(procedureQuestion(question, [{ role: "user", content: title }, { role: "user", content: "Học phí bao nhiêu?" }]), null);
   const expanded = await procedureEvidence([anchor], question, true);
   assert.deepEqual(expanded.map(item => [item.page, item.pageEnd, item.chunkId, item.text]), pages.map(p => [p.page, p.page, "p" + p.page, p.text]));
+  const navigation = "Mượn thiết bị thì vào menu nào và kiểm tra ở đâu?";
+  assert.equal(procedureRequest(navigation), true);
+  const menuAnchor = { ...anchor, id: "M1" };
+  const later = { ...anchor, id: "E2", page: 4, pageEnd: 4, chunkId: "p4", text: pages[1].text };
+  const menuEvidence = await procedureEvidence([later, menuAnchor], navigation, false);
+  assert.deepEqual(menuEvidence.map(item => item.page), [3, 4, 5]);
   await db().prepare("UPDATE revisions SET status='ready' WHERE id=?").run("guide-v1");
   assert.deepEqual(await procedureEvidence([], question, true), []);
   assert.deepEqual(await procedureEvidence([anchor], question, true), [anchor]);
