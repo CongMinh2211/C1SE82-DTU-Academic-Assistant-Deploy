@@ -92,7 +92,7 @@ export default async function SharedConversation({ params }: {
                       <div className="share-message-label">
                         <div className="share-message-author">
                           <span className="share-avatar" aria-hidden="true">
-                            <Image src="/figma/dtu-mark.png" alt="DTU" width={26} height={26} unoptimized />
+                            <Image src="/figma/dtu-mark.png" alt="DTU" width={32} height={32} unoptimized />
                           </span>
                           <strong>Trợ lý học vụ DTU</strong>
                         </div>
