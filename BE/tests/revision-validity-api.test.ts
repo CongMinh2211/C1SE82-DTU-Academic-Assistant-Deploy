@@ -44,4 +44,11 @@ test("chỉ quản trị viên mở được file gốc đúng phiên bản", as
   assert.equal(await response.text(), "pdf fixture");
   await assert.rejects(getResource(new Request("http://localhost:3000/api/app/admin/revision/missing/file", { headers: { cookie: adminCookie } })), (error: unknown) => (error as { status?: number }).status === 404);
 });
+test("tác vụ hiển thị tiêu đề của phiên bản, kể cả khi tài liệu đã đổi tên", async () => {
+  await db().prepare("INSERT INTO jobs(id,revision_id,status,created_at) VALUES('job','rev','failed','2026')").run();
+  await db().prepare("UPDATE documents SET title='Tên tài liệu hiện tại' WHERE id='doc'").run();
+  const response = await getResource(new Request("http://localhost:3000/api/app/admin/jobs?status=failed", { headers: { cookie: adminCookie } })) as { title: string; document_title: string }[];
+  assert.equal(response[0].title, "Nguồn test");
+  assert.equal(response[0].document_title, "Tên tài liệu hiện tại");
+});
 test.after(async()=>{await db().close(); await rm(dir,{recursive:true,force:true});});

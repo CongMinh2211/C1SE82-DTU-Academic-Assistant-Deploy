@@ -26,6 +26,7 @@ export function IndexingStatus() {
       (JobRecord & {
         active_revision: string | null;
         revision_status: string;
+        document_title: string;
       })[]
     >(filter ? `admin/jobs?status=${encodeURIComponent(filter)}` : "admin/jobs", 3000),
     summary = useResource<{
@@ -203,7 +204,7 @@ export function IndexingStatus() {
               Mở tài liệu gốc ↗
             </a>
             <ButtonLink
-              href={`${routes.documents}?q=${encodeURIComponent(job.title)}`}
+              href={`${routes.documents}?q=${encodeURIComponent(job.document_title)}`}
             >
               Mở tài liệu
             </ButtonLink>
