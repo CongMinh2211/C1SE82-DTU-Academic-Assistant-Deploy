@@ -770,7 +770,13 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         return ranked.length ? [ranked[0].item] : [];
       })
     : [];
-  const chosen = [...new Map([...facets, ...sorted].map(item => [item.chunkId, item])).values()].slice(0, 10);
+  // A title explicitly requested by the user should survive the global cutoff.
+  // All candidates have already passed the validity and applicability checks.
+  const namedAnchors = named.flatMap(({ revision }) => {
+    const candidate = sorted.find(item => item.revisionId === revision);
+    return candidate ? [candidate] : [];
+  });
+  const chosen = [...new Map([...facets, ...namedAnchors, ...sorted].map(item => [item.chunkId, item])).values()].slice(0, 10);
   // Bổ sung đoạn liền kề khi quy trình/điều khoản vắt qua trang, kể cả tài liệu hướng dẫn không gắn tên đề mục (section='').
   const sectionedAnchors = chosen.filter((item) => item.section && !isTableExcerpt(item.text));
   const plainGuideAnchors = chosen.filter((item) => !item.section && !isTableExcerpt(item.text)).slice(0, 2);
