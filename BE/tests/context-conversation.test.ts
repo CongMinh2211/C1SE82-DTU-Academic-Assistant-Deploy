@@ -8,7 +8,7 @@ import { matchesCapstone, questionCohorts, questionMajorCodes } from "../rag/ret
 import { matchesExplicitDocumentScope } from "../rag/source-scope";
 import { expandAcademicShorthand } from "../rag/academic-shorthand";
 import { conversationSummary } from "../rag/dialogue";
-import { reviewedCapstoneDefense, reviewedDtuAnswer, reviewedGraduationExamSchedule, reviewedRetake, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
+import { reviewedCapstoneDefense, reviewedDtuAnswer, reviewedGraduationExamSchedule, reviewedGraduationCriterion, reviewedRetake, reviewedThesisCase } from "../rag/reviewed-dtu-answer";
 
 test("December 2026 separates permission to defend from graduation recognition", () => {
   const faq = "Sinh viên chưa có chứng chỉ GDQP-AN hoặc chưa đạt chuẩn Tin học/Ngoại ngữ có được bảo vệ KLTN không?";
@@ -60,6 +60,17 @@ test("a thesis follow-up keeps the notice round and uses the supplied GPA", () =
   assert.equal(reviewedThesisCase(question + " Đợt tháng 9/2026", starter, "2026-12-15"), null);
   assert.equal(matchesExplicitDocumentScope(starter, "Kế hoạch tốt nghiệp tháng 9/2026"), false);
   assert.equal(matchesExplicitDocumentScope(starter, "Quy chế đào tạo trình độ đại học"), true);
+});
+
+test("recognition follow-ups use the cited notice and preserve the distinction from defense", () => {
+  const december = "Thông báo 1411 – Kế hoạch tốt nghiệp tháng 12 năm 2026";
+  const first = reviewedGraduationCriterion("Vậy rèn luyện dưới mức Trung bình thì sao?", december);
+  assert.match(first?.content ?? "", /chưa đáp ứng điều kiện này.*rèn luyện toàn khóa/);
+  assert.equal(first?.citations[0].page, 6);
+  assert.match(reviewedGraduationCriterion("Chưa có GDQP-AN thì đã được công nhận tốt nghiệp chưa?", december)?.content ?? "", /chưa đáp ứng/);
+  assert.equal(reviewedGraduationCriterion("Thiếu GDQP-AN có được bảo vệ không?", december), null);
+  assert.equal(reviewedGraduationCriterion("Rèn luyện dưới Trung bình đợt tháng 9/2026 thì sao?", december), null);
+  assert.equal(matchesExplicitDocumentScope(december, "Kế hoạch tốt nghiệp tháng 9 năm 2026"), false);
 });
 
 test("lịch thi tốt nghiệp giữ giờ kế hoạch và cả hai ca trong phụ lục ban hành sau", async () => {

@@ -36,7 +36,7 @@ import { expandAcademicShorthand } from "./academic-shorthand";
 import { canonicalAcademicQuestion } from "./academic-query-language";
 
 import { answerLanguageForQuestion, responseLanguageLabel, type AnswerLanguage } from "./translate-answer";
-import { reviewedGraduationProgress, reviewedDtuAnswer, reviewedGradeEmail, reviewedRetake, reviewedThesisCase } from "./reviewed-dtu-answer";
+import { reviewedGraduationCriterion, reviewedGraduationProgress, reviewedDtuAnswer, reviewedGradeEmail, reviewedRetake, reviewedThesisCase } from "./reviewed-dtu-answer";
 import { approvedFaqAnswer, currentFaqAnswer, eligibleFaqs, faqEvidence, faqQuestionKey, reviewedQuestionExamples } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
@@ -699,7 +699,8 @@ async function resolveAnswer(
     ? previousCitedTurn.citations?.find(citation => graduationRound(citation.title))?.title
     : undefined;
   if (priorScope && effectiveLanguage === "vi" && !writingTurn && !asksForWebEvidence(question) && previousQuestion) {
-    const result = reviewedThesisCase(question, priorScope + ". " + previousQuestion.content);
+    const result = reviewedThesisCase(question, priorScope + ". " + previousQuestion.content) ??
+      reviewedGraduationCriterion(question, priorScope);
     if (result) return result;
   }
   const explanation = previousAnswerIntent(question);

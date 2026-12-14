@@ -391,6 +391,23 @@ export async function reviewedGraduationExamSchedule(question: string, previousQ
   return { ...answer, reason: "reviewed_graduation_exam_schedule" };
 }
 
+// Apply a single stated shortfall against the graduation criteria in the
+// already cited notice. This does not look up a student's official result.
+export function reviewedGraduationCriterion(question: string, priorNotice: string): Answer | null {
+  const key = faqQuestionKey(question);
+  if (!decemberNotice.test(faqQuestionKey(priorNotice)) ||
+    /\b(?:dot|thang|20\d{2}|so sanh|thu tuc|ho so|lam sao|the nao|de lam gi|khi nao|bao gio|o dau|cach|phuc khao|bao ve|bat buoc|thay the|mien)\b/.test(key)) return null;
+  const conduct = /\bren luyen (?:toan khoa )?(?:duoi|thap hon|chua dat) (?:muc )?trung binh\b/.test(key);
+  const defenseCertificate = /\b(?:thieu|chua co|khong co) (?:chung chi )?(?:gdqp(?: an)?|giao duc quoc phong(?: an ninh)?)\b/.test(key);
+  if (conduct === defenseCertificate || !/\b(?:thi sao|cong nhan tot nghiep|xet tot nghiep)\b/.test(key)) return null;
+  const rule = conduct ? "điểm đánh giá rèn luyện toàn khóa phải từ Trung bình trở lên"
+    : "sinh viên phải có chứng chỉ Giáo dục quốc phòng – an ninh";
+  const quote = conduct ? "Có điểm đánh giá rèn luyện toàn khóa đạt từ Trung bình trở lên"
+    : "Có Chứng chỉ giáo dục quốc phòng – an ninh";
+  return fromOfficialSource(graduationUrl, decemberNoticeTitle, "Mục 4 · Xét công nhận tốt nghiệp và cấp bằng",
+    quote, decemberNoticeScope, `Nếu tình trạng bạn nêu vẫn còn tại thời điểm xét tốt nghiệp đợt **12/2026**, bạn **chưa đáp ứng điều kiện này**. Thông báo 1411 quy định ${rule} [1].`, 6);
+}
+
 export function reviewedThesisCase(question: string, previousQuestion?: string, today = universityDate()): Answer | null {
   if (today < "2026-08-26") return null;
   const key = faqQuestionKey(question);

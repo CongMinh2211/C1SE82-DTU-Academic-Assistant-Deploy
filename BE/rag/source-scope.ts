@@ -4,7 +4,7 @@ import { questionCohorts } from "./retrieve";
 export function graduationRound(value: string) {
   const key = normalize(value);
   if (!/\btot nghiep\b/.test(key)) return undefined;
-  const rounds = [...new Set([...key.matchAll(/\b(?:dot|thang) (?:thang )?(0?[1-9]|1[0-2])(?:\s*[/.-]\s*|\s+)(20\d{2})\b/g)]
+  const rounds = [...new Set([...key.matchAll(/\b(?:dot|thang) (?:thang )?(0?[1-9]|1[0-2])(?:\s*[/.-]\s*|\s+(?:nam\s+)?)(20\d{2})\b/g)]
     .map(([, month, year]) => `${Number(month)}/${year}`))];
   return rounds.length === 1 ? rounds[0] : undefined;
 }
