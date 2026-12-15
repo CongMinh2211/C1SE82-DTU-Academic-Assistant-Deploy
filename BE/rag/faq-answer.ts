@@ -99,7 +99,7 @@ export function approvedFaqAnswer(
   // Trả nguyên câu trả lời đã duyệt và gắn đoạn nguồn thay vì gọi mô hình.
   const source = matches[0];
   return {
-    content: `${source.answer.trim()} [1]${source.effective_from && source.effective_until ? "" : "\n\nNguồn đã công bố chưa có đủ mốc hiệu lực được xác nhận."}`,
+    content: `${source.answer.trim()} [1]`,
     status: "answered",
     reason: "approved_faq",
     webStatus: "not_needed",
