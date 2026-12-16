@@ -10,6 +10,8 @@ export const topics = [
   "Điểm số",
   "Tốt nghiệp",
   "Thủ tục",
+  "Tuyển sinh",
+  "Lịch thi",
 ];
 export function ResourceState({
   loading,

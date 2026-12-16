@@ -62,9 +62,16 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
     .filter(line => /^\s*(?:[IVX]+\.\s*)?\d+\.\s*[^\d]/i.test(line) && !/\.{3,}/.test(line))
     .map(score));
   const heading = [...related].sort((a, b) => headingScore(b.text) - headingScore(a.text))[0];
+  // When continuing a documented workflow, prefer the pages actually cited
+  // in the preceding answer over an earlier, unrelated page containing the
+  // same common action word. Only published, scope-checked evidence reaches P.
+  const priorPages = new Set(sameRevision.filter(item => /^P\d+$/.test(item.id)).map(item => item.page));
+  const citedActionPage = continuation && action && related.find(page => priorPages.has(page.page)
+    && normalize(page.text).replace(/\s+/g, " ").includes(action));
   const start = (!continuation && indexedSection && pages.find(page => page.page === indexedSection.page)) ||
     (!continuation && heading && headingScore(heading.text) >= 5 && heading) ||
     (!continuation && related.find(page => /\b(?:buoc|step)\s*1\b/.test(normalize(page.text)) && score(page.text) >= maxScore - 2)) ||
+    citedActionPage ||
     (continuation && action && related.find(page => normalize(page.text).replace(/\s+/g, " ").includes(action))) ||
     (continuation && related.find(page => score(page.text) === maxScore)) ||
     pages.find(page => page.page === anchor.page);

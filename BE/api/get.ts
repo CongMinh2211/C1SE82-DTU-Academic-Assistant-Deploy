@@ -20,6 +20,7 @@ import { feedbackContext } from "@/server/feedback";
 import { historyPage, recentConversationSummaries } from "@/server/conversations";
 import { eligibleFaqs } from "@/server/rag/faq-answer";
 import { pendingFaqProposals } from "@/server/faq-proposals";
+import { faqInsights } from "@/server/faq-insights";
 import { auditSources } from "@/server/queries/source-audit";
 import type { Citation } from "@/lib/contracts";
 
@@ -192,6 +193,7 @@ export const getResource = async (request: Request) => {
   if (path[0] === "admin") {
     // Dữ liệu quản trị yêu cầu kiểm tra quyền admin bổ sung.
     await session(request.headers, true);
+    if (path[1] === "faq-insights" && !path[2]) return faqInsights(Number(new URL(request.url).searchParams.get("days")));
     if (path[1] === "faq-proposals" && !path[2]) return pendingFaqProposals();
     if (path[1] === "crawl-schedules") return {items:await rows("SELECT id,start_url,topic,scope,interval_hours,max_pages,enabled,next_run,last_run,last_status,last_message FROM crawl_schedules ORDER BY created_at DESC LIMIT 100")};
     if (path[1] === "audit" && path[2] && path[3] === "source" && path[4]) {

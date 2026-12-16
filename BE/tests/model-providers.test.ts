@@ -3,6 +3,62 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { academicModel, groundedAnswerTimeoutMs, groundedDraftBudget, groundedDraftTimeoutMs, modelDeadline, remainingModelTime, withAcademicProvider } from "../../BE/rag/model";
 
+test("ChatGPT plan uses only the loopback bridge and rejects hosted mode", (t) => {
+  const original = process.env;
+  t.after(() => { process.env = original; });
+  process.env = {
+    ...original,
+    NODE_ENV: "development",
+    API_HOST: "127.0.0.1",
+    AI_PRIMARY_PROVIDER: "chatgpt-plan",
+    DTU_LOCAL_CHATGPT_BRIDGE_KEY: "local-test",
+    DTU_LOCAL_CHATGPT_PORT: "3018",
+    DTU_LOCAL_CHATGPT_MODEL: "demo-model",
+    OPENAI_API_KEY: "unused-test-key",
+    RAILWAY_ENVIRONMENT_ID: "",
+    VERCEL: "",
+    RENDER: "",
+  };
+  const providers = academicModel();
+  assert.deepEqual(providers.map((provider) => provider.id), ["chatgpt-plan"]);
+  assert.equal(providers[0].model.url, "http://127.0.0.1:3018/v1");
+  process.env.RAILWAY_ENVIRONMENT_ID = "railway-test";
+  assert.throws(() => academicModel(), /local DTU demo launcher/);
+  delete process.env.RAILWAY_ENVIRONMENT_ID;
+  process.env.API_HOST = "0.0.0.0";
+  assert.throws(() => academicModel(), /local DTU demo launcher/);
+});
+
+test("local Plus chỉ dùng API dự phòng khi nhận đúng mã hết quota", async () => {
+  const primary = {
+    id: "chatgpt-plan",
+    model: { id: "custom/test", url: "http://127.0.0.1:3018/v1", apiKey: "fixture", api: "chat" },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 1000 } },
+  } as const;
+  const backup = { ...primary, id: "savegate" };
+  const calls: string[] = [];
+  const run = (error?: Error) => withAcademicProvider("ai", "draft", modelDeadline(2000), async (provider) => {
+    calls.push(provider.id);
+    if (provider.id === primary.id && error) throw error;
+    return provider.id;
+  }, [primary, backup]);
+
+  assert.equal(await run(), "chatgpt-plan");
+  assert.deepEqual(calls.splice(0), ["chatgpt-plan"]);
+
+  const quotaError = Object.assign(new Error("Quota exhausted"), {
+    statusCode: 429,
+    responseBody: JSON.stringify({ error: { code: "subscription_sharing_usage_limit_exceeded" } }),
+  });
+  assert.equal(await run(new Error("Provider call failed", { cause: quotaError })), "savegate");
+  assert.deepEqual(calls.splice(0), ["chatgpt-plan", "savegate"]);
+
+  const ordinary429 = Object.assign(new Error("Rate limited"), { statusCode: 429 });
+  await assert.rejects(run(ordinary429), /Rate limited/);
+  assert.deepEqual(calls, ["chatgpt-plan"]);
+});
+
 test("dành thời gian kiểm chứng ngay cả khi ngân sách còn ít", () => {
   assert.equal(groundedDraftBudget(groundedAnswerTimeoutMs), 60_000);
   assert.equal(groundedDraftBudget(30_000), 15_000);

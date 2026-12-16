@@ -9,6 +9,38 @@ export function remainingModelTime(signal?: AbortSignal) {
   return signal.aborted ? 0 : Math.max(0, (deadlines.get(signal) ?? Infinity) - Date.now());
 }
 
+export function llmTemperature(): number | undefined {
+  const raw = process.env.LLM_TEMPERATURE?.trim();
+  if (!raw) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 && value <= 2 ? value : undefined;
+}
+
+export function llmMaxOutputTokens(stepDefault: number, allowExpand = false): number {
+  const raw = process.env.LLM_MAX_OUTPUT_TOKENS?.trim();
+  if (!raw) return stepDefault;
+  const parsed = Math.floor(Number(raw));
+  if (!Number.isFinite(parsed) || parsed < 64) return stepDefault;
+  const bounded = Math.min(parsed, 8192);
+  return allowExpand ? bounded : Math.min(stepDefault, bounded);
+}
+
+export function llmMaxRetries(): number {
+  const raw = process.env.LLM_MAX_RETRIES?.trim();
+  if (!raw) return 1;
+  const parsed = Math.floor(Number(raw));
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.min(parsed, 3) : 1;
+}
+
+export function llmModelSettings(stepDefault: number, allowExpand = false) {
+  const temperature = llmTemperature();
+  return {
+    maxOutputTokens: llmMaxOutputTokens(stepDefault, allowExpand),
+    maxRetries: 0 as const,
+    ...(temperature !== undefined ? { temperature } : {}),
+  };
+}
+
 export const groundedDraftTimeoutMs = 60_000;
 export const groundedVerificationTimeoutMs = 12_000;
 export const groundedAnswerTimeoutMs = groundedDraftTimeoutMs + groundedVerificationTimeoutMs + 3_000;
@@ -18,6 +50,12 @@ export const chatTurnTimeoutMs = 105_000;
 export function groundedDraftBudget(remaining: number) {
   const verificationReserve = groundedAnswerTimeoutMs - groundedDraftTimeoutMs;
   return Math.min(groundedDraftTimeoutMs, Math.max(1, remaining - Math.min(verificationReserve, remaining / 2)));
+}
+
+export function usesLocalChatGPTPlan() {
+  return process.env.AI_PRIMARY_PROVIDER === "chatgpt-plan"
+    && process.env.NODE_ENV === "development" && process.env.API_HOST === "127.0.0.1"
+    && !process.env.RAILWAY_ENVIRONMENT_ID && !process.env.VERCEL && !process.env.RENDER;
 }
 
 export function modelDeadline(ms: number, parent?: AbortSignal) {
@@ -73,12 +111,18 @@ export function academicModel(role: ModelRole = "reasoning") {
     // Nhà cung cấp không có khóa sẽ không được thêm vào danh sách thử.
     if (key?.trim()) {
       const qwenSavegate = name.startsWith("savegate") && model.startsWith("qwen/");
-      const custom: CustomProviderOptions | undefined = name === "gemini" && effort
+      const xkiroEffort = name.startsWith("xkiro") && (model.startsWith("deepseek/") || (role === "fast" && model.startsWith("google/"))) ? "none"
+        : name.startsWith("xkiro") && model.startsWith("openai/") ? "low" : undefined;
+      const custom: CustomProviderOptions | undefined = xkiroEffort
+        ? { reasoningEffort: xkiroEffort }
+        : name === "gemini" && effort
         ? { reasoningEffort: effort }
         : qwenSavegate
           ? { reasoning: { enabled: false }, enable_thinking: false }
           : undefined;
-      const fetchOptions: FetchProviderOptions | undefined = name === "gemini" && effort
+      const fetchOptions: FetchProviderOptions | undefined = xkiroEffort
+        ? { reasoning_effort: xkiroEffort }
+        : name === "gemini" && effort
         ? { reasoning_effort: effort }
         : qwenSavegate
           ? { reasoning: { enabled: false }, enable_thinking: false }
@@ -93,6 +137,44 @@ export function academicModel(role: ModelRole = "reasoning") {
       });
     }
   };
+  const savegateKey = process.env.SAVEGATE_API_KEY;
+  const savegateUrl = process.env.SAVEGATE_BASE_URL || "https://api.savegate.ai/v1";
+  const savegateModel = process.env.SAVEGATE_MODEL || "gpt-5.4";
+  const backupSavegate = () => add("savegate", savegateKey, savegateModel, savegateUrl, 12000);
+  const xkiroSelected = process.env.LLM_PROVIDER === "xkiro";
+  const xkiroKey = (xkiroSelected ? process.env.LLM_API_KEY : undefined) || process.env.XKIRO_API_KEY;
+  const xkiroUrl = (xkiroSelected ? process.env.LLM_BASE_URL?.trim() : undefined) || "https://api.xkiro.com/v1";
+  // Do not send a production credential to an arbitrary endpoint through a typo.
+  if (xkiroSelected && xkiroUrl !== "https://api.xkiro.com/v1") throw new Error("Invalid xKiro base URL");
+  const timeoutSeconds = Number(process.env.LLM_TIMEOUT_SECONDS);
+  const xkiroTimeout = xkiroSelected && Number.isFinite(timeoutSeconds) && timeoutSeconds > 0
+    ? Math.min(timeoutSeconds, 60) * 1000 : xkiroSelected ? 60000 : 9000;
+  const backupXkiro = () => {
+    const primaryModel = (xkiroSelected && role === "fast" ? process.env.LLM_FAST_MODEL?.trim() : undefined)
+      || (xkiroSelected ? process.env.LLM_PRIMARY_MODEL?.trim() : undefined)
+      || process.env.XKIRO_MODEL?.trim() || "qwen/qwen3.7-flash:free";
+    add("xkiro", xkiroKey, primaryModel, xkiroUrl, xkiroTimeout);
+    if (xkiroSelected) {
+      const fallbackModels = [process.env.LLM_FALLBACK_MODEL?.trim(), process.env.LLM_SECONDARY_FALLBACK_MODEL?.trim()];
+      for (const [index, model] of fallbackModels.entries()) {
+        if (model && model !== primaryModel && fallbackModels.indexOf(model) === index)
+          add(`xkiro-fallback-${index + 1}`, xkiroKey, model, xkiroUrl, xkiroTimeout);
+      }
+    }
+  };
+  if (process.env.AI_PRIMARY_PROVIDER === "chatgpt-plan") {
+    const port = Number(process.env.DTU_LOCAL_CHATGPT_PORT);
+    const model = process.env.DTU_LOCAL_CHATGPT_MODEL;
+    const demoKey = process.env.DTU_LOCAL_CHATGPT_BRIDGE_KEY;
+    if (!usesLocalChatGPTPlan()
+      || !Number.isInteger(port) || port < 1024 || port > 65535 || !model || !demoKey) {
+      throw new Error("ChatGPT plan usage requires the local DTU demo launcher.");
+    }
+    add("chatgpt-plan", demoKey, model, `http://127.0.0.1:${port}/v1`, 24000);
+    if (process.env.DTU_PLUS_QUOTA_FALLBACK === "savegate") backupSavegate();
+    if (process.env.DTU_PLUS_QUOTA_FALLBACK === "xkiro") backupXkiro();
+    return providers;
+  }
   // Mỗi dịch vụ có endpoint và model riêng; giá trị mặc định có thể đổi bằng môi trường.
   const openai = () =>
     add(
@@ -139,23 +221,20 @@ export function academicModel(role: ModelRole = "reasoning") {
     openai();
   }
   // Thêm cổng dự phòng nếu đã cấu hình, trừ khi tắt rõ ràng qua biến môi trường.
+  if (xkiroSelected && process.env.AI_DISABLE_GATEWAY_FALLBACK === "true") backupXkiro();
   if (process.env.AI_DISABLE_GATEWAY_FALLBACK !== "true") {
-    const key = process.env.SAVEGATE_API_KEY;
-    const url = process.env.SAVEGATE_BASE_URL || "https://api.savegate.ai/v1";
-    const model = process.env.SAVEGATE_MODEL || "gpt-5.4";
     const fast = process.env.SAVEGATE_FAST_MODEL?.trim()
-      ?? (model === "qwen/qwen3.8-max:free" ? "qwen/qwen3.5-flash:free" : "");
-    const backupGateway = () => add("xkiro", process.env.XKIRO_API_KEY,
-      process.env.XKIRO_MODEL?.trim() || "qwen/qwen3.7-flash:free", "https://api.xkiro.com/v1");
+      ?? (savegateModel === "qwen/qwen3.8-max:free" ? "qwen/qwen3.5-flash:free" : "");
     const preferXkiro = !providers.length && process.env.AI_PRIMARY_PROVIDER !== "savegate";
-    if (preferXkiro) backupGateway();
-    if (fast && fast !== model) add("savegate-fast", key, fast, url, 8000);
-    add("savegate", key, model, url, 12000);
-    if (!preferXkiro) backupGateway();
+    if (preferXkiro) backupXkiro();
+    if (fast && fast !== savegateModel) add("savegate-fast", savegateKey, fast, savegateUrl, 8000);
+    backupSavegate();
+    if (!preferXkiro) backupXkiro();
   }
-  const primary = process.env.AI_PRIMARY_PROVIDER;
+  const primary = xkiroSelected ? "xkiro" : process.env.AI_PRIMARY_PROVIDER;
   if (primary === "savegate" || primary === "xkiro") {
-    providers.sort((a, b) => Number(b.id === primary || b.id === `${primary}-fast`) - Number(a.id === primary || a.id === `${primary}-fast`));
+    const priority = (id: string) => id === primary ? 3 : xkiroSelected && id === "gemini" ? 2 : id.startsWith(`${primary}-fallback-`) || id === `${primary}-fast` ? 1 : 0;
+    providers.sort((a, b) => priority(b.id) - priority(a.id));
   }
   if (!providers.length) requiredEnv("SAVEGATE_API_KEY");
   return providers;
@@ -184,6 +263,21 @@ function isRetryableTransientFailure(error: unknown): boolean {
   if (status === 429 || (status !== undefined && status >= 500)) return true;
   if (error instanceof Error && (error.name === "InvalidModelOutput" || error.name === "TimeoutError")) return true;
   return status === undefined;
+}
+
+const chatGPTQuotaCode = "subscription_sharing_usage_limit_exceeded";
+function chatGPTQuotaReached(error: unknown) {
+  for (let cause = error, depth = 0; cause && typeof cause === "object" && depth < 6; depth++) {
+    const entry = cause as { code?: string; cause?: unknown; responseBody?: string; data?: { error?: { code?: string } } };
+    if (entry.code === chatGPTQuotaCode || entry.data?.error?.code === chatGPTQuotaCode) return true;
+    if (typeof entry.responseBody === "string" && entry.responseBody.length < 2000) {
+      try {
+        if (JSON.parse(entry.responseBody)?.error?.code === chatGPTQuotaCode) return true;
+      } catch { /* Try the nested cause. */ }
+    }
+    cause = entry.cause;
+  }
+  return false;
 }
 
 function recordUnavailability(stage: "ai" | "verify", provider: AcademicProvider, error: unknown, attempt: AbortSignal, ms: number) {
@@ -217,6 +311,16 @@ export async function withAcademicProvider<T>(
   providers = academicModel(),
   stepTimeoutMs?: number,
 ): Promise<T> {
+  // Windows local demo only. A slow or invalid Plus response must not trigger a paid gateway.
+  if (providers[0]?.id === "chatgpt-plan" && providers.length > 1) {
+    try {
+      return await withAcademicProvider(stage, step, phase, run, providers.slice(0, 1), stepTimeoutMs);
+    } catch (error) {
+      if (!chatGPTQuotaReached(error)) throw error;
+      phase.throwIfAborted();
+      return withAcademicProvider(stage, step, phase, run, providers.slice(1), stepTimeoutMs);
+    }
+  }
   const retryAt = (provider: AcademicProvider) => Math.max(
     providerHealth.get(providerKey(provider))?.retryAt ?? 0,
     providerHealth.get(stageKey(stage, provider))?.retryAt ?? 0,
@@ -265,15 +369,19 @@ export async function withAcademicProvider<T>(
   if (availableProviders.length === 1) {
     const first = await runOne(availableProviders[0], remainingModelTime(phase), undefined, true);
     if (first.ok) return first.value;
-    if (stage === "ai" && isRetryableTransientFailure(first.error) && !phase.aborted && remainingModelTime(phase) >= 3500) {
-      await new Promise((r) => setTimeout(r, 350));
-      if (!phase.aborted && remainingModelTime(phase) >= 2500) {
-        const retry = await runOne(availableProviders[0], remainingModelTime(phase), undefined, true);
-        if (retry.ok) return retry.value;
-        throw retry.error;
+    let lastError = first.error;
+    const retries = llmMaxRetries();
+    for (let attemptIndex = 1; attemptIndex <= retries; attemptIndex++) {
+      if (stage !== "ai" || chatGPTQuotaReached(lastError) || !isRetryableTransientFailure(lastError) || phase.aborted || remainingModelTime(phase) < 3500) {
+        break;
       }
+      await new Promise((r) => setTimeout(r, 350 * attemptIndex));
+      if (phase.aborted || remainingModelTime(phase) < 2500) break;
+      const retry = await runOne(availableProviders[0], remainingModelTime(phase), undefined, true);
+      if (retry.ok) return retry.value;
+      lastError = retry.error;
     }
-    throw first.error;
+    throw lastError;
   }
 
   const [primary, backup, reserve] = availableProviders;
@@ -281,6 +389,7 @@ export async function withAcademicProvider<T>(
   const winnerAbort = new AbortController();
   let backupTimer: ReturnType<typeof setTimeout> | undefined;
   let primaryError: unknown;
+  let reserveStarted = false;
   const onPhaseAbort = () => {
     clearTimeout(backupTimer);
     winnerAbort.abort();
@@ -320,11 +429,26 @@ export async function withAcademicProvider<T>(
         }
         void runOne(backup, budget, winnerAbort, false).then((res) => {
           if (res.ok) finishSuccess(res.value);
-          else handleFailure(res.error);
+          else {
+            if (reserve && !reserveStarted && !phase.aborted && remainingModelTime(phase) >= 2500) {
+              reserveStarted = true;
+              remaining++;
+              void runOne(reserve, remainingModelTime(phase), winnerAbort, false).then((next) => {
+                if (next.ok) finishSuccess(next.value);
+                else handleFailure(next.error);
+              });
+            }
+            handleFailure(res.error);
+          }
         });
       };
 
-      const staggerMs = Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 5500, Math.floor(available * 0.48)));
+      const isSlowReasoningPrimary = primary.id === "xkiro"
+        && primary.modelSettings.timeout.stepMs > 15_000
+        && !/(?:flash|mini|lite|:free)$/i.test(primary.model.id);
+      const staggerMs = isSlowReasoningPrimary
+        ? Math.max(50, Math.min(15_000, Math.floor(primary.modelSettings.timeout.stepMs * 0.65), Math.floor(available * 0.55)))
+        : Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 5500, Math.floor(available * 0.48)));
       backupTimer = setTimeout(startBackup, staggerMs);
 
       void runOne(primary, available, winnerAbort, true).then((res) => {
@@ -338,20 +462,25 @@ export async function withAcademicProvider<T>(
       });
     });
   } catch (pairError) {
-    if (reserve && !phase.aborted && remainingModelTime(phase) >= 2500) {
+    if (reserve && !reserveStarted && !phase.aborted && remainingModelTime(phase) >= 2500) {
       const res = await runOne(reserve, remainingModelTime(phase), undefined, false);
       if (res.ok) return res.value;
     }
-    // If primary hit a transient 503/429/parse glitch and backup timed out, retry primary once
-    // before failing the whole turn with provider_unavailable.
-    if (primaryError && isRetryableTransientFailure(primaryError) && !phase.aborted && remainingModelTime(phase) >= 3500) {
-      await new Promise((r) => setTimeout(r, 350));
-      if (!phase.aborted && remainingModelTime(phase) >= 2500) {
-        const retry = await runOne(primary, remainingModelTime(phase), undefined, true);
-        if (retry.ok) return retry.value;
-        throw retry.error;
+    // If primary hit a transient 503/429/parse glitch and backup timed out, retry primary
+    // up to llmMaxRetries() times before failing the whole turn with provider_unavailable.
+    let retryError = primaryError;
+    const retries = llmMaxRetries();
+    for (let attemptIndex = 1; attemptIndex <= retries; attemptIndex++) {
+      if (!retryError || !isRetryableTransientFailure(retryError) || phase.aborted || remainingModelTime(phase) < 3500) {
+        break;
       }
+      await new Promise((r) => setTimeout(r, 350 * attemptIndex));
+      if (phase.aborted || remainingModelTime(phase) < 2500) break;
+      const retry = await runOne(primary, remainingModelTime(phase), undefined, true);
+      if (retry.ok) return retry.value;
+      retryError = retry.error;
     }
+    if (retryError && retryError !== primaryError) throw retryError;
     throw pairError;
   } finally {
     clearTimeout(backupTimer);

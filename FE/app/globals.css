@@ -5652,3 +5652,13 @@ html[data-theme="dark"] .share-source-meta, html[data-theme="dark"] .share-sourc
 html[data-theme="dark"] .share-source-details summary { color: #93c5fd; }
 html[data-theme="dark"] .share-source-quote { background: #182238; border-left-color: #60a5fa; color: #dbeafe; }
 html[data-theme="dark"] .share-footer-link { color: #93c5fd; }
+.faq-insights-list { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 1rem; }
+.faq-insights-list > li { min-width: 0; }
+.faq-insights-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; }
+.faq-insights-heading > strong { overflow-wrap: anywhere; }
+.faq-insights-track { height: .5rem; margin: .4rem 0; border-radius: 1rem; background: #dce6fa; overflow: hidden; }
+.faq-insights-track > span { display: block; height: 100%; border-radius: inherit; background: #2755c7; }
+html[data-theme="dark"] .faq-insights-track { background: #1e293b; }
+html[data-theme="dark"] .faq-insights-track > span { background: #60a5fa; }
+.faq-insights-list details { margin-top: .4rem; }
+.faq-insights-list summary { cursor: pointer; }

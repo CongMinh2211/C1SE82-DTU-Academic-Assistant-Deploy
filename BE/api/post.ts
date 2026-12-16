@@ -102,8 +102,9 @@ export const postResource = async (request: Request) => {
   if (path[0] === "admin" && path[1] === "faq-proposals") {
     if (path[2] === "generate" && !path[3]) {
       await rateLimit(`faq-proposals:${user.id}`, 2, 300);
+      const input = await jsonBody(request, z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional() }));
       try {
-        return await generateFaqProposals(user.id, request.signal);
+        return await generateFaqProposals(user.id, request.signal, input.days);
       } catch {
         throw new HttpError(503, "Chưa tạo được đề xuất FAQ. Vui lòng thử lại sau.");
       }

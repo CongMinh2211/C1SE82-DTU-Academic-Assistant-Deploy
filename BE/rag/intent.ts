@@ -4,7 +4,7 @@ import { Mastra } from "@mastra/core/mastra";
 import { z } from "zod";
 import { calculateExpression } from "./calculator";
 import { conversationMemory } from "./conversation-memory";
-import { academicModel, modelDeadline, withAcademicProvider } from "./model";
+import { academicModel, llmMaxOutputTokens, llmModelSettings, llmTemperature, modelDeadline, withAcademicProvider } from "./model";
 import { normalize } from "./parser";
 import { knownEmailCase, fillKnownEmailContext } from "./email-context";
 import { isEnglish, introducesUncitedValues, type Turn } from "./dialogue";
@@ -185,7 +185,7 @@ For lookup, split independent requirements, comparison sides, or natural phrasin
         {
           maxSteps: 1,
           abortSignal: attempt,
-          modelSettings: { maxOutputTokens: 850, maxRetries: 0 },
+          modelSettings: llmModelSettings(850),
           ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: {
             schema: planSchema,
@@ -238,7 +238,7 @@ export async function writeStudySupport(
       headers: { authorization: "Bearer " + provider.model.apiKey, "content-type": "application/json" },
       body: JSON.stringify({ model: provider.model.id.slice("custom/".length),
         messages: [{ role: "system", content: instructions }, { role: "user", content: input }],
-        max_tokens: 950, stream: false, ...(provider.fetchOptions ?? provider.providerOptions?.custom) }),
+        max_tokens: llmMaxOutputTokens(950, true), ...(llmTemperature() !== undefined ? { temperature: llmTemperature() } : {}), stream: false, ...(provider.fetchOptions ?? provider.providerOptions?.custom) }),
     });
     if (!response.ok) throw Object.assign(new Error("Study writer unavailable"), { statusCode: response.status });
     const result = await response.json();
@@ -308,7 +308,7 @@ Reject any uncited external factual claim: actual DTU policies, institutional fe
       {
         maxSteps: 1,
         abortSignal: attempt,
-        modelSettings: { maxOutputTokens: 350, maxRetries: 0 },
+        modelSettings: llmModelSettings(350),
         ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
         structuredOutput: {
           schema: z.object({

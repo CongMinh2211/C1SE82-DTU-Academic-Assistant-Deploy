@@ -1,10 +1,11 @@
 import { db, row } from "@/server/db";
+import { hasAcademicProvider } from "../../rag/model";
 export const runtime = "nodejs";
 export async function GET() {
   try {
     await db().prepare("SELECT 1").get();
     const ready =
-      !!process.env.SAVEGATE_API_KEY &&
+      hasAcademicProvider() &&
       !!process.env.BETTER_AUTH_SECRET &&
       !!(await row(
         "SELECT id FROM documents WHERE deleted_at IS NULL AND active_revision IS NOT NULL",

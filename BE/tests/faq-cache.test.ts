@@ -45,5 +45,14 @@ test("a proposal remains private until reviewed, then aliases follow the publish
  await d.prepare("UPDATE documents SET active_revision=NULL WHERE id=?").run("d");
  assert.equal(await lookupApprovedFaq(aliases[0]),null);
 });
+test("insights read actual history but do not count deleted conversations", async () => {
+ const { faqInsights } = await import("../faq-insights");
+ const timestamp = new Date().toISOString();
+ await d.prepare("INSERT INTO conversations(id,user_id,title,created_at,updated_at) VALUES(?,?,?,?,?)").run("live","u","Test",timestamp,timestamp);
+ await d.prepare("INSERT INTO conversations(id,user_id,title,created_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?)").run("removed","u","Test",timestamp,timestamp,timestamp);
+ for (const conversation of ["live","removed"]) await d.prepare("INSERT INTO messages(id,conversation_id,role,content,status,created_at) VALUES(?,?,'user',?,'answered',?)").run("m-"+conversation,conversation,"Hỏi gì?",timestamp);
+ const result = await faqInsights(30);
+ assert.equal(result.items.find(item => item.id === "f")?.conversations,1);
+});
 test.after(async()=>{await d.close();await rm(dir,{recursive:true,force:true});});
 

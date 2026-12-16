@@ -2,7 +2,7 @@
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { z } from "zod";
-import { academicModel, modelDeadline, withAcademicProvider } from "./model";
+import { academicModel, llmModelSettings, modelDeadline, withAcademicProvider } from "./model";
 import { isEnglish } from "./dialogue";
 import { recordModelUsage } from "./chat-timing";
 export type AnswerLanguage = "auto" | "vi" | "en" | "hi" | "ko" | "zh";
@@ -110,7 +110,7 @@ export async function translateAnswer(original: string, target: AnswerLanguage, 
         {
           maxSteps: 1,
           abortSignal: attempt,
-          modelSettings: { maxOutputTokens: 2600, maxRetries: 0 },
+          modelSettings: llmModelSettings(2600),
           ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: { schema: z.object({ translation: z.string() }), jsonPromptInjection: true, errorStrategy: "strict" },
         },
@@ -135,7 +135,7 @@ export async function translateAnswer(original: string, target: AnswerLanguage, 
         {
           maxSteps: 1,
           abortSignal: attempt,
-          modelSettings: { maxOutputTokens: 150, maxRetries: 0 },
+          modelSettings: llmModelSettings(150),
           ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: { schema: z.object({ equivalent: z.boolean() }), jsonPromptInjection: true, errorStrategy: "strict" },
         },

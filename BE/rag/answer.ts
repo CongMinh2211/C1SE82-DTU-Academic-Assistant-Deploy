@@ -17,7 +17,7 @@ import { normalize } from "./parser";
 import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
 import { z } from "zod";
-import { academicModel, groundedAnswerTimeoutMs, groundedDraftBudget, groundedDraftTimeoutMs, groundedVerificationTimeoutMs, hasAcademicProvider, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
+import { academicModel, groundedAnswerTimeoutMs, groundedDraftBudget, groundedDraftTimeoutMs, groundedVerificationTimeoutMs, hasAcademicProvider, llmModelSettings, modelDeadline, remainingModelTime, withAcademicProvider } from "./model";
 import { retrieveCuratedSources } from "./curated-sources";
 import { getRetrievalDiagnostics, recordChatQuality, recordModelUsage, recordRetrievalDiagnostics, timeChatStage } from "./chat-timing";
 import { planRequest, quickConversation, writeStudySupport, reviewDialogue } from "./intent";
@@ -328,8 +328,12 @@ function conversationSources(history: Turn[], english: boolean, documentOnly: bo
   const lang: ConcreteLanguage = language ?? (english ? "en" : "vi");
   const recent = history.slice(-12);
   const selected = sourceTurn ? recent[sourceTurn - 1] : undefined;
+  const latestNonProcessing = history.findLast(turn => turn.role === "assistant" && turn.status !== "processing");
   const previous = selected?.role === "assistant" && selected.citations?.length
-    ? selected : history.findLast(turn => turn.role === "assistant" && turn.status !== "processing");
+    ? selected
+    : latestNonProcessing?.status === "error" && !latestNonProcessing.citations?.length
+      ? (history.findLast(turn => turn.role === "assistant" && turn.status !== "processing" && turn.status !== "error" && Boolean(turn.citations?.length)) ?? latestNonProcessing)
+      : latestNonProcessing;
   const citations = (previous?.citations ?? []).filter(citation => !documentOnly || citation.documentId !== "web")
     .map((citation, index) => ({ ...citation, id: String(index + 1) }));
   const introInsufficient: Record<ConcreteLanguage, string> = {
@@ -709,11 +713,19 @@ async function resolveAnswer(
   let planned: Awaited<ReturnType<typeof planRequest>> | undefined;
   try {
     if (anchoredExplanation && explanationAnchor && latestCitedReply) {
+      const active = extractActiveContext(history, question);
       planned = {
         mode: "lookup", tool: "documents", relation: "continue", reply: "",
         resolvedQuestion: [explanationAnchor.content, latestCitedReply.citations?.[0]?.title, question].filter(Boolean).join(". "),
         searchQueries: [],
-        context: { topic: explanationAnchor.content, cohort: "", major: "", program: "", academicYear: "" },
+        context: {
+          topic: active.situation || explanationAnchor.content,
+          cohort: active.cohort ?? "",
+          major: active.major ?? "",
+          program: "",
+          academicYear: "",
+          ...(active.device ? { device: active.device } : {}),
+        },
       };
     } else if (!writingTurn && !eventYear) {
       planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs), effectiveLanguage);
@@ -870,7 +882,7 @@ async function resolveAnswer(
       ...mergeEvidencePool(dbRaw, dedupedSupplement).filter(item => !sectionChunks.has(item.chunkId)),
     ];
     const filtered = combinedRaw.filter(source => matchesExplicitDocumentScope(resolved, source.title) && matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
-    if ((planned?.relation === "continue" || planned?.relation === "update" || Boolean(previousAnswerIntent(question))) && !eventYear && !asksForWebEvidence(question)) {
+    if ((planned?.relation === "continue" || planned?.relation === "update" || Boolean(previousAnswerIntent(question)) || Boolean(stepQuestion)) && !eventYear && !asksForWebEvidence(question)) {
       const today = universityDate();
       const resolvedNorm = normalize(resolved);
       const requestedMonths = [
@@ -880,10 +892,10 @@ async function resolveAnswer(
       ];
       const priorChunkIds = [...new Set(scopedHistory.flatMap(turn => (turn.citations ?? [])
         .filter(citation => citation.documentId !== "web").map(citation => citation.chunkId)))].slice(-100);
-      const activeChunks = new Set(priorChunkIds.length ? (await rows<{ id: string }>(
-        `SELECT c.id FROM chunks c JOIN documents d ON d.id=c.document_id JOIN revisions r ON r.id=c.revision_id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND d.active_revision=c.revision_id AND r.status='published' AND c.id IN (${priorChunkIds.map(() => "?").join(",")})`,
+      const activeChunks = new Map(priorChunkIds.length ? (await rows<{ id: string; mime: string }>(
+        `SELECT c.id, r.mime FROM chunks c JOIN documents d ON d.id=c.document_id JOIN revisions r ON r.id=c.revision_id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND d.active_revision=c.revision_id AND r.status='published' AND c.id IN (${priorChunkIds.map(() => "?").join(",")})`,
         ...priorChunkIds,
-      )).map(item => item.id) : []);
+      )).map(item => [item.id, item.mime] as const) : []);
       const requestedCohorts = questionCohorts(resolved);
       for (let i = scopedHistory.length - 1; i >= 0; i--) {
         const turn = scopedHistory[i];
@@ -909,6 +921,7 @@ async function resolveAnswer(
             ...citation,
             id: `P${index + 1}`,
             text: citation.quote,
+            mime: activeChunks.get(citation.chunkId),
             score: previousAnswerIntent(question) ? 0.12 : 0.06,
           }))
           .filter(source => matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
@@ -919,7 +932,10 @@ async function resolveAnswer(
           if (planned?.relation === "update" && fresh.length) {
             return [...fresh.slice(0, 4), ...valid.slice(0, 2), ...fresh.slice(4), ...valid.slice(2)];
           }
-          return [...valid.slice(0, 2), ...fresh, ...valid.slice(2)];
+          // A continuation may ask about a later step, not the first two cited
+          // pages. Keep the preceding answer's verified evidence together before
+          // unrelated fresh hits; grounding still checks each claim separately.
+          return [...valid.slice(0, 8), ...fresh, ...valid.slice(8)];
         }
       }
     }
@@ -1338,7 +1354,7 @@ export async function groundAnswer(
       : followUp === "example"
       ? "Give one brief labeled hypothetical example applying the relevant rule from the previous answer. In one or two claims, distinguish the hypothetical inputs from the documented rule, show the result and cite each material condition. An example does not establish admission, permission, an official decision or an automatic alternative outcome."
       : followUp === "explanation"
-        ? "Explain what the criteria mean in practical terms, how to distinguish them, and how the student can check them. Do not repeat the previous wording."
+        ? "Explain the previous answer more clearly and simply in practical terms, breaking down key terms, conditions, or steps so a student can easily understand and apply them without repeating the previous wording verbatim. Keep every fact strictly grounded in the cited passages."
         : undefined;
   const payload = JSON.stringify(illustrative ? {
     currentDate: universityDate(),
@@ -1382,7 +1398,7 @@ export async function groundAnswer(
         const result = await mastra.getAgent("answer").generate(input, {
           maxSteps: 1,
           abortSignal: attempt,
-          modelSettings: { maxOutputTokens: illustrative ? 480 : 2000, maxRetries: 0 },
+          modelSettings: llmModelSettings(illustrative ? 900 : 2000, !illustrative),
           ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: { schema: draftSchema, jsonPromptInjection: true },
         });
@@ -1562,7 +1578,7 @@ export async function groundAnswer(
         const result = await mastra.getAgent("verifier").generate(verificationInput, {
           maxSteps: 1,
           abortSignal: signal,
-          modelSettings: { maxOutputTokens: illustrative ? 360 : 850, maxRetries: 0 },
+          modelSettings: llmModelSettings(illustrative ? 650 : 850),
           ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: { schema: verdictSchema, jsonPromptInjection: true },
         });

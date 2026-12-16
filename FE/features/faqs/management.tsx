@@ -22,18 +22,22 @@ import {
   Select,
 } from "@/components/ui";
 
+type FaqInsights = { days:number; truncated:boolean; items: { id:string; question:string; topic:string; status:"published"|"pending"; conversations:number; previousConversations:number; variants:{ phrase:string; conversations:number }[] }[] };
+
 export function FaqManagement() {
   // Lấy FAQ quản trị và giữ bộ lọc tìm kiếm, chủ đề, trạng thái, trang hiện tại.
   const r = useResource<FaqRecord[]>("admin/faqs"),
     { notify, showModal } = useApp();
   const proposals = useResource<FaqProposal[]>("admin/faq-proposals");
+  const [insightDays, setInsightDays] = useState(30);
+  const insights = useResource<FaqInsights>(`admin/faq-insights?days=${insightDays}`);
   const [generating, setGenerating] = useState(false);
   const [proposalError, setProposalError] = useState("");
   async function generateProposals() {
     setGenerating(true);
     setProposalError("");
     try {
-      const result = await api<{ created: number }>("admin/faq-proposals/generate", { method: "POST", body: "{}" });
+      const result = await api<{ created: number }>("admin/faq-proposals/generate", { method: "POST", body: JSON.stringify({ days: insightDays }) });
       await proposals.refresh();
       notify(result.created ? `Đã tạo ${result.created} đề xuất FAQ.` : "Chưa có đề xuất mới từ các câu hỏi gần đây.");
     } catch (error) {
@@ -102,7 +106,7 @@ export function FaqManagement() {
       />
       <Card>
         <div className="row">
-          <h2>Đề xuất FAQ</h2>
+          <h2>Đề xuất FAQ · {insightDays} ngày gần đây</h2>
           <Button variant="secondary" disabled={generating} onClick={generateProposals}>
             {generating ? "Đang đề xuất…" : "Tạo đề xuất FAQ"}
           </Button>
@@ -119,6 +123,28 @@ export function FaqManagement() {
             <ButtonLink href={`${routes.faqEditor}?proposal=${proposal.id}`}>Xem và duyệt</ButtonLink>
           </div>
         ))}
+      </Card>
+      <Card>
+        <div className="row">
+          <div><h2>Xu hướng câu hỏi thường gặp</h2><p>Số hội thoại khác nhau trong khoảng đã chọn; so với khoảng liền trước cùng độ dài.</p></div>
+          <Select aria-label="Khoảng thời gian thống kê FAQ" value={String(insightDays)} onChange={e => setInsightDays(Number(e.target.value))}>
+            <option value="7">7 ngày</option><option value="30">30 ngày</option><option value="90">90 ngày</option>
+          </Select>
+        </div>
+        <p>Chỉ tính các cách hỏi đã có trong FAQ hoặc đề xuất chờ duyệt; những câu chưa được nhóm chưa xuất hiện ở đây.</p>
+        <ResourceState {...insights} retry={insights.refresh} />
+        {insights.data?.truncated && <p>Thống kê dựa trên 10.000 câu gần nhất trong khoảng; số thực tế có thể cao hơn.</p>}
+        {insights.data?.items.length === 0 && <p>Chưa có câu hỏi phù hợp trong khoảng này. Hãy tạo đề xuất từ lịch sử để mở rộng nhóm.</p>}
+        <ol className="faq-insights-list">
+          {insights.data?.items.map(item => (
+            <li key={`${item.status}-${item.id}`}>
+              <div className="faq-insights-heading"><strong>{item.question}</strong><span>{item.conversations} hội thoại · kỳ trước {item.previousConversations}</span></div>
+              <div className="faq-insights-track" aria-hidden="true"><span style={{width:`${Math.max(2, item.conversations / (insights.data?.items[0]?.conversations || 1) * 100)}%`}} /></div>
+              <small>{item.topic} · {item.status === "published" ? "FAQ đã xuất bản" : "Đề xuất chờ duyệt"}</small>
+              {item.variants.length > 1 && <details><summary>{item.variants.length} cách hỏi đã ghi nhận</summary><ul>{item.variants.map(v => <li key={v.phrase}>{v.phrase} · {v.conversations} hội thoại</li>)}</ul></details>}
+            </li>
+          ))}
+        </ol>
       </Card>
       <Card>
         <div className="filter-row admin-filter-row">

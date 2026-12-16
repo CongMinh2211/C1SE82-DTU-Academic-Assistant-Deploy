@@ -8,7 +8,7 @@ import { academicModel, modelDeadline, withAcademicProvider } from "./rag/model"
 import { retrieve } from "./rag/retrieve";
 import { usableForQuestion } from "./rag/source-validity";
 
-const topics = ["Đăng ký học phần", "Học phí", "Điểm số", "Tốt nghiệp", "Thủ tục"] as const;
+const topics = ["Đăng ký học phần", "Học phí", "Điểm số", "Tốt nghiệp", "Thủ tục", "Tuyển sinh", "Lịch thi"] as const;
 const groupsSchema = z.object({
   groups: z.array(z.object({
     question: z.string().trim().min(5).max(300),
@@ -46,7 +46,7 @@ export type FaqProposal = {
 export function publicFaqQuestion(value: string, privateTerms: Set<string>) {
   const question = value.trim().replace(/\s+/g, " ");
   const folded = faqQuestionKey(question);
-  if (question.length < 12 || question.length > 240 || !/^[\p{L}\p{M}\d\s?,.()\-–/]+$/u.test(question)) return null;
+  if (question.length < 5 || question.length > 240 || !/^[\p{L}\p{M}\d\s?,.()\-–/]+$/u.test(question)) return null;
   if (/\b(mssv|cccd|cmnd|ho ten|ten em|ten toi|ma sinh vien|mat khau|so dien thoai|sdt|gmail|email|dia chi nha|ngay sinh|tai khoan cua|diem cua|diem em|diem toi)\b/.test(folded)) return null;
   if (folded.split(" ").some(word => privateTerms.has(word))) return null;
   if (/\b\d{3,}\b/g.test(folded.replace(/\b20\d{2}\b/g, ""))) return null;
@@ -77,12 +77,13 @@ export async function pendingFaqProposals() {
     .filter(proposal => proposal.reviewVersion === 1);
 }
 
-export async function generateFaqProposals(actor: string, signal: AbortSignal) {
+export async function generateFaqProposals(actor: string, signal: AbortSignal, days = 30) {
   const deadline = modelDeadline(45_000, signal);
+  const window = [7, 30, 90].includes(days) ? days : 30;
   const [messages, accounts, existing] = await Promise.all([
     rows<{ content: string; conversation_id: string }>(
       "SELECT m.content,m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.role='user' AND c.deleted_at IS NULL AND m.created_at>=? ORDER BY m.created_at DESC LIMIT 600",
-      new Date(Date.now() - 30 * 86400_000).toISOString(),
+      new Date(Date.now() - window * 86400_000).toISOString(),
     ),
     rows<{ name: string; studentCode: string | null }>('SELECT name,"studentCode" FROM "user"'),
     rows<{ id: string; question: string }>("SELECT id,question FROM faqs ORDER BY updated_at DESC LIMIT 150"),
