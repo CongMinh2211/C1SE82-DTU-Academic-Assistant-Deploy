@@ -56,3 +56,9 @@ test("approved aliases retain cohort and semester, and refuse ambiguous matches"
   assert.equal(currentFaqAnswer("dk hp K29 hk1 ở đâu", [reviewed], "2026-12-16"), null);
   assert.equal(currentFaqAnswer("dk hp K29 hk2 ở đâu", [reviewed, { ...reviewed, id: "other" }], "2026-12-16"), null);
 });
+
+test("a graduation recognition question cannot reuse a thesis defense alias", () => {
+  const question = "Thiếu GDQP có được công nhận tốt nghiệp không?";
+  const reviewed = { ...faq, question: "Thiếu GDQP có được bảo vệ khóa luận không?", aliases: [question] };
+  assert.equal(currentFaqAnswer(question, [reviewed], "2026-12-16"), null);
+});

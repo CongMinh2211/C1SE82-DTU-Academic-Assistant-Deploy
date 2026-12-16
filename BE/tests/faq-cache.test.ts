@@ -31,7 +31,7 @@ test("a proposal remains private until reviewed, then aliases follow the publish
  await d.prepare("UPDATE documents SET deleted_at=NULL WHERE id=?").run("d");
  const question="K29 học kỳ II đăng ký học phần ở đâu?";
  const aliases=["dk hp K29 hk2 ở đâu?"];
- const payload={question,aliases,occurrences:2,topic:"Đăng ký học phần",targetId:null};
+ const payload={reviewVersion:1,question,aliases,occurrences:2,topic:"Đăng ký học phần",targetId:null};
  await d.prepare("INSERT INTO faq_proposals(id,payload,created_at) VALUES (?,?,?)").run("proposal",JSON.stringify(payload),"2026");
  assert.equal((await pendingFaqProposals()).length,1);
  assert.equal(await lookupApprovedFaq(aliases[0]),null);
