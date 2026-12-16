@@ -12,7 +12,7 @@ export function procedureContinuation(question: string) {
 export function procedureRequest(question: string) {
   const text = normalize(question);
   return procedureContinuation(question) ||
-    /\b(?:huong dan|thu tuc|quy trinh|cac buoc|tu dau den|lam the nao|lam sao|cach (?:dang ky|nop|tao)|(?:menu|muc) nao|duong dan menu|how (?:do|to|can)|steps? to|walk me through)\b/.test(text) ||
+    /\b(?:huong dan|thu tuc|quy trinh|(?:cac|nhung|may) buoc|buoc nao|tu dau den|lam the nao|lam sao|cach (?:dang ky|nop|tao)|(?:menu|muc) nao|duong dan menu|how (?:do|to|can)|steps? to|walk me through)\b/.test(text) ||
     /\b(?:dang ky|nop|tao|kich hoat|huy|doi|cap|xin|tra cuu|su dung|dang nhap)\b[^\n?]{0,180}\b(?:nhu the nao|nhu nao|the nao|ra sao|ntn)\b/.test(text);
 }
 
@@ -41,7 +41,7 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
     /\b(?:buoc|step)\s*1\b/.test(normalize(item.matchedText ?? item.text)));
   const anchor = opening ?? first;
   const ranges = sameRevision.slice(0, 4).map(item => ({
-    revisionId: item.revisionId, first: Math.max(1, item.page - 2), last: item.page + 3,
+    revisionId: item.revisionId, first: Math.max(1, item.page - 2), last: item.page + 11,
   }));
   const pages = (await timeChatStage("search", "procedure_pages", () => documentPages(ranges))).get(anchor.revisionId);
   if (!pages?.length) return evidence;
@@ -79,13 +79,13 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
     pages.find(page => page.page === anchor.page);
   if (!start) return evidence;
   const firstPage = continuation ? Math.max(1, start.page - 1) : start.page;
-  const selected = pages.filter(page => page.page >= firstPage && page.page <= firstPage + 4 && page.text.trim());
+  const selected = pages.filter(page => page.page >= firstPage && page.page <= firstPage + 11 && page.text.trim());
   const chunks = await timeChatStage("search", "procedure_page_chunks", () => rows<{ page: number; id: string }>(
     `SELECT c.page, MIN(c.id) AS id FROM chunks c
      JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id
      JOIN revisions r ON r.id=c.revision_id AND r.status='published'
      WHERE c.revision_id=? AND d.deleted_at IS NULL AND c.page BETWEEN ? AND ?
-     GROUP BY c.page`, anchor.revisionId, firstPage, firstPage + 4,
+    GROUP BY c.page`, anchor.revisionId, firstPage, firstPage + 11,
   ));
   const byPage = new Map(chunks.map(chunk => [chunk.page, chunk.id]));
   const expanded = selected.flatMap(page => {

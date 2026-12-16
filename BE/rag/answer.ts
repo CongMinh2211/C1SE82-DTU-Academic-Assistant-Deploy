@@ -1332,11 +1332,11 @@ export async function groundAnswer(
   // Give both models the same source windows. Keep full passages for citation display.
   const selectedEvidence: Evidence[] = [];
   const windows = new Map<string, string>();
-  let remaining = 9_000;
-  for (const source of evidence.slice(0, illustrative ? 3 : 6)) {
+  let remaining = isProcedure ? 18_000 : 9_000;
+  for (const source of evidence.slice(0, illustrative ? 3 : isProcedure ? 12 : 6)) {
     const window = focusedEvidenceText(source, contextQuestion, illustrative ? 1300 : undefined)
       .replace(/^\[Đầu đoạn đã lược bớt\]\n|\n\[Cuối đoạn đã lược bớt\]$/g, "");
-    if (window.length > remaining && selectedEvidence.length >= (isProcedure ? 5 : 4)) continue;
+    if (window.length > remaining && selectedEvidence.length >= (isProcedure ? 8 : 4)) continue;
     selectedEvidence.push(source);
     windows.set(source.id, window);
     remaining -= window.length;
@@ -1351,7 +1351,7 @@ export async function groundAnswer(
   const presentation = procedureContinuation(question) && isProcedure
       ? "Answer the next action(s) after the exact step in the latest user turn. Use earlier turns to resolve the workflow. Cite the precise page for each next action. Skip earlier steps unless needed to identify the action."
       : isProcedure
-      ? "For an end-to-end procedure, read the adjacent pages in order. Include each mandatory documented action through the requested endpoint when giving instructions, including any confirmation or activation. For navigation, give the exact parent menu → submenu and the location of any requested list or status shown in the guide. Cite a page containing a list or success indicator separately from the menu page. When an official help source documents the full workflow, use it as a coherent sequence, especially for the final action and confirmation. Keep older guide variants separate rather than combining contradictory steps. Keep the steps in source order and distinguish browser pages, inboxes and confirmation screens. If the same button label appears on different screens, describe both with their screen names and separate their effects. Preserve the final submit action and use only that workflow’s evidence for its success indicator. Cite each step to its own page."
+      ? "For an end-to-end procedure, read the adjacent pages in order. Include each mandatory documented action through the requested endpoint when giving instructions, including any confirmation or activation. If the relevant source shows a way to verify success, tell the user where to find it and what indicates success, even when they ask only for the full procedure. Pressing a submission button and seeing the resulting status or list are distinct steps. Do not invent a confirmation. For navigation, give the exact parent menu → submenu and the location of any requested list or status shown in the guide. Cite a page containing a list or success indicator separately from the menu page. When an official help source documents the full workflow, use it as a coherent sequence, especially for the final action and confirmation. Keep older guide variants separate rather than combining contradictory steps. Keep the steps in source order and distinguish browser pages, inboxes and confirmation screens. If the same button label appears on different screens, describe both with their screen names and separate their effects. Preserve the final submit action and use only that workflow’s evidence for its success indicator. Cite each step to its own page."
       : followUp === "example"
       ? "Give one brief labeled hypothetical example applying the relevant rule from the previous answer. In one or two claims, distinguish the hypothetical inputs from the documented rule, show the result and cite each material condition. An example does not establish admission, permission, an official decision or an automatic alternative outcome."
       : followUp === "explanation"
@@ -1573,7 +1573,7 @@ export async function groundAnswer(
           name: "Evidence verifier",
           model: [provider],
           errorProcessorDefaults: false,
-          instructions: illustrative ? exampleVerification : verificationInstructions + " Scope metadata is not page text and cannot prove a claim: each cited passage must contain the claim. Check adjacent evidence for material exceptions affecting the user's programme and reject omissions. For a requested procedure, generic preparation, deadlines and warnings do not replace actionable interface steps.",
+          instructions: illustrative ? exampleVerification : verificationInstructions + " Scope metadata is not page text and cannot prove a claim: each cited passage must contain the claim. Check adjacent evidence for material exceptions affecting the user's programme and reject omissions. For a requested procedure, generic preparation, deadlines and warnings do not replace actionable interface steps. For an end-to-end procedure, if the same workflow's evidence identifies where or how to verify successful completion, list that as a separate requirement and mark it unaddressed unless the answer says where to check and what indicates success. Submission alone is not the success check. Do not require a success indicator not established by the evidence.",
         });
         const mastra = new Mastra({ agents: { verifier }, logger: false });
         const result = await mastra.getAgent("verifier").generate(verificationInput, {
