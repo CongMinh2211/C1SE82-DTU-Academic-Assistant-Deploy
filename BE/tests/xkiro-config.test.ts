@@ -9,6 +9,7 @@ import {
   llmModelSettings,
   llmTemperature,
   modelDeadline,
+  resetProviderHealthForTests,
   withAcademicProvider,
 } from "../rag/model";
 
@@ -117,4 +118,61 @@ test("reserve starts when backup fails while primary is still running", async ()
   }, providers, 3000);
   assert.equal(result, "recovered");
   assert.deepEqual(calls, ["primary", "backup", "reserve"]);
+});
+
+test("adaptive slow-primary demotion places faster backup first after 2 hedged losses while keeping primary as fallback", async (t) => {
+  const prevThreshold = process.env.LLM_SLOW_DEMOTE_MS;
+  process.env.LLM_SLOW_DEMOTE_MS = "60";
+  resetProviderHealthForTests();
+  t.after(() => {
+    resetProviderHealthForTests();
+    if (prevThreshold === undefined) delete process.env.LLM_SLOW_DEMOTE_MS;
+    else process.env.LLM_SLOW_DEMOTE_MS = prevThreshold;
+  });
+
+  const slowPrimary = {
+    id: "slow-xkiro",
+    model: { id: "custom/openai/gpt-6-luna" as const, url: "https://example.invalid/v1", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 12_000 } },
+  };
+  const fastBackup = {
+    id: "fast-gemini",
+    model: { id: "custom/gemini-2.5-flash" as const, url: "https://example.invalid/v1", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 12_000 } },
+  };
+
+  let backupFail = false;
+  const run = async (provider: { id: string }, signal: AbortSignal) => {
+    if (provider.id === "slow-xkiro") {
+      if (!backupFail) await delay(5000, undefined, { signal });
+      return "from-primary";
+    }
+    if (backupFail) throw Object.assign(new Error("backup_error"), { statusCode: 503 });
+    await delay(10, undefined, { signal });
+    return "from-backup";
+  };
+
+  // Two slow primary hedges trigger 90s demotion on the 3rd call.
+  assert.equal(await withAcademicProvider("ai", "plan", modelDeadline(6000), run, [slowPrimary, fastBackup]), "from-backup");
+  assert.equal(await withAcademicProvider("ai", "plan", modelDeadline(6000), run, [slowPrimary, fastBackup]), "from-backup");
+
+  const thirdOrder: string[] = [];
+  const res3 = await withAcademicProvider("ai", "plan", modelDeadline(6000), async (p, s) => {
+    thirdOrder.push(p.id);
+    return run(p, s);
+  }, [slowPrimary, fastBackup]);
+  assert.equal(res3, "from-backup");
+  assert.deepEqual(thirdOrder, ["fast-gemini"]);
+
+  // Demoted slow primary remains available if fastBackup errors.
+  backupFail = true;
+  const fourthOrder: string[] = [];
+  const res4 = await withAcademicProvider("ai", "plan", modelDeadline(6000), async (p, s) => {
+    fourthOrder.push(p.id);
+    return run(p, s);
+  }, [slowPrimary, fastBackup]);
+  assert.equal(res4, "from-primary");
+  assert.deepEqual(fourthOrder, ["fast-gemini", "slow-xkiro"]);
 });

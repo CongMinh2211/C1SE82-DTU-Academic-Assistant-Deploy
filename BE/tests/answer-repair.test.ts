@@ -17,13 +17,16 @@ test("a cited passage must support an asserted automatic effect", () => {
 
 test("a documented results list cannot be dropped from a complete procedure", () => {
   const pages = [
-    { id: "A", revisionId: "r1", text: "Nhấn gửi" },
-    { id: "B", revisionId: "r1", text: "Kết quả", figureText: "DANH SÁCH HỒ SƠ ĐÃ GỬI THÀNH CÔNG" },
-    { id: "C", revisionId: "r2", text: "Khác", figureText: "DANH SÁCH THÀNH CÔNG" },
+    { id: "A", revisionId: "r1", page: 2, text: "Nhấn gửi" },
+    { id: "B", revisionId: "r1", page: 3, text: "Kết quả", figureText: "DANH SÁCH HỒ SƠ ĐÃ GỬI THÀNH CÔNG" },
+    { id: "C", revisionId: "r2", page: 4, text: "Khác", figureText: "DANH SÁCH THÀNH CÔNG" },
+    { id: "D", revisionId: "r1", page: 15, text: "Mục khác", figureText: "DANH SÁCH THÀNH CÔNG" },
   ] as Evidence[];
   const make = (text: string, sourceId = "A") => ({ status: "answered" as const, followUp: "", claims: [{ text, evidence: [{ sourceId, passage: true }] }] });
   assert.equal(missingProcedureResultList(make("Nhấn gửi."), pages), true);
+  assert.equal(missingProcedureResultList(make("Nhấn gửi."), pages, "Menu đăng ký nằm ở mục nào?"), false);
   assert.equal(missingProcedureResultList(make("Kiểm tra danh sách hồ sơ đã gửi thành công."), pages), false);
+  assert.equal(missingProcedureResultList(make("Nhấn gửi."), [pages[0], pages[3]]), false);
   assert.equal(missingProcedureResultList(make("Nhấn gửi."), pages.slice(0, 1)), false);
 });
 

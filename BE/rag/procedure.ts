@@ -6,14 +6,14 @@ import { normalize } from "./parser";
 import type { Evidence } from "./retrieve";
 
 export function procedureContinuation(question: string) {
-  return /^(?:(?:vay|the|con) )?(?:sau khi|sau do|tiep theo|buoc (?:sau|tiep theo)|after (?:that|i|clicking)|what (?:next|after))\b/.test(normalize(question).trim());
+  return /^(?:(?:vay|the|con) )?(?:(?:(?:minh|em|toi) )?(?:can|phai|nen) (?:lam|thuc hien) )?(?:sau khi|sau do|tiep theo|buoc (?:gi )?(?:sau|tiep(?: theo)?)|lam gi tiep(?: theo)?|after (?:that|i|clicking)|what(?: is|'s)? (?:the )?next(?: step)?|what (?:next|after))\b/.test(normalize(question).trim());
 }
 
 export function procedureRequest(question: string) {
   const text = normalize(question);
   return procedureContinuation(question) ||
     /\b(?:huong dan|thu tuc|quy trinh|(?:cac|nhung|may) buoc|buoc nao|tu dau den|lam the nao|lam sao|cach (?:dang ky|nop|tao)|(?:menu|muc) nao|duong dan menu|how (?:do|to|can)|steps? to|walk me through)\b/.test(text) ||
-    /\b(?:dang ky|nop|tao|kich hoat|huy|doi|cap|xin|tra cuu|su dung|dang nhap)\b[^\n?]{0,180}\b(?:nhu the nao|nhu nao|the nao|ra sao|ntn)\b/.test(text);
+    /\b(?:dang ky|dk|nop|tao|kich hoat|huy|doi|cap|xin|tra cuu|su dung|dang nhap)\b[^\n?]{0,180}\b(?:nhu the nao|nhu nao|the nao|ra sao|ntn)\b/.test(text);
 }
 
 export function procedureQuestion(question: string, history: Turn[]) {
@@ -80,7 +80,7 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
   if (!start) return evidence;
   const firstPage = continuation ? Math.max(1, start.page - 1) : start.page;
   // A follow-up asks about the next action, not an entire twelve-page guide.
-  const lastPage = firstPage + (continuation ? 3 : 11);
+  const lastPage = firstPage + (continuation ? 5 : 11);
   const selected = pages.filter(page => page.page >= firstPage && page.page <= lastPage && page.text.trim());
   const chunks = await timeChatStage("search", "procedure_page_chunks", () => rows<{ page: number; id: string }>(
     `SELECT c.page, MIN(c.id) AS id FROM chunks c

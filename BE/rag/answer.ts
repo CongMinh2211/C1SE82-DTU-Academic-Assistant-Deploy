@@ -155,11 +155,22 @@ export function validateDraft(draft: Draft, evidence: Evidence[]) {
 
 // A reviewed figure can identify a results list that a submit-only draft omits.
 // Only check figures belonging to a document actually cited by this answer.
-export function missingProcedureResultList(draft: Draft, evidence: Evidence[]) {
+export function missingProcedureResultList(draft: Draft, evidence: Evidence[], question = "") {
   if (draft.status !== "answered") return false;
+  const q = normalize(question);
+  if (/\b(?:menu|muc) nao|duong dan menu\b/.test(q) && !/\b(?:cac buoc|nhung buoc|quy trinh|tiep theo|sau khi|thanh cong|kiem tra)\b/.test(q)) {
+    return false;
+  }
   const cited = new Set(draft.claims.flatMap(claim => claim.evidence.map(ref => ref.sourceId)));
-  const revisions = new Set(evidence.filter(source => cited.has(source.id)).map(source => source.revisionId));
-  const hasResultList = evidence.some(source => revisions.has(source.revisionId) && source.figureText &&
+  const citedSources = evidence.filter(source => cited.has(source.id));
+  const revisions = new Set(citedSources.map(source => source.revisionId));
+  const citedPages = citedSources.map(source => source.page).filter((p): p is number => typeof p === "number" && Number.isFinite(p));
+  const minPage = citedPages.length ? Math.min(...citedPages) : undefined;
+  const maxPage = citedPages.length ? Math.max(...citedPages) : undefined;
+  const hasResultList = evidence.some(source =>
+    revisions.has(source.revisionId) &&
+    (minPage === undefined || maxPage === undefined || typeof source.page !== "number" || (source.page >= minPage && source.page <= maxPage + 4)) &&
+    source.figureText &&
     /\b(?:danh sach|list)\b.{0,100}\b(?:thanh cong|success(?:ful|fully)?)\b/.test(normalize(source.figureText)));
   if (!hasResultList) return false;
   const answer = normalize(draft.claims.map(claim => claim.text).join(" "));
@@ -510,7 +521,7 @@ async function resolveAnswer(
   }
   if (sourceReplay || refersToPreviousSources || examSourceRequest || localizedSourceCommand)
     return conversationSources(history, english, documentOnly, undefined, effectiveLanguage);
-  if (/^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo )?)?(?:nguon|link|trich dan|duong dan)(?: o dau| dau| nao| nay| do| vay| a| ban| nhe)*$|^(?:show (?:me )?|where(?: is|\x27s) )(?:the )?sources?(?: for that)?$/.test(sourceCommand)) {
+  if (/^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo )?)?(?:nguon|link|trich dan|duong dan)(?: do| nay| vua roi| tren)?(?: (?:o )?trang (?:nao|may|bao nhieu)| o dau| dau| nao| nay| do| vay| a| ban| nhe)*$|^(?:show (?:me )?|where(?: is|\x27s) )(?:the )?sources?(?: for that)?$/.test(sourceCommand)) {
     return conversationSources(history, english, documentOnly, undefined, effectiveLanguage);
   }
   const previousQuestion = (previousAnswerIntent(question) && priorSubstantiveQuestion(history)) || recent.findLast(t => t.role === "user");
@@ -747,11 +758,56 @@ async function resolveAnswer(
           ...(active.device ? { device: active.device } : {}),
         },
       };
+    } else if (anchoredExplanation && stepQuestion && history.some(hasSubstantiveCitedReply)) {
+      const active = extractActiveContext(history, question);
+      const stepCitedReply = history.findLast(hasSubstantiveCitedReply);
+      planned = {
+        mode: "lookup", tool: "documents", relation: "continue", reply: "",
+        resolvedQuestion: [stepQuestion, stepCitedReply?.citations?.[0]?.title].filter(Boolean).join(". "),
+        searchQueries: [],
+        context: {
+          topic: active.situation || stepQuestion.split("\n")[0],
+          cohort: active.cohort ?? "",
+          major: active.major ?? "",
+          program: "",
+          academicYear: "",
+          ...(active.device ? { device: active.device } : {}),
+        },
+      };
     } else if (!writingTurn && !eventYear) {
       planned = await planRequest(originalQuestion, originalHistory, signal, undefined, reviewedQuestionExamples(question, faqs), effectiveLanguage);
     }
   } catch {
     signal?.throwIfAborted();
+  }
+  if (!planned && aiAgentActive && !writingTurn && !eventYear && !explicitTopicShift(question, recent) && !standaloneAcademicLookup(question, [])) {
+    const recoveryCited = history.findLast(hasSubstantiveCitedReply);
+    const recoveryAnchor = priorSubstantiveQuestion(history);
+    if (recoveryCited && recoveryAnchor) {
+      const active = extractActiveContext(history, question);
+      const anchorIdx = history.lastIndexOf(recoveryAnchor);
+      const followUps = history
+        .slice(anchorIdx >= 0 ? anchorIdx + 1 : 0)
+        .filter(t => t.role === "user" && !chatOverview(t.content) && !previousAnswerIntent(t.content))
+        .slice(-2)
+        .map(t => t.content);
+      planned = {
+        mode: "lookup",
+        tool: "documents",
+        relation: "continue",
+        reply: "",
+        resolvedQuestion: [recoveryAnchor.content, ...followUps, recoveryCited.citations?.[0]?.title, question].filter(Boolean).join(". "),
+        searchQueries: [[recoveryAnchor.content, question].join(" ").slice(0, 200)],
+        context: {
+          topic: active.situation || recoveryAnchor.content,
+          cohort: active.cohort ?? "",
+          major: active.major ?? "",
+          program: "",
+          academicYear: "",
+          ...(active.device ? { device: active.device } : {}),
+        },
+      };
+    }
   }
   if (planned?.mode === "sources" && (previousAnswerIntent(question) || procedureRequest(question))) {
     // Replaying citations does not answer a question about how to do a task.
@@ -1540,7 +1596,7 @@ export async function groundAnswer(
       const candidate = draft;
       const errors = await timeChatStage("verify", "citation_contract", async () => candidate
         ? [...draftValidationIssues(candidate, selectedEvidence, question), ...quoteValidationIssues(candidate, selectedEvidence, windows),
-            ...(isProcedure && missingProcedureResultList(candidate, selectedEvidence) ? ["missing_documented_result_list"] : [])]
+            ...(isProcedure && missingProcedureResultList(candidate, selectedEvidence, question) ? ["missing_documented_result_list"] : [])]
         : ["no_structured_draft"]);
       if (errors.length || !draft) {
         validationErrors.push(...errors);

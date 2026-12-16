@@ -254,6 +254,12 @@ export function academicModel(role: ModelRole = "reasoning") {
 type AcademicProvider = ReturnType<typeof academicModel>[number];
 
 const providerHealth = new Map<string, { failures: number; retryAt: number }>();
+const providerSlowness = new Map<string, { losses: number; demotedUntil: number }>();
+export function resetProviderHealthForTests() {
+  providerHealth.clear();
+  providerSlowness.clear();
+}
+const slowDemoteThresholdMs = () => Math.max(50, Number(process.env.LLM_SLOW_DEMOTE_MS) || 2800);
 const providerKey = (p: AcademicProvider) => p.id + "|" + p.model.url + "|" + p.model.id;
 
 const stageKey = (stage: "ai" | "verify", provider: AcademicProvider) => providerKey(provider) + "|" + stage;
@@ -337,10 +343,12 @@ export async function withAcademicProvider<T>(
     providerHealth.get(stageKey(stage, provider))?.retryAt ?? 0,
   );
   const ready = providers.filter(provider => retryAt(provider) <= Date.now());
+  const isSlowDemoted = (provider: AcademicProvider) => (providerSlowness.get(stageKey(stage, provider))?.demotedUntil ?? 0) > Date.now();
+  const orderedReady = ready.slice().sort((a, b) => Number(isSlowDemoted(a)) - Number(isSlowDemoted(b)));
   // Keep one probe when every gateway is briefly degraded, and allow up to 3 healthy providers
   // (primary + hedged backup + final reserve when both fail quickly with transient errors).
-  const availableProviders = ready.length
-    ? ready.slice(0, 3)
+  const availableProviders = orderedReady.length
+    ? orderedReady.slice(0, 3)
     : providers.slice().sort((a, b) => retryAt(a) - retryAt(b)).slice(0, 1);
   if (!availableProviders.length) throw new Error("No configured academic provider");
   phase.throwIfAborted();
@@ -368,6 +376,7 @@ export async function withAcademicProvider<T>(
       });
       providerHealth.delete(providerKey(provider));
       providerHealth.delete(stageKey(stage, provider));
+      providerSlowness.delete(stageKey(stage, provider));
       return { ok: true as const, value: output };
     } catch (error) {
       if (!hedgeAbort?.signal.aborted) {
@@ -406,6 +415,7 @@ export async function withAcademicProvider<T>(
     winnerAbort.abort();
   };
   phase.addEventListener("abort", onPhaseAbort, { once: true });
+  const primaryStartedAt = performance.now();
   try {
     return await new Promise<T>((resolve, reject) => {
       let settled = false;
@@ -439,8 +449,20 @@ export async function withAcademicProvider<T>(
           return;
         }
         void runOne(backup, budget, winnerAbort, false).then((res) => {
-          if (res.ok) finishSuccess(res.value);
-          else {
+          if (res.ok) {
+            if (!settled && !primaryError && performance.now() - primaryStartedAt >= slowDemoteThresholdMs()) {
+              const sKey = stageKey(stage, primary);
+              const losses = (providerSlowness.get(sKey)?.losses ?? 0) + 1;
+              if (providerSlowness.size >= 32 && !providerSlowness.has(sKey)) {
+                providerSlowness.delete(providerSlowness.keys().next().value!);
+              }
+              providerSlowness.set(sKey, {
+                losses,
+                demotedUntil: losses >= 2 ? Date.now() + 90_000 : 0,
+              });
+            }
+            finishSuccess(res.value);
+          } else {
             if (reserve && !reserveStarted && !phase.aborted && remainingModelTime(phase) >= 2500) {
               reserveStarted = true;
               remaining++;
@@ -459,11 +481,12 @@ export async function withAcademicProvider<T>(
         && primary.modelSettings.timeout.stepMs > 15_000
         && primaryEffort !== "none"
         && !/(?:flash|mini|lite|luna|:free)$/i.test(primary.model.id);
-      const staggerMs = stage === "verify"
-        ? Math.max(50, Math.min(2500, Math.floor(available * 0.25)))
+      const fastStage = stage === "verify" || step === "plan" || step === "replan" || step === "translate";
+      const staggerMs = fastStage
+        ? Math.max(50, Math.min(2200, primary.modelSettings.timeout.stepMs, Math.floor(available * 0.22)))
         : isSlowReasoningPrimary
         ? Math.max(50, Math.min(15_000, Math.floor(primary.modelSettings.timeout.stepMs * 0.65), Math.floor(available * 0.55)))
-        : Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 5500, Math.floor(available * 0.48)));
+        : Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 3200, Math.floor(available * 0.48)));
       backupTimer = setTimeout(startBackup, staggerMs);
 
       void runOne(primary, available, winnerAbort, true).then((res) => {

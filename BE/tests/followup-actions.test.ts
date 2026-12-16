@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chatOverview, conversationSummary, previousAnswerIntent, priorSubstantiveQuestion, type Turn } from "../rag/dialogue";
 import { extractActiveContext } from "../rag/conversation-memory";
+import { procedureContinuation, procedureQuestion } from "../rag/procedure";
+import { answerQuestion } from "../rag/answer";
 
 const UI_CHIPS = {
   summarize: "Tóm tắt đoạn chat trên",
@@ -72,5 +74,28 @@ test("explain, confused, and example chips stay anchored to prior substantive qu
     const active = extractActiveContext(history, chip);
     assert.equal(active.cohort, "K29");
     assert.equal(active.major, "CNPM");
+  }
+});
+
+test("Bước tiếp theo chip matches procedureContinuation and page source queries replay without LLM", async () => {
+  const nextStepChip = "Mình cần làm bước gì tiếp theo theo nguồn vừa dùng?";
+  assert.equal(procedureContinuation(nextStepChip), true);
+
+  const history: Turn[] = [
+    { role: "user", content: "dk hp tren mydtu ntn" },
+    {
+      role: "assistant",
+      status: "answered",
+      content: "Sinh viên chọn lớp và nhập mã xác nhận để đăng ký [1].",
+      citations: [{ ...sampleCitation, title: "Hướng dẫn sử dụng myDTU cho sinh viên - 2021", page: 27, pageEnd: 27 }],
+    },
+  ];
+  assert.match(procedureQuestion(nextStepChip, history) ?? "", /dk hp tren mydtu ntn/);
+
+  for (const query of ["nguồn ở trang nào?", "nguồn đó ở trang nào?"]) {
+    const replay = await answerQuestion(query, history, false);
+    assert.equal(replay.reason, "prior_answer_sources");
+    assert.equal(replay.citations.length, 1);
+    assert.match(replay.content, /Trang 27/);
   }
 });
