@@ -79,13 +79,15 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
     pages.find(page => page.page === anchor.page);
   if (!start) return evidence;
   const firstPage = continuation ? Math.max(1, start.page - 1) : start.page;
-  const selected = pages.filter(page => page.page >= firstPage && page.page <= firstPage + 11 && page.text.trim());
+  // A follow-up asks about the next action, not an entire twelve-page guide.
+  const lastPage = firstPage + (continuation ? 3 : 11);
+  const selected = pages.filter(page => page.page >= firstPage && page.page <= lastPage && page.text.trim());
   const chunks = await timeChatStage("search", "procedure_page_chunks", () => rows<{ page: number; id: string }>(
     `SELECT c.page, MIN(c.id) AS id FROM chunks c
      JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id
      JOIN revisions r ON r.id=c.revision_id AND r.status='published'
      WHERE c.revision_id=? AND d.deleted_at IS NULL AND c.page BETWEEN ? AND ?
-    GROUP BY c.page`, anchor.revisionId, firstPage, firstPage + 11,
+    GROUP BY c.page`, anchor.revisionId, firstPage, lastPage,
   ));
   const byPage = new Map(chunks.map(chunk => [chunk.page, chunk.id]));
   const expanded = selected.flatMap(page => {

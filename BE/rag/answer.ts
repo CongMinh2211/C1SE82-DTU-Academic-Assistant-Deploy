@@ -106,6 +106,13 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
     // ID do mô hình tạo phải trỏ tới một nguồn đã được truy xuất thực tế.
     if (cited.some((source) => !source))
       issues.push(`claim_${index}:unknown_source_id`);
+    // An automatic side effect must be supported by the cited passage itself;
+    // another true sentence in a compound claim cannot establish it.
+    if (/\b(?:tu dong|automatically|automatic)\b/.test(normalize(claim.text))) {
+      const excerpts = claim.evidence.map((ref, i) => ref.passage ? cited[i]?.text : ref.quote).filter(Boolean).join(" ");
+      if (!/\b(?:tu dong|automatically|automatic)\b/.test(normalize(excerpts)))
+        issues.push(`claim_${index}:automatic_effect_not_in_cited_passage`);
+    }
     if (
       cited.length &&
       cited.every(
@@ -1362,7 +1369,7 @@ export async function groundAnswer(
     sourceTier, issuedOn, effectiveFrom, effectiveUntil,
   }));
   const presentation = procedureContinuation(question) && isProcedure
-      ? "Answer the next action(s) after the exact step in the latest user turn. Use earlier turns to resolve the workflow. Cite the precise page for each next action. Skip earlier steps unless needed to identify the action."
+      ? "Answer the next action(s) after the exact step in the latest user turn. Use earlier turns to resolve the workflow. Continue through the documented completion of that workflow, including the final submission and, when the same workflow describes one, where to check its success and what result to look for. Do not invent a confirmation or borrow one from another workflow. Cite the precise page for each action or result. Skip earlier steps unless needed to identify the action."
       : isProcedure
       ? "For an end-to-end procedure, read the adjacent pages in order. Include each mandatory documented action through the requested endpoint when giving instructions, including any confirmation or activation. If the relevant source shows a way to verify success, tell the user where to find it and what indicates success, even when they ask only for the full procedure. Pressing a submission button and seeing the resulting status or list are distinct steps. Do not invent a confirmation. For navigation, give the exact parent menu → submenu and the location of any requested list or status shown in the guide. Cite a page containing a list or success indicator separately from the menu page. When an official help source documents the full workflow, use it as a coherent sequence, especially for the final action and confirmation. Keep older guide variants separate rather than combining contradictory steps. Keep the steps in source order and distinguish browser pages, inboxes and confirmation screens. If the same button label appears on different screens, describe both with their screen names and separate their effects. Preserve the final submit action and use only that workflow’s evidence for its success indicator. Cite each step to its own page."
       : followUp === "example"
@@ -1533,7 +1540,7 @@ export async function groundAnswer(
       const candidate = draft;
       const errors = await timeChatStage("verify", "citation_contract", async () => candidate
         ? [...draftValidationIssues(candidate, selectedEvidence, question), ...quoteValidationIssues(candidate, selectedEvidence, windows),
-            ...(isProcedure && !procedureContinuation(question) && missingProcedureResultList(candidate, selectedEvidence) ? ["missing_documented_result_list"] : [])]
+            ...(isProcedure && missingProcedureResultList(candidate, selectedEvidence) ? ["missing_documented_result_list"] : [])]
         : ["no_structured_draft"]);
       if (errors.length || !draft) {
         validationErrors.push(...errors);

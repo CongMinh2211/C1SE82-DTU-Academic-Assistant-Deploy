@@ -7,6 +7,14 @@ import { buildVerificationPayload, groundAnswer, groundingAccepted, draftValidat
 import { campusAnswer } from "../../BE/rag/campus";
 import type { Evidence } from "../../BE/rag/retrieve";
 
+test("a cited passage must support an asserted automatic effect", () => {
+  const sources = [{ id: "P", text: "Danh sách đăng ký thành công.", documentId: "d" }] as Evidence[];
+  const candidate = { status: "answered" as const, followUp: "", claims: [{ text: "Danh sách hiển thị và lịch tự động cập nhật.", evidence: [{ sourceId: "P", passage: true }] }] };
+  assert.ok(draftValidationIssues(candidate, sources).includes("claim_0:automatic_effect_not_in_cited_passage"));
+  sources[0].text += " Lịch tự động cập nhật.";
+  assert.ok(!draftValidationIssues(candidate, sources).includes("claim_0:automatic_effect_not_in_cited_passage"));
+});
+
 test("a documented results list cannot be dropped from a complete procedure", () => {
   const pages = [
     { id: "A", revisionId: "r1", text: "Nhấn gửi" },
