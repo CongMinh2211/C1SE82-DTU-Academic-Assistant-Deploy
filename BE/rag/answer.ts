@@ -1656,7 +1656,7 @@ export async function groundAnswer(
         const result = await mastra.getAgent("verifier").generate(verificationInput, {
           maxSteps: 1,
           abortSignal: signal,
-          modelSettings: llmModelSettings(illustrative ? 650 : 850),
+          modelSettings: llmModelSettings(illustrative ? 1200 : 1600),
           ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: { schema: verdictSchema, jsonPromptInjection: true },
         });

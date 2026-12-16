@@ -187,7 +187,7 @@ For lookup, split independent requirements, comparison sides, or natural phrasin
         {
           maxSteps: 1,
           abortSignal: attempt,
-          modelSettings: llmModelSettings(850),
+          modelSettings: llmModelSettings(1600),
           ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: {
             schema: planSchema,
