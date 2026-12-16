@@ -42,7 +42,9 @@ export function llmModelSettings(stepDefault: number, allowExpand = false) {
 }
 
 export const groundedDraftTimeoutMs = 60_000;
-export const groundedVerificationTimeoutMs = 12_000;
+// Verification is mandatory; allow enough time for a second provider to finish
+// when the fast model stalls or the backup briefly returns a 503.
+export const groundedVerificationTimeoutMs = 24_000;
 export const groundedAnswerTimeoutMs = groundedDraftTimeoutMs + groundedVerificationTimeoutMs + 3_000;
 export const chatTurnTimeoutMs = 105_000;
 
@@ -457,7 +459,9 @@ export async function withAcademicProvider<T>(
         && primary.modelSettings.timeout.stepMs > 15_000
         && primaryEffort !== "none"
         && !/(?:flash|mini|lite|luna|:free)$/i.test(primary.model.id);
-      const staggerMs = isSlowReasoningPrimary
+      const staggerMs = stage === "verify"
+        ? Math.max(50, Math.min(2500, Math.floor(available * 0.25)))
+        : isSlowReasoningPrimary
         ? Math.max(50, Math.min(15_000, Math.floor(primary.modelSettings.timeout.stepMs * 0.65), Math.floor(available * 0.55)))
         : Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 5500, Math.floor(available * 0.48)));
       backupTimer = setTimeout(startBackup, staggerMs);

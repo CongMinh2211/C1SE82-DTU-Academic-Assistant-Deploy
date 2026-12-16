@@ -65,6 +65,25 @@ test("dành thời gian kiểm chứng ngay cả khi ngân sách còn ít", () =
   assert.equal(groundedDraftBudget(4_000), 2_000);
 });
 
+test("verification starts its backup early enough to finish when the primary stalls", async () => {
+  const primary = {
+    id: "verification-stall-test",
+    model: { id: "custom/test", url: "http://127.0.0.1:3018/v1", apiKey: "fixture", api: "chat" },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 10_000 } },
+  } as const;
+  const backup = { ...primary, id: "verification-backup-test" };
+  const start = Date.now();
+  const result = await withAcademicProvider("verify", "fixture", modelDeadline(8000), async (provider, signal) => {
+    if (provider.id === backup.id) return "verified";
+    return await new Promise<string>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  }, [primary, backup]);
+  assert.equal(result, "verified");
+  assert.ok(Date.now() - start < 4000);
+});
+
 test("bản nháp học vụ nhận đủ 60 giây dù provider mặc định chỉ có 12 giây", async () => {
   const provider = {
     id: "mock-draft-timeout",
