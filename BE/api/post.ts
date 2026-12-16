@@ -27,6 +27,7 @@ import { chat } from "@/server/chat";
 import { uploadMime } from "@/server/document-format";
 import { transcribeVoice } from "@/server/voice";
 import { reviewAnswer } from "@/server/admin-audit";
+import { generateFaqProposals, reviewFaqProposal } from "@/server/faq-proposals";
 
 function parts(request: Request) {
   return new URL(request.url).pathname.slice("/api/app/".length).split("/");
@@ -98,6 +99,28 @@ export const postResource = async (request: Request) => {
     return { id: key };
   }
   await session(request.headers, true);
+  if (path[0] === "admin" && path[1] === "faq-proposals") {
+    if (path[2] === "generate" && !path[3]) {
+      await rateLimit(`faq-proposals:${user.id}`, 2, 300);
+      try {
+        return await generateFaqProposals(user.id, request.signal);
+      } catch {
+        throw new HttpError(503, "Chưa tạo được đề xuất FAQ. Vui lòng thử lại sau.");
+      }
+    }
+    if (/^[a-f0-9]{64}$/.test(path[2] || "") && !path[3]) {
+      const input = await jsonBody(request, z.object({
+        action: z.enum(["publish", "reject"]),
+        question: z.string().trim().min(5).max(300).optional(),
+        answer: z.string().trim().min(5).max(5000).optional(),
+        topic: z.string().min(1).max(80).optional(),
+        aliases: z.array(z.string().trim().min(5).max(240)).max(8).optional(),
+        sourceChunk: z.string().min(1).max(100).optional(),
+        checkedSource: z.boolean().optional(),
+      }));
+      return reviewFaqProposal(path[2], user.id, input);
+    }
+  }
   if (path[0] === "admin" && path[1] === "crawl-schedules") {
     if (path[2] && path[3] === "run-now") {
       const changed = await db().prepare("UPDATE crawl_schedules SET next_run=? WHERE id=? AND enabled=1").run(Date.now(),path[2]);
@@ -381,6 +404,10 @@ export const postResource = async (request: Request) => {
       const linked = input.fromFeedback || (input.id && await row("SELECT id FROM audit WHERE entity_id=? AND action='faq.feedback_linked' LIMIT 1", input.id));
       if (linked && input.status === "published" && input.checkedSource !== true)
         throw new HttpError(400, "Cần xác nhận đã kiểm tra nguồn và bỏ thông tin cá nhân.");
+      if (input.id) {
+        await db().prepare("DELETE FROM faq_aliases WHERE faq_id=? AND EXISTS (SELECT 1 FROM faqs WHERE id=? AND (question<>? OR answer<>? OR COALESCE(source_chunk,'')<>?))")
+          .run(input.id, input.id, input.question, input.answer, input.sourceChunk || "");
+      }
       await db()
       .prepare(
         "INSERT INTO faqs VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET question=excluded.question,answer=excluded.answer,topic=excluded.topic,source_chunk=excluded.source_chunk,status=excluded.status,updated_by=excluded.updated_by,updated_at=excluded.updated_at",

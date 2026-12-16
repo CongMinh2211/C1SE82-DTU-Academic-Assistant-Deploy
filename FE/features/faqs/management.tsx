@@ -2,7 +2,7 @@
 "use client";
 import { useState } from "react";
 import { api, useResource, dateText } from "@/lib/api-client";
-import type { FaqRecord } from "@/lib/contracts";
+import type { FaqProposal, FaqRecord } from "@/lib/contracts";
 import { faqMatches } from "@/lib/faq-search";
 import { routes } from "@/lib/routes";
 import {
@@ -26,6 +26,22 @@ export function FaqManagement() {
   // Lấy FAQ quản trị và giữ bộ lọc tìm kiếm, chủ đề, trạng thái, trang hiện tại.
   const r = useResource<FaqRecord[]>("admin/faqs"),
     { notify, showModal } = useApp();
+  const proposals = useResource<FaqProposal[]>("admin/faq-proposals");
+  const [generating, setGenerating] = useState(false);
+  const [proposalError, setProposalError] = useState("");
+  async function generateProposals() {
+    setGenerating(true);
+    setProposalError("");
+    try {
+      const result = await api<{ created: number }>("admin/faq-proposals/generate", { method: "POST", body: "{}" });
+      await proposals.refresh();
+      notify(result.created ? `Đã tạo ${result.created} đề xuất FAQ.` : "Chưa có đề xuất mới từ các câu hỏi gần đây.");
+    } catch (error) {
+      setProposalError((error as Error).message);
+    } finally {
+      setGenerating(false);
+    }
+  }
   const [search, setSearch] = useState(""),
     [topic, setTopic] = useState(""),
     [status, setStatus] = useState(""),
@@ -84,6 +100,26 @@ export function FaqManagement() {
           </ButtonLink>
         }
       />
+      <Card>
+        <div className="row">
+          <h2>Đề xuất FAQ</h2>
+          <Button variant="secondary" disabled={generating} onClick={generateProposals}>
+            {generating ? "Đang đề xuất…" : "Tạo đề xuất FAQ"}
+          </Button>
+        </div>
+        {proposalError && <p role="alert">{proposalError}</p>}
+        <ResourceState {...proposals} retry={proposals.refresh} />
+        {proposals.data?.length === 0 && <p>Chưa có đề xuất chờ duyệt.</p>}
+        {proposals.data?.map(proposal => (
+          <div className="row" key={proposal.id}>
+            <div>
+              <strong>{proposal.question}</strong>
+              <p>{proposal.occurrences} hội thoại · {proposal.targetId ? "Cập nhật FAQ hiện có" : "FAQ mới"}{!proposal.source_chunk && " · Cần bổ sung nguồn"}</p>
+            </div>
+            <ButtonLink href={`${routes.faqEditor}?proposal=${proposal.id}`}>Xem và duyệt</ButtonLink>
+          </div>
+        ))}
+      </Card>
       <Card>
         <div className="filter-row admin-filter-row">
           <SearchInput

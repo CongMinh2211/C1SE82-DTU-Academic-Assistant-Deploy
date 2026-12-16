@@ -25,5 +25,25 @@ test("FAQ thay đổi hoặc gỡ nguồn không dùng lại câu trả lời c�
  await d.prepare("UPDATE documents SET deleted_at=? WHERE id=?").run("2026","d");
  assert.equal(await lookupApprovedFaq("Hỏi gì?"),null);
 });
+test("a proposal remains private until reviewed, then aliases follow the published source", async () => {
+ const {pendingFaqProposals,reviewFaqProposal,publicFaqQuestion}=await import("../faq-proposals");
+ assert.equal(publicFaqQuestion("MSSV em là 123456, cho hỏi lịch thi?", new Set()),null);
+ await d.prepare("UPDATE documents SET deleted_at=NULL WHERE id=?").run("d");
+ const question="K29 học kỳ II đăng ký học phần ở đâu?";
+ const aliases=["dk hp K29 hk2 ở đâu?"];
+ const payload={question,aliases,occurrences:2,topic:"Đăng ký học phần",targetId:null};
+ await d.prepare("INSERT INTO faq_proposals(id,payload,created_at) VALUES (?,?,?)").run("proposal",JSON.stringify(payload),"2026");
+ assert.equal((await pendingFaqProposals()).length,1);
+ assert.equal(await lookupApprovedFaq(aliases[0]),null);
+ const input={action:"publish" as const,question,aliases,topic:payload.topic,answer:"Xem hướng dẫn đăng ký.",sourceChunk:"c",checkedSource:true};
+ await assert.rejects(reviewFaqProposal("proposal","a",{...input,checkedSource:false}),/kiểm tra/);
+ await assert.rejects(reviewFaqProposal("proposal","a",{...input,aliases:["dk hp K30 hk2 ở đâu?"]}),/cùng phạm vi/);
+ await reviewFaqProposal("proposal","a",input);
+ assert.equal((await pendingFaqProposals()).length,0);
+ assert.equal((await lookupApprovedFaq(aliases[0]))?.citations[0].chunkId,"c");
+ await assert.rejects(reviewFaqProposal("proposal","a",input),/đã được xử lý/);
+ await d.prepare("UPDATE documents SET active_revision=NULL WHERE id=?").run("d");
+ assert.equal(await lookupApprovedFaq(aliases[0]),null);
+});
 test.after(async()=>{await d.close();await rm(dir,{recursive:true,force:true});});
 

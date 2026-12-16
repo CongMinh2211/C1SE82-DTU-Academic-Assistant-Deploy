@@ -163,6 +163,13 @@ export function db() {
       topic TEXT NOT NULL, source_chunk TEXT REFERENCES chunks(id),
       status TEXT NOT NULL DEFAULT 'draft', updated_by TEXT NOT NULL, updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS faq_proposals (
+      id TEXT PRIMARY KEY, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS faq_aliases (
+      faq_id TEXT NOT NULL REFERENCES faqs(id) ON DELETE CASCADE,
+      phrase TEXT NOT NULL, PRIMARY KEY (faq_id, phrase)
+    );
     -- Ghi nhật ký thao tác: người thực hiện, hành động, đối tượng liên quan, chi tiết và thời gian.
     CREATE TABLE IF NOT EXISTS audit (
       id TEXT PRIMARY KEY, actor_id TEXT, action TEXT NOT NULL, entity_id TEXT,

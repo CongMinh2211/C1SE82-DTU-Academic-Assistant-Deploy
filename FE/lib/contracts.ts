@@ -94,6 +94,21 @@ export type FaqRecord = {
   source_scope?: string;
   source_active?: number;
 };
+export type FaqProposal = {
+  id: string;
+  question: string;
+  answer: string;
+  aliases: string[];
+  occurrences: number;
+  topic: string;
+  source_chunk: string | null;
+  source_revision?: string;
+  source_quote?: string;
+  source_title?: string;
+  source_scope?: string;
+  targetId: string | null;
+  targetQuestion?: string;
+};
 export type FeedbackRecord = {
   id: string;
   rating: number;

@@ -37,7 +37,7 @@ import { canonicalAcademicQuestion } from "./academic-query-language";
 
 import { answerLanguageForQuestion, responseLanguageLabel, type AnswerLanguage } from "./translate-answer";
 import { reviewedGraduationCriterion, reviewedGraduationProgress, reviewedDtuAnswer, reviewedGradeEmail, reviewedRetake, reviewedThesisCase } from "./reviewed-dtu-answer";
-import { approvedFaqAnswer, currentFaqAnswer, eligibleFaqs, faqEvidence, faqQuestionKey, reviewedQuestionExamples } from "./faq-answer";
+import { approvedFaqAnswer, currentFaqAnswer, eligibleFaqs, faqEvidence, matchesFaqQuestion, reviewedQuestionExamples } from "./faq-answer";
 import { answerFromDocuments } from "./document-only";
 import { lecturerProfileAnswer } from "./lecturer-profile";
 
@@ -556,8 +556,7 @@ async function resolveAnswer(
   }
   const faqs = await eligibleFaqs();
   if (!recent.length && !documentOnly && effectiveLanguage === "vi" && !asksForWebEvidence(question)) {
-    const key = faqQuestionKey(originalQuestion);
-    if (faqs.some(faq => faqQuestionKey(faq.question) === key)) {
+    if (faqs.some(faq => matchesFaqQuestion(faq, originalQuestion))) {
       // Reuse reviewed, currently scoped tools ahead of the dated FAQ example.
       const today = universityDate();
       const exact = currentFaqAnswer(originalQuestion, faqs, today) ?? reviewedDtuAnswer(originalQuestion, today);

@@ -5,7 +5,7 @@ import { FaqSourcePicker } from "@/features/faqs/components/source-picker";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, useResource } from "@/lib/api-client";
-import type { DocumentRecord, FaqRecord, FeedbackRecord } from "@/lib/contracts";
+import type { DocumentRecord, FaqProposal, FaqRecord, FeedbackRecord } from "@/lib/contracts";
 import { routes } from "@/lib/routes";
 import { useApp } from "@/components/app-provider";
 import { topics, ResourceState } from "@/components/live-shared";
@@ -23,19 +23,22 @@ export function FaqEditor() {
   // Khi có ID thì tải FAQ hiện tại; đồng thời lấy tài liệu để chọn nguồn.
   const params = useSearchParams(),
     faqId = params.get("id"),
+    proposalId = params.get("proposal"),
     feedbackId = params.get("feedback"),
     router = useRouter(),
     { notify, showModal } = useApp();
   const faqs = useResource<FaqRecord[]>(faqId ? "admin/faqs" : null),
     docs = useResource<DocumentRecord[]>("admin/documents");
   const feedback = useResource<FeedbackRecord>(feedbackId ? "admin/feedback/" + encodeURIComponent(feedbackId) : null);
+  const proposals = useResource<FaqProposal[]>(proposalId ? "admin/faq-proposals" : null);
+  const proposal = proposals.data?.find(item => item.id === proposalId);
   const [revision, setRevision] = useState<string | null>(null),
     [source, setSource] = useState<string | null>(null),
     [sourceSearch, setSourceSearch] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const formRef = useRef<HTMLFormElement>(null),
-    current = faqs.data?.find((f) => f.id === faqId),
+    current = proposal ? { ...proposal, status: "draft", updated_at: "" } : faqs.data?.find((f) => f.id === faqId),
     selectedRevision = revision ?? current?.source_revision ?? "",
     selectedSource = source ?? current?.source_chunk ?? "";
   // Chỉ tải các đoạn nguồn khi đã chọn một phiên bản tài liệu.
@@ -60,25 +63,39 @@ export function FaqEditor() {
     setError("");
     try {
       // Máy chủ kiểm tra lại đoạn nguồn và quyền trước khi lưu hoặc xuất bản.
-      await api("admin/faqs", {
+      await api(proposalId ? `admin/faq-proposals/${proposalId}` : "admin/faqs", {
         method: "POST",
         body: JSON.stringify({
           ...(faqId ? { id: faqId } : {}),
           ...(feedbackId ? { fromFeedback: feedbackId } : {}),
+          ...(proposalId ? { action: "publish", aliases: String(f.get("aliases") ?? "").split("\n").map(s => s.trim()).filter(Boolean) } : {}),
           checkedSource: f.get("checkedSource") === "on",
           question: f.get("question"),
           answer: f.get("answer"),
           topic: f.get("topic"),
-          sourceChunk: selectedSource || null,
+          sourceChunk: selectedSource || (proposalId ? undefined : null),
           status,
         }),
       });
       notify(
-        status === "published" ? "Đã xuất bản FAQ." : "Đã lưu bản nháp FAQ.",
+        proposalId || status === "published" ? "Đã xuất bản FAQ." : "Đã lưu bản nháp FAQ.",
       );
       router.push(routes.adminFaq);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function rejectProposal() {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`admin/faq-proposals/${proposalId}`, { method: "POST", body: JSON.stringify({ action: "reject" }) });
+      notify("Đã từ chối đề xuất.");
+      router.push(routes.adminFaq);
+    } catch (error) {
+      setError((error as Error).message);
     } finally {
       setBusy(false);
     }
@@ -116,6 +133,10 @@ export function FaqEditor() {
   }
   if (faqId && !faqs.data)
     return <ResourceState {...faqs} retry={faqs.refresh} />;
+  if (proposalId && !proposals.data)
+    return <ResourceState {...proposals} retry={proposals.refresh} />;
+  if (proposalId && !proposal)
+    return <EmptyState>Đề xuất không còn chờ duyệt. <ButtonLink href={routes.adminFaq}>Về danh sách FAQ</ButtonLink></EmptyState>;
   if (faqId && !current)
     return (
       <EmptyState>
@@ -132,6 +153,13 @@ export function FaqEditor() {
           <ButtonLink href={routes.adminFaq}>Về danh sách FAQ</ButtonLink>
         }
       />
+      {proposal && <Card>
+        <p>{proposal.occurrences} hội thoại có câu hỏi cùng ý. {proposal.targetId ? "Duyệt sẽ cập nhật FAQ hiện có." : "Duyệt sẽ xuất bản một FAQ mới."}</p>
+        {proposal.targetQuestion && <p>FAQ cần cập nhật — {proposal.targetQuestion}</p>}
+        <ul>{proposal.aliases.map(alias => <li key={alias}>{alias}</li>)}</ul>
+        {proposal.source_scope && <p>{proposal.source_scope}</p>}
+        {proposal.source_quote && <blockquote className="source-quote">{proposal.source_quote}</blockquote>}
+      </Card>}
       {feedbackId && <Card>
         <h2>Phản hồi cần đối chiếu</h2>
         <ResourceState {...feedback} retry={feedback.refresh} />
@@ -160,6 +188,10 @@ export function FaqEditor() {
                 required
               />
             </label>
+            {proposal && <label className="field">
+              <span>Cách hỏi tương đương · mỗi dòng một câu</span>
+              <textarea className="input" name="aliases" rows={4} defaultValue={proposal.aliases.join("\n")} />
+            </label>}
             <label className="field">
               <span>Chủ đề</span>
               <Select name="topic" defaultValue={current?.topic || topics[0]}>
@@ -190,10 +222,10 @@ export function FaqEditor() {
                 {error}
               </p>
             )}
-            {(feedbackId || current?.from_feedback) &&
+            {(proposal || feedbackId || (current && "from_feedback" in current && current.from_feedback)) &&
               <label className="row"><input type="checkbox" name="checkedSource" /> Đã đối chiếu đoạn nguồn, phạm vi áp dụng và bỏ thông tin cá nhân.</label>}
             <div className="row faq-editor-actions">
-              <Button
+              {proposal ? <Button type="button" variant="outline" disabled={busy} onClick={rejectProposal}>Từ chối</Button> : <Button
                 type="submit"
                 name="intent"
                 value="draft"
@@ -201,7 +233,7 @@ export function FaqEditor() {
                 disabled={busy}
               >
                 {busy ? "Đang lưu…" : "Lưu bản nháp"}
-              </Button>
+              </Button>}
               <Button variant="secondary" disabled={busy} onClick={preview}>
                 Xem trước
               </Button>

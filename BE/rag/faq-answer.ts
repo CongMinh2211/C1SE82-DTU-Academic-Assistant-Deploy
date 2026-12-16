@@ -8,6 +8,7 @@ import type { Evidence } from "./retrieve";
 import { timeChatStage } from "./chat-timing";
 
 export type ApprovedFaq = {
+  aliases?: string[];
   id?: string;
   topic?: string;
   updated_at?: string;
@@ -36,10 +37,24 @@ export function faqQuestionKey(value: string) {
     .trim();
 }
 
+export function faqScopeKey(value: string) {
+  const scope = faqQuestionKey(value).replace(/\b(?:hoc ky|hk)\s*(iii|ii|i|[123])\b/g,
+    (_, term: string) => "hk" + ({ i: "1", ii: "2", iii: "3" }[term] ?? term))
+    .replace(/\bk\s+(\d{2})\b/g, "k$1");
+  return [...new Set(scope.match(/\b(?:k\d{2}|hk[123]|\d+|cmu|psu|pnu|troy|keuka|bachelor)\b/g) ?? [])].sort().join(" ");
+}
+
+export function matchesFaqQuestion(item: ApprovedFaq, question: string) {
+  const key = faqQuestionKey(question);
+  return !!key && (faqQuestionKey(item.question) === key ||
+    (faqScopeKey(item.question) === faqScopeKey(question) &&
+      !!item.aliases?.some(alias => faqQuestionKey(alias) === key)));
+}
+
 export function faqEvidence(question: string, candidates: ApprovedFaq[]): Evidence[] {
   const key = faqQuestionKey(question);
   if (!key) return [];
-  const exact = candidates.filter((item) => faqQuestionKey(item.question) === key && item.text.trim());
+  const exact = candidates.filter((item) => matchesFaqQuestion(item, question) && item.text.trim());
   const matches = exact.length === 1
     ? exact
     : (() => {
@@ -87,7 +102,7 @@ export function approvedFaqAnswer(
   if (!key) return null;
   // So khớp chính xác sau chuẩn hóa; không dùng FAQ chỉ vì hai câu hỏi gần giống nhau.
   const matches = candidates.filter(
-    (item) => faqQuestionKey(item.question) === key,
+    (item) => matchesFaqQuestion(item, question),
   );
   // Hai câu trả lời khác nhau cho cùng câu hỏi cần được kiểm tra, không chọn ngẫu nhiên.
   if (
@@ -128,9 +143,8 @@ export function approvedFaqAnswer(
 
 // A question card can remain useful when its published FAQ is a historical example.
 export function currentFaqAnswer(question: string, candidates: ApprovedFaq[], today: string): Answer | null {
-  const key = faqQuestionKey(question);
-  const match = candidates.find(item => faqQuestionKey(item.question) === key);
-  if (!match || asksForWebEvidence(question)) return null;
+  const match = candidates.find(item => matchesFaqQuestion(item, question));
+  if (!match || asksForWebEvidence(question) || !usableForQuestion(match, question)) return null;
   const rounds = [...normalize(match.title + "\n" + match.scope + "\n" + match.answer.slice(0, 220))
     .matchAll(/\bdot (?:thang )?(0?[1-9]|1[0-2])[ /-]+(20\d{2})\b/g)];
   const scope = normalize(question);
@@ -150,6 +164,11 @@ export async function eligibleFaqs() {
     JOIN documents d ON d.id=c.document_id AND d.active_revision=c.revision_id
     WHERE f.status='published' AND d.deleted_at IS NULL AND r.status='published' ORDER BY f.updated_at DESC`);
   if (!candidates.length) return [];
+  const aliases = Map.groupBy(await rows<{ faq_id: string; phrase: string }>(
+    "SELECT a.faq_id,a.phrase FROM faq_aliases a JOIN faqs f ON f.id=a.faq_id WHERE f.status='published'",
+  ), item => item.faq_id);
+  for (const source of candidates)
+    source.aliases = aliases.get(source.id!)?.map(item => item.phrase);
   const liveSources = await rows<Pick<ApprovedFaq, "issued_on" | "effective_from" | "effective_until" | "scope_key">>(
     "SELECT r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM revisions r JOIN documents d ON d.active_revision=r.id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND r.status='published' AND r.scope_key IS NOT NULL",
   );

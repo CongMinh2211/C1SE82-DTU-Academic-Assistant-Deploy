@@ -44,3 +44,15 @@ test("an older graduation FAQ cannot answer an unscoped starter for a later roun
   const explicit = "Điều kiện tốt nghiệp đợt tháng 9/2026?";
   assert.equal(currentFaqAnswer(explicit, [{ ...historical, question: explicit }], "2026-12-15")?.status, "answered");
 });
+
+test("approved aliases retain cohort and semester, and refuse ambiguous matches", () => {
+  const reviewed = {
+    ...faq,
+    question: "K29 đăng ký học phần học kỳ II ở đâu?",
+    aliases: ["dk hp K29 hk2 ở đâu", "dk hp K30 hk2 ở đâu"],
+  };
+  assert.equal(currentFaqAnswer("DK HP K29 HK2 o dau?", [reviewed], "2026-12-16")?.citations[0].chunkId, "c1");
+  assert.equal(currentFaqAnswer("dk hp K30 hk2 ở đâu", [reviewed], "2026-12-16"), null);
+  assert.equal(currentFaqAnswer("dk hp K29 hk1 ở đâu", [reviewed], "2026-12-16"), null);
+  assert.equal(currentFaqAnswer("dk hp K29 hk2 ở đâu", [reviewed, { ...reviewed, id: "other" }], "2026-12-16"), null);
+});

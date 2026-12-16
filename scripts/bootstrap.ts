@@ -13,7 +13,7 @@ import {
 } from "../BE/knowledge";
 if (cloudDatabase()) {
   // Railway runs bootstrap before starting the server against its existing database.
-  for (const file of ["006_chat_quality.sql", "007_document_indexes.sql"]) {
+  for (const file of ["006_chat_quality.sql", "007_document_indexes.sql", "008_faq_proposals.sql"]) {
     const sql = await readFile(new URL(`../migrations/${file}`, import.meta.url), "utf8");
     await pool().query(sql);
   }

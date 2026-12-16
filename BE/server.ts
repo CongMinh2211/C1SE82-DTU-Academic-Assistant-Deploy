@@ -5,6 +5,13 @@ import { getAuth } from "./auth";
 import { googleOAuthConfig } from "./google-config";
 import { readConversationShare } from "./share";
 import { endpoint } from "./http";
+import { readFile } from "node:fs/promises";
+import { cloudDatabase, pool } from "./db";
+
+if (cloudDatabase()) {
+  const migration = await readFile(new URL("../migrations/008_faq_proposals.sql", import.meta.url), "utf8");
+  await pool().query(migration);
+}
 
 const port = Number(process.env.API_PORT || 8001);
 const server = createServer(async (incoming, outgoing) => {
