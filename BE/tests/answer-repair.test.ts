@@ -7,6 +7,16 @@ import { buildVerificationPayload, groundAnswer, groundingAccepted, draftValidat
 import { campusAnswer } from "../../BE/rag/campus";
 import type { Evidence } from "../../BE/rag/retrieve";
 
+test("verification retains uncited intermediate procedure pages in source order", () => {
+  const pages = [1, 2, 3].map(page => ({ id: `J${page}`, title: "Hướng dẫn", page, text: `Bước ${page}` })) as Evidence[];
+  const result = buildVerificationPayload(
+    { status: "answered", followUp: "", claims: [{ text: "Mở và gửi", evidence: [{ sourceId: "J1", passage: true }, { sourceId: "J3", passage: true }] }] },
+    pages, new Map(pages.map(p => [p.id, p.text])), "Đăng ký tài khoản như thế nào?", "Đăng ký tài khoản như thế nào?",
+  );
+  assert.deepEqual(result.ALL_EVIDENCE.map(item => item.page), [1, 2, 3]);
+  assert.equal(result.ALL_EVIDENCE[1].text, "Bước 2");
+});
+
 const evidence: Evidence[] = [
   {
     id: "S1",

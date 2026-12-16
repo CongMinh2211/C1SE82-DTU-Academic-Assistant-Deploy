@@ -10,8 +10,10 @@ export function procedureContinuation(question: string) {
 }
 
 export function procedureRequest(question: string) {
+  const text = normalize(question);
   return procedureContinuation(question) ||
-    /\b(?:huong dan|thu tuc|quy trinh|cac buoc|tu dau den|lam the nao|lam sao|cach (?:dang ky|nop|tao)|(?:menu|muc) nao|duong dan menu|how (?:do|to|can)|steps? to|walk me through)\b/.test(normalize(question));
+    /\b(?:huong dan|thu tuc|quy trinh|cac buoc|tu dau den|lam the nao|lam sao|cach (?:dang ky|nop|tao)|(?:menu|muc) nao|duong dan menu|how (?:do|to|can)|steps? to|walk me through)\b/.test(text) ||
+    /\b(?:dang ky|nop|tao|kich hoat|huy|doi|cap|xin|tra cuu|su dung|dang nhap)\b[^\n?]{0,180}\b(?:nhu the nao|nhu nao|the nao|ra sao|ntn)\b/.test(text);
 }
 
 export function procedureQuestion(question: string, history: Turn[]) {

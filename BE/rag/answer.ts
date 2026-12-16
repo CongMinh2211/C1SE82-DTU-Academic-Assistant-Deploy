@@ -1261,11 +1261,12 @@ export function buildVerificationPayload(
     ...(memory ? { conversationContext: memory } : {}),
     status: draft.status,
     ...(draft.followUp.trim() ? { followUp: draft.followUp } : {}),
-    ALL_EVIDENCE: [
-      ...citedSources.map(source => compactSource(source, true)),
-      ...(checkingGap ? uncitedSources : uncitedSources.slice(0, 2))
-        .map(source => compactSource(source, checkingGap)),
-    ],
+    // Preserve workflow order, including uncited intermediate pages; moving
+    // cited pages to the front can hide a missing step from the verifier.
+    ALL_EVIDENCE: checkingGap
+      ? selectedEvidence.map(source => compactSource(source, true))
+      : [...citedSources.map(source => compactSource(source, true)),
+          ...uncitedSources.slice(0, 2).map(source => compactSource(source, false))],
     claims: draft.claims.map((claim, index) => {
       const seenRefs = new Set<string>();
       const citedSourceIds: string[] = [];

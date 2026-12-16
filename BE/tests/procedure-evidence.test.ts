@@ -11,6 +11,9 @@ test("procedure retrieval opens neighbouring published PDF pages and keeps disti
   const { db } = await import("../db");
   const { storeDocumentPages } = await import("../rag/document-pages");
   const { procedureEvidence, procedureQuestion, procedureRequest } = await import("../rag/procedure");
+  assert.equal(procedureRequest("Đăng ký tài khoản bằng email như thế nào?"), true);
+  assert.equal(procedureRequest("Nộp hồ sơ trực tuyến ra sao?"), true);
+  assert.equal(procedureRequest("Mức học phí bao nhiêu?"), false);
   const title = "Hướng dẫn mượn thiết bị học tập";
   const date = "2026-12-01";
   const anchor: Evidence = {
