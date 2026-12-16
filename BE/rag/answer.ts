@@ -452,6 +452,8 @@ async function resolveAnswer(
   signal?.throwIfAborted();
   const aiAgentActive = hasAcademicProvider();
   const originalHistory = history;
+  const deduped = /^(.{10,}?)(?:\s*\1)+$/.exec(question.trim());
+  if (deduped) question = deduped[1].trim();
   const originalQuestion = question;
   const explicitSourceSearch = requestsOfficialSourceSearch(originalQuestion);
   question = expandAcademicShorthand(canonicalAcademicQuestion(question));
