@@ -244,7 +244,11 @@ export function academicModel(role: ModelRole = "reasoning") {
   }
   const primary = xkiroSelected ? "xkiro" : process.env.AI_PRIMARY_PROVIDER;
   if (primary === "savegate" || primary === "xkiro") {
-    const priority = (id: string) => id === primary ? 3 : xkiroSelected && id === "gemini" ? 2 : id.startsWith(`${primary}-fallback-`) || id === `${primary}-fast` ? 1 : 0;
+    const priority = (id: string) =>
+      id === primary ? 4
+      : xkiroSelected && id === "gemini" ? 3
+      : xkiroSelected && id === "gemini-fallback" ? 2
+      : id.startsWith(`${primary}-fallback-`) || id === `${primary}-fast` ? 1 : 0;
     providers.sort((a, b) => priority(b.id) - priority(a.id));
   }
   if (!providers.length) requiredEnv("SAVEGATE_API_KEY");
