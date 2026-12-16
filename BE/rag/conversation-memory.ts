@@ -18,6 +18,22 @@ export type ActiveContext = {
 const TOPIC_SHIFT_RE = /\b(?:doi chu de|chuyen chu de|sang chu de|chu de khac|hoi chuyen khac|hoi viec khac|change topic|new topic)\b/;
 const MAJOR_ACRONYM_RE = /\b(htttql|cnpm|ktpm|cntt|qtkd|khmt|attt|mmt|tcnh|logistics)\b/;
 
+// Resolve a bare ordinal only against the immediately preceding assistant list.
+// Examples elsewhere in the same message are not part of that list.
+export function selectedConversationOption(history: Turn[], question: string) {
+  const key = normalize(question).trim().replace(/[.!?]+$/g, "").trim();
+  const match = /^(?:(?:cai|muc|so|lua chon|phuong an|option)\s+)?(\d{1,2}|mot|hai|ba|bon|one|two|three|four)(?:\s+(?:di|nhe|nha|a|please))?$/.exec(key);
+  if (!match) return undefined;
+  const index = ({ mot:1, hai:2, ba:3, bon:4, one:1, two:2, three:3, four:4 } as Record<string,number>)[match[1]] ?? Number(match[1]);
+  if (!Number.isInteger(index) || index < 1 || index > 12) return undefined;
+  const last = history.findLast(turn => turn.role === "assistant" && turn.status !== "error");
+  const items = (last?.content ?? "").split(/\r?\n/).flatMap(line => {
+    const item = /^\s*(?:[-*•]|\d+[.)])\s+(.+?)\s*$/.exec(line);
+    return item ? [item[1]] : [];
+  });
+  return items[index - 1]?.slice(0, 600);
+}
+
 function academicSituation(key: string, previous?: string) {
   if (/\b(?:rot|truot|no)\s*(?:\d+\s*)?(?:mon|hoc phan)\b|\bhoc lai\b/.test(key)) return "rớt môn";
   if (/\b(?:hoc dong thoi|hai chuong trinh|2 chuong trinh|hai nganh|2 nganh|cung luc 2)\b/.test(key)) return "học đồng thời";
@@ -134,6 +150,7 @@ export function conversationMemory(history: Turn[], question: string) {
       return true;
     }).slice(0, 9).sort((a, b) => a.turn - b.turn).map(({ turn, quote }) => ({ turn, quote }));
   const activeContext = extractActiveContext(history, question);
+  const selectedOption = selectedConversationOption(history, question);
   return {
     ...(Object.keys(activeContext).length ? { activeContext } : {}),
     earlierUserStatements,
@@ -141,6 +158,7 @@ export function conversationMemory(history: Turn[], question: string) {
     earlierCitedAnswers,
     latestCatalogCourse: latestCatalogCourse(history),
     citedTurns,
+    ...(selectedOption ? { selectedOption } : {}),
     recent: recent.map((turn, index) => ({
       role: turn.role,
       content: turn.role === "assistant" && (turn.status === "error" || (turn.status === "insufficient" && !hasSubstantiveCitedReply(turn)))
