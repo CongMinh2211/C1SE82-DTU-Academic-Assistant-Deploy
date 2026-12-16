@@ -111,8 +111,17 @@ export function academicModel(role: ModelRole = "reasoning") {
     // Nhà cung cấp không có khóa sẽ không được thêm vào danh sách thử.
     if (key?.trim()) {
       const qwenSavegate = name.startsWith("savegate") && model.startsWith("qwen/");
-      const xkiroEffort = name.startsWith("xkiro") && (model.startsWith("deepseek/") || (role === "fast" && model.startsWith("google/"))) ? "none"
-        : name.startsWith("xkiro") && model.startsWith("openai/") ? "low" : undefined;
+      const configuredEffort = process.env.LLM_REASONING_EFFORT?.trim();
+      const validEffort = configuredEffort === "none" || configuredEffort === "low" || configuredEffort === "medium"
+        ? configuredEffort : undefined;
+      const supportsNone = model.startsWith("openai/") || (model.startsWith("deepseek/") && !model.endsWith("-free"));
+      const xkiroEffort = name.startsWith("xkiro")
+        ? (role === "fast"
+            ? (supportsNone ? "none" : "low")
+            : (validEffort && (validEffort !== "none" || supportsNone)
+                ? validEffort
+                : (supportsNone ? "none" : "low")))
+        : undefined;
       const custom: CustomProviderOptions | undefined = xkiroEffort
         ? { reasoningEffort: xkiroEffort }
         : name === "gemini" && effort
@@ -443,9 +452,11 @@ export async function withAcademicProvider<T>(
         });
       };
 
+      const primaryEffort = primary.fetchOptions?.reasoning_effort;
       const isSlowReasoningPrimary = primary.id === "xkiro"
         && primary.modelSettings.timeout.stepMs > 15_000
-        && !/(?:flash|mini|lite|:free)$/i.test(primary.model.id);
+        && primaryEffort !== "none"
+        && !/(?:flash|mini|lite|luna|:free)$/i.test(primary.model.id);
       const staggerMs = isSlowReasoningPrimary
         ? Math.max(50, Math.min(15_000, Math.floor(primary.modelSettings.timeout.stepMs * 0.65), Math.floor(available * 0.55)))
         : Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 5500, Math.floor(available * 0.48)));

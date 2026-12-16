@@ -55,7 +55,13 @@ test("chế độ đa ngôn ngữ giữ nguyên câu nói pha tiếng Việt và
   const result = await transcribeVoice(request(audio, "auto"), provider);
   assert.match(prompt, /code-switching/i);
   assert.match(prompt, /exact language\(s\) spoken/i);
+  assert.match(prompt, /2026-2027/);
   assert.deepEqual(result, { text: "Em muốn hỏi deadline nộp report Capstone 1 trên myDTU." });
+});
+test("chuẩn hóa cặp năm học dính chữ số nhưng giữ nguyên mã sinh viên", async () => {
+  const { normalizeVoiceSpeech } = await import("@/lib/voice-transcript");
+  assert.equal(normalizeVoiceSpeech("Học phí ngành Công nghệ Phần mềm CMU năm 20262027."), "Học phí ngành Công nghệ Phần mềm CMU năm 2026-2027.");
+  assert.equal(normalizeVoiceSpeech("MSSV 2921110123"), "MSSV 2921110123");
 });
 test("tìm model nhận dạng dự phòng nếu Gemini trả 404", async () => {
   const calls: string[] = [];

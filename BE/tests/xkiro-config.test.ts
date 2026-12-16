@@ -20,9 +20,9 @@ test("xKiro primary and fallback models retain explicit order and bounded timeou
     LLM_PROVIDER: "xkiro",
     LLM_API_KEY: "test",
     LLM_PRIMARY_MODEL: "openai/gpt-6.1-sol",
-    LLM_FAST_MODEL: "deepseek/deepseek-v4.1-flash-free",
-    LLM_FALLBACK_MODEL: "deepseek/deepseek-v4.1-flash-free",
-    LLM_SECONDARY_FALLBACK_MODEL: "z-ai/glm-5.3-flash-free",
+    LLM_FAST_MODEL: "openai/gpt-6-luna",
+    LLM_FALLBACK_MODEL: "deepseek/deepseek-v4.1-flash",
+    LLM_SECONDARY_FALLBACK_MODEL: "deepseek/deepseek-v4.1-flash-free",
     LLM_TIMEOUT_SECONDS: "60",
     GEMINI_API_KEY: "test",
   };
@@ -30,10 +30,14 @@ test("xKiro primary and fallback models retain explicit order and bounded timeou
   assert.deepEqual(models.map(p => p.id), ["xkiro", "gemini", "xkiro-fallback-1", "xkiro-fallback-2"]);
   assert.equal(models[0].model.id, "custom/openai/gpt-6.1-sol");
   assert.equal(models[0].modelSettings.timeout.stepMs, 60000);
-  assert.equal(models[0].fetchOptions?.reasoning_effort, "low");
+  assert.equal(models[0].fetchOptions?.reasoning_effort, "none");
   assert.equal(academicModel("fast")[0].id, "xkiro");
-  assert.equal(academicModel("fast")[0].model.id, "custom/deepseek/deepseek-v4.1-flash-free");
+  assert.equal(academicModel("fast")[0].model.id, "custom/openai/gpt-6-luna");
+  assert.equal(academicModel("fast")[0].fetchOptions?.reasoning_effort, "none");
   assert.equal(models[2].fetchOptions?.reasoning_effort, "none");
+  assert.equal(models[3].fetchOptions?.reasoning_effort, "low");
+  process.env.LLM_REASONING_EFFORT = "low";
+  assert.equal(academicModel()[0].fetchOptions?.reasoning_effort, "low");
   process.env.LLM_BASE_URL = "https://example.com/v1";
   assert.throws(() => academicModel(), /Invalid xKiro base URL/);
 });

@@ -1,7 +1,12 @@
 type SpeechResult = { isFinal: boolean; 0: { transcript: string } };
 
 export function normalizeVoiceSpeech(text: string): string {
-  return text.replace(/(\p{Script=Han})[ \t\u00a0]+(?=[\p{Script=Han}，。！？；：、,.!?;:])/gu, "$1").trim();
+  return text
+    .replace(/(\p{Script=Han})[ \t\u00a0]+(?=[\p{Script=Han}，。！？；：、,.!?;:])/gu, "$1")
+    // Tách cặp năm học bị dính 8 chữ số (VD: 20262027 -> 2026-2027) mà không chạm tới mã sinh viên 10+ chữ số.
+    .replace(/(?<!\d)(20[23]\d)(20[23]\d)(?!\d)/g, (match, y1: string, y2: string) =>
+      Number(y2) === Number(y1) + 1 ? `${y1}-${y2}` : match)
+    .trim();
 }
 
 export function appendVoiceTranscript(draft: string, speech: string, limit = 2500): string {

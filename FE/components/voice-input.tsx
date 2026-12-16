@@ -109,10 +109,15 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
     const startValue = latest.current;
     try {
       cancelled.current = false;
-      const input = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const input = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       if (!alive.current || cancelled.current) { input.getTracks().forEach(track=>track.stop()); return; }
       stream.current = input;
-      const recording = new MediaRecorder(input,{mimeType:type});
+      let recording: MediaRecorder;
+      try {
+        recording = new MediaRecorder(input, { mimeType: type, audioBitsPerSecond: 32_000 });
+      } catch {
+        recording = new MediaRecorder(input, { mimeType: type });
+      }
       recorder.current = recording;
       const chunks: Blob[] = [];
       recording.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
@@ -141,8 +146,9 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
         transcription.current = controller;
         try {
           const data = new FormData();
+          const selected = answerLanguage === "auto" ? language : answerLanguage;
           data.append("audio", blob, "voice");
-          data.append("language", "auto");
+          data.append("language", selected || "vi");
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(provider === "local" ? 95000 : 40000)]);
           const result = await api<{text:string}>("voice/transcribe",{method:"POST",body:data,signal});
           if (!alive.current || cancelled.current) return;
