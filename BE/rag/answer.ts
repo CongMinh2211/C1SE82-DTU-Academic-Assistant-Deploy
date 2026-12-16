@@ -145,6 +145,19 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
 export function validateDraft(draft: Draft, evidence: Evidence[]) {
   return draftValidationIssues(draft, evidence).length === 0;
 }
+
+// A reviewed figure can identify a results list that a submit-only draft omits.
+// Only check figures belonging to a document actually cited by this answer.
+export function missingProcedureResultList(draft: Draft, evidence: Evidence[]) {
+  if (draft.status !== "answered") return false;
+  const cited = new Set(draft.claims.flatMap(claim => claim.evidence.map(ref => ref.sourceId)));
+  const revisions = new Set(evidence.filter(source => cited.has(source.id)).map(source => source.revisionId));
+  const hasResultList = evidence.some(source => revisions.has(source.revisionId) && source.figureText &&
+    /\b(?:danh sach|list)\b.{0,100}\b(?:thanh cong|success(?:ful|fully)?)\b/.test(normalize(source.figureText)));
+  if (!hasResultList) return false;
+  const answer = normalize(draft.claims.map(claim => claim.text).join(" "));
+  return !/\b(?:danh sach|list)\b.{0,120}\b(?:thanh cong|success(?:ful|fully)?|da dang ky|da nop|completed)\b/.test(answer);
+}
 function normalizeForMatch(text: string): { norm: string; map: number[] } {
   const normChars: string[] = [];
   const map: number[] = [];
@@ -1519,7 +1532,8 @@ export async function groundAnswer(
       }
       const candidate = draft;
       const errors = await timeChatStage("verify", "citation_contract", async () => candidate
-        ? [...draftValidationIssues(candidate, selectedEvidence, question), ...quoteValidationIssues(candidate, selectedEvidence, windows)]
+        ? [...draftValidationIssues(candidate, selectedEvidence, question), ...quoteValidationIssues(candidate, selectedEvidence, windows),
+            ...(isProcedure && !procedureContinuation(question) && missingProcedureResultList(candidate, selectedEvidence) ? ["missing_documented_result_list"] : [])]
         : ["no_structured_draft"]);
       if (errors.length || !draft) {
         validationErrors.push(...errors);
@@ -1553,7 +1567,7 @@ export async function groundAnswer(
                   .filter((source) => source.url)
                   .map((source) => ({ sourceId: source.id, url: source.url })),
                 repair:
-                  "Correct the exact validationErrors in responseLanguage. unresolved_source_gap means a requested detail is missing. Supply it only when the evidence explicitly answers it. Otherwise return insufficient with claims=[]. Do not delete the gap and keep the remaining claims. Use allowed sourceIds and exact quotes. Do not guess.",
+                  "Correct the exact validationErrors in responseLanguage. missing_documented_result_list means explain the success list shown in a cited document's reviewed figure, using its own sourceId; do not invent a result. unresolved_source_gap means a requested detail is missing. Supply it only when the evidence explicitly answers it. Otherwise return insufficient with claims=[]. Do not delete the gap and keep the remaining claims. Use allowed sourceIds and exact quotes. Do not guess.",
               }),
             )
           ).object,

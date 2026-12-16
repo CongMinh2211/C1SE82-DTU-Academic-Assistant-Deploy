@@ -3,9 +3,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { buildVerificationPayload, groundAnswer, groundingAccepted, draftValidationIssues, quoteValidationIssues, requireCompleteAnswer, restoreEvidenceQuote } from "../../BE/rag/answer";
+import { buildVerificationPayload, groundAnswer, groundingAccepted, draftValidationIssues, missingProcedureResultList, quoteValidationIssues, requireCompleteAnswer, restoreEvidenceQuote } from "../../BE/rag/answer";
 import { campusAnswer } from "../../BE/rag/campus";
 import type { Evidence } from "../../BE/rag/retrieve";
+
+test("a documented results list cannot be dropped from a complete procedure", () => {
+  const pages = [
+    { id: "A", revisionId: "r1", text: "Nhấn gửi" },
+    { id: "B", revisionId: "r1", text: "Kết quả", figureText: "DANH SÁCH HỒ SƠ ĐÃ GỬI THÀNH CÔNG" },
+    { id: "C", revisionId: "r2", text: "Khác", figureText: "DANH SÁCH THÀNH CÔNG" },
+  ] as Evidence[];
+  const make = (text: string, sourceId = "A") => ({ status: "answered" as const, followUp: "", claims: [{ text, evidence: [{ sourceId, passage: true }] }] });
+  assert.equal(missingProcedureResultList(make("Nhấn gửi."), pages), true);
+  assert.equal(missingProcedureResultList(make("Kiểm tra danh sách hồ sơ đã gửi thành công."), pages), false);
+  assert.equal(missingProcedureResultList(make("Nhấn gửi."), pages.slice(0, 1)), false);
+});
 
 test("verification retains uncited intermediate procedure pages in source order", () => {
   const pages = [1, 2, 3].map(page => ({ id: `J${page}`, title: "Hướng dẫn", page, text: `Bước ${page}` })) as Evidence[];
