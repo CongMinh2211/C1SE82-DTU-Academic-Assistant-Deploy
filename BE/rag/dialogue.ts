@@ -232,7 +232,7 @@ export function introducesUncitedValues(reply: string, question: string) {
 export function isEnglish(question: string) {
   const text = question.trim();
   // Nhận diện câu tiếng Anh có chứa tên riêng tiếng Việt mà không bỏ dấu tên.
-  if (/\b(?:where|what|when|how|which|could|would|should|can i|please|tell me)\b/i.test(text)) return true;
+  if (/\b(?:where|what|when|how|which|could|would|should|can (?:i|we|you|he|she|they|someone|students?)|please|tell me)\b/i.test(text)) return true;
   if (
     /\b(?:ban|minh|em|toi|hoc|giup|cam on|xin chao|tin chi|duoc|khoa|nam hoc|cho biet|diem|ma (?:mon|hp|hoc phan)|kq pk|co can|can (?:ghi|gui|nop|dinh kem|chuan bi)|nop don|nop o dau)\b/.test(
       normalize(text),
@@ -241,7 +241,7 @@ export function isEnglish(question: string) {
     return false;
   return (
     !/[àáạảãâăèéẹẻẽêìíịỉĩòóọỏõôơùúụủũưỳýỵỷỹđ]/i.test(text) &&
-    /\b(what|how|can|when|where|is|are|tuition|graduation|please|my|help|do|thanks|hello|hi|give|explain|have|study|revise|exam|timetable|schedule|grades|scholarship|lecturer|professor|fees|payment|courses|campus)\b/i.test(
+    /\b(what|how|when|where|is|are|tuition|graduation|please|my|help|do|thanks|hello|hi|give|explain|have|study|revise|exam|timetable|schedule|grades|scholarship|lecturer|professor|fees|payment|courses|campus)\b/i.test(
       text,
     )
   );

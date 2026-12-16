@@ -4,6 +4,12 @@ import { alreadyInLanguage, preservesReferences, translateAnswer } from "../rag/
 import { reviewedDtuAnswer } from "../rag/reviewed-dtu-answer";
 import { answerQuestion } from "../rag/answer";
 import { answerLanguageForQuestion } from "../rag/translate-answer";
+
+test("Vietnamese không dấu can gi does not trigger English auto detection", () => {
+  assert.equal(answerLanguageForQuestion("auto", "dk lam kltn hoac datn can gi"), "vi");
+  assert.equal(answerLanguageForQuestion("auto", "Can students do a thesis?"), "en");
+  assert.equal(answerLanguageForQuestion("en", "dk lam kltn hoac datn can gi"), "en");
+});
 test("bản dịch phải giữ nguyên số, nguồn và đường dẫn", () => {
   const a="Học phí 2.000 đồng [1] https://example.edu.vn/";
   assert.equal(preservesReferences(a,"Fee 2.000 VND [1] https://example.edu.vn/"),true);
