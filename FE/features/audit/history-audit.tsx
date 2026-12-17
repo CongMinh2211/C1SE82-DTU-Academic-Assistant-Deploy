@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, useResource, dateText } from "@/lib/api-client";
 import type { Citation } from "@/lib/contracts";
-import { diagnosticKinds, diagnosticLabel, type AnswerDiagnostic } from "@/lib/answer-diagnostic";
+import { diagnosticLabel, type AnswerDiagnostic } from "@/lib/answer-diagnostic";
 import { routes } from "@/lib/routes";
 import { AdminPagination } from "@/components/admin-controls";
 import { ResourceState, Status } from "@/components/live-shared";
@@ -213,10 +213,10 @@ export function HistoryAudit() {
             >
               <option value="">Tất cả kết quả</option>
               <option value="answered">Có nguồn</option>
-              <option value="insufficient">Chưa trả lời đầy đủ</option>
-              <option value="clarification">Cần làm rõ</option>
+              <option value="insufficient">Không có nguồn</option>
+              <option value="clarification">Không có nguồn (cần rõ hơn)</option>
               <option value="conversation">Trò chuyện / hỗ trợ</option>
-              <option value="error">Lỗi xử lý</option>
+              <option value="error">Lỗi hệ thống</option>
               <option value="processing">Đang xử lý</option>
             </Select>
           )}
@@ -226,8 +226,8 @@ export function HistoryAudit() {
               setPage(1);
             }}>
               <option value="">Tất cả lý do</option>
-              {diagnosticKinds.map((kind) => <option key={kind} value={kind}>{diagnosticLabel(kind)}</option>)}
-              <option value="unclassified">Chưa phân loại</option>
+              <option value="source_missing">Không có nguồn</option>
+              <option value="ai_unavailable">Lỗi hệ thống</option>
             </Select>
           )}
         </div>
@@ -262,8 +262,10 @@ export function HistoryAudit() {
                       </td>
                       <td>
                         {t.diagnostic ? <Badge tone={t.status === "error" ? "red" : "amber"}>{diagnosticLabel(t.diagnostic.kind)}</Badge>
-                          : ["insufficient", "error", "clarification"].includes(t.status)
-                            ? <Badge tone="amber">Chưa phân loại</Badge> : <Status value={t.status} />}
+                          : t.status === "error"
+                            ? <Badge tone="red">Lỗi hệ thống</Badge>
+                            : ["insufficient", "clarification"].includes(t.status)
+                              ? <Badge tone="amber">Không có nguồn</Badge> : <Status value={t.status} />}
                       </td>
                       <td>{dateText(t.created_at)}</td>
                       <td>
