@@ -534,12 +534,13 @@ export function scoreTitleMatch(question: string, title: string): number {
     "dang ky", "tai khoan", "su dung", "ngoai tru", "khao sat", "thu vien", "hoc bong",
     "ren luyen", "nghia vu quan su", "tam hoan", "bao hiem", "nop bai",
     "hoan thi", "thi ghep", "ke hoach hoc tap", "nhan bang", "tot nghiep",
+    "quy che dao tao", "quy dinh 3197", "thong tu 56",
   ]) {
     const matchedDirect = qNorm.includes(phrase) && tNorm.includes(phrase);
     const matchedExpanded = !matchedDirect && qExpanded.includes(phrase) && tNorm.includes(phrase);
     if (matchedDirect || matchedExpanded) {
-      phraseBonus += matchedDirect ? 0.022 : 0.012;
-      if (["ngoai tru", "khao sat", "thu vien", "hoc bong", "ren luyen", "nghia vu quan su", "bao hiem", "hoan thi", "thi ghep", "ke hoach hoc tap"].includes(phrase)) {
+      phraseBonus += matchedDirect ? 0.022 : 0.018;
+      if (["ngoai tru", "khao sat", "thu vien", "hoc bong", "ren luyen", "nghia vu quan su", "bao hiem", "hoan thi", "thi ghep", "ke hoach hoc tap", "quy che dao tao", "quy dinh 3197", "thong tu 56"].includes(phrase)) {
         anchorHits++;
       }
     }
