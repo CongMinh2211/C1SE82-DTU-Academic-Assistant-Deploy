@@ -155,4 +155,6 @@ test("scoreTitleMatch boosts exact month/year rounds and rejects mismatched mont
   const dec = scoreTitleMatch(q, "Kế hoạch thực tập tốt nghiệp tháng 12/2026 Trường Du lịch");
   assert.ok(sep >= 0.12, `expected strong score for Sep 2026, got ${sep}`);
   assert.equal(dec, 0);
+  const tet = scoreTitleMatch("Còn lịch nghỉ Tết năm học 2026-2027 thì sao?", "Khung kế hoạch học tập năm học 2026–2027");
+  assert.ok(tet >= 0.04, `expected calendar title boost for Tet holiday query, got ${tet}`);
 });

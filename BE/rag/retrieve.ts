@@ -224,6 +224,7 @@ export function expand(question: string) {
     [/\b(?:dkhp|dang ky mon)\b/g, "dang ky hoc phan"],
     [/\b(?:sakai|lms|e-?learning)\b/g, "sakai lms"],
     [/\b(?:mydtu|cong thong tin)\b/g, "mydtu"],
+    [/\b(?:nghi tet|tet nguyen dan|lich nghi|nghi le|nghi he|holidays?|lunar new year|academic calendar)\b/g, "khung ke hoach hoc tap tet nguyen dan nghi le"],
   ];
   return (
     text +
