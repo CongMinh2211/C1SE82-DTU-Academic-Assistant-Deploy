@@ -93,6 +93,26 @@ test("current tuition reports distinct CMU programmes and compares exact rows wi
   assert.equal(currentTuitionScope("hạn nộp học phí CMU", today), null);
 });
 
+test("multilingual current tuition (EN/KO/ZH/HI + translated phrasing) resolves structured rows and localizedContent", () => {
+  const today = "2026-12-18";
+  const cases = [
+    { q: "What is the tuition fee for Software Engineering CMU K29?", lang: "en" as const, expect: /17\.600\.000.*VND\/semester.*1\.100\.000.*VND\/credit/ },
+    { q: "DTU 등록 학비는 얼마인가요? 소프트웨어 공학 K30", lang: "ko" as const, expect: /등록금[\s\S]*K30[\s\S]*102\(CMU\)[\s\S]*20\.320\.000.*VND\/학기/ },
+    { q: "Học phí đăng ký của DTU là bao nhiêu? Công nghệ phần mềm K30", lang: "ko" as const, expect: /등록금[\s\S]*K30[\s\S]*102\(CMU\)[\s\S]*20\.320\.000.*VND\/학기/ },
+    { q: "请问大一软件工程CMU K29的学费是多少？", lang: "zh" as const, expect: /学费[\s\S]*K29[\s\S]*102\(CMU\)[\s\S]*17\.600\.000.*越南盾\/学期/ },
+    { q: "Xin hỏi học phí năm nhất ngành Công nghệ phần mềm CMU K29 là bao nhiêu?", lang: "zh" as const, expect: /学费[\s\S]*K29[\s\S]*102\(CMU\)[\s\S]*17\.600\.000.*越南盾\/学期/ },
+    { q: "DTU में सॉफ्टवेयर इंजीनियरिंग CMU K29 की फीस कितनी है?", lang: "hi" as const, expect: /ट्यूशन फीस[\s\S]*K29[\s\S]*102\(CMU\)[\s\S]*17\.600\.000.*VND\/सेमेस्टर/ },
+  ];
+  for (const c of cases) {
+    const scope = currentTuitionScope(c.q, today);
+    assert.ok(scope, `expected scope for: ${c.q}`);
+    const ans = currentTuitionTableAnswer(scope, corpus);
+    assert.ok(ans, `expected answer for: ${c.q}`);
+    assert.equal(ans.reason, "structured_tuition_current");
+    assert.match(ans.localizedContent?.[c.lang] ?? "", c.expect, c.q);
+  }
+});
+
 test("maximum registration uses the published semester fee across programmes and respects the topic and fee scope", () => {
   const today = "2026-12-14";
   const user = (content: string) => ({ role: "user" as const, content });

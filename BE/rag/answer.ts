@@ -722,7 +722,12 @@ async function resolveAnswer(
         ? `Học phí ${previousScope.detail} ${previousScope.programme ?? ""} K${questionCohorts(viQuestion)[0]} năm học ${previousScope.period}`
         : viQuestion;
     const fee = insurance || (tuitionQuestion(contextualFee)
-      ? await timeChatStage("search", "current_tuition_table", () => currentTuitionAnswer(contextualFee, today)) : null);
+      ? await timeChatStage("search", "current_tuition_table", async () =>
+          (await currentTuitionAnswer(contextualFee, today)) ??
+          (contextualFee !== originalQuestion && tuitionQuestion(originalQuestion)
+            ? await currentTuitionAnswer(originalQuestion, today)
+            : null))
+      : null);
     signal?.throwIfAborted();
     if (fee) {
       recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: recent.length, facets: 1, correctedContext: contextualFee !== viQuestion } });

@@ -241,10 +241,10 @@ const referencePeriod = "2026-2027";
 
 function feeWords(value: string) {
   const multilingual = value
-    .replace(/소프트웨어\s*공학|软件工程/gu, " phan mem ")
-    .replace(/컴퓨터\s*(?:과학|공학)|计算机科学/gu, " khoa hoc may tinh ")
-    .replace(/정보\s*기술|信息技术/gu, " cong nghe thong tin ")
-    .replace(/경영학|工商管理/gu, " quan tri kinh doanh ")
+    .replace(/소프트웨어\s*공학|软件工程|सॉफ्टवेयर\s*इंजीनियरिंग/gu, " phan mem ")
+    .replace(/컴퓨터\s*(?:과학|공학)|计算机科学|कंप्यूटर\s*साइंस/gu, " khoa hoc may tinh ")
+    .replace(/정보\s*기술|信息技术|सूचना\s*प्रौद्योगिकी/gu, " cong nghe thong tin ")
+    .replace(/경영학|工商管理|व्यवसाय\s*प्रशासन/gu, " quan tri kinh doanh ")
     .replace(/인공지능|人工智能/gu, " tri tue nhan tao ")
     .replace(/데이터\s*사이언스|数据科学/gu, " khoa hoc du lieu ")
     .replace(/정보\s*보안|网络安全|信息安全/gu, " an toan thong tin ")
@@ -276,17 +276,18 @@ export function currentTuitionScope(question: string, today: string) {
   const period = q.match(/\b20\d{2}\s*[-–/]\s*20\d{2}\b/)?.[0]?.replace(/\s/g, "").replace(/[–/]/g, "-");
   if ((period && period !== referencePeriod) || (!period && /\b20\d{2}\b/.test(q))) return null;
   const cleaned = q
+    .replace(/\bhoc phi\s+dang ky(?:\s+nhap hoc)?\b/g, "hoc phi")
     .replace(/\bnam\s+(?=20\d{2}\s*[-–/]\s*20\d{2}\b)/g, "")
     .replace(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|nghin|ngan|dong|vnd)\b(?:\s*\/?\s*(?:hoc ky|hoc ki|ky|ki|hk|tin chi))?/g, " ")
     .replace(/\b(?:dong|mat|ton)\s+bao nhieu(?: tien)?\b/g, " ")
-    .replace(/\b(?:2026\s*[-–/]\s*2027|chuyen nganh|nganh|chuong trinh|chuan|cua|dtu|duy tan|university|nam hoc nay|nam hoc|moi nhat|hien nay|hien tai|muc|moi hoc ky|moi ky|mot hoc ky|mot ky|hoc ky|hoc ki|moi tin chi|mot tin chi|theo tin chi|tung khoa|bao nhieu(?: tien)?|the nao|la|hay|khang dinh|xac nhan|giup|dung khong|phai khong|co phai)\b/g, " ");
+    .replace(/\b(?:2026\s*[-–/]\s*2027|chuyen nganh|nganh|chuong trinh|chuan|cua|dtu|duy tan|university|nam hoc nay|nam hoc|moi nhat|hien nay|hien tai|muc|moi hoc ky|moi ky|mot hoc ky|mot ky|hoc ky|hoc ki|moi tin chi|mot tin chi|theo tin chi|tung khoa|bao nhieu(?: tien)?|the nao|la|hay|khang dinh|xac nhan|giup|dung khong|phai khong|co phai|xin hoi|xin|vui long|lam on|cho biet|tan sinh vien|sinh vien|sv|dai hoc|nam thu (?:nhat|hai|ba|tu)|nam (?:nhat|hai|ba|tu|[1-4])|nhap hoc|trinh do|chinh quy|freshman|first year|undergraduate|students?|please|tell me)\b/g, " ");
   if (/\b(?:han|nop|dong|mien|giam|hoc bong|hoan|bao luu|bao hiem|phat|tre|truoc|qua han|viet|soan|email|dang ky|co so|tinh|tong|web|website|tim tren|hoac|so sanh)\b/.test(cleaned)) return null;
   const cohorts = questionCohorts(question);
   if (cohorts.length > 1 || cohorts.some(k => !(k in official2026Tables))) return null;
   const programme = q.match(/\b(cmu|psu|pnu|vjj|csu)\b/)?.[1];
-  const rawDetailSource = /[\p{Script=Hangul}\p{Script=Han}]/u.test(question) ? question : cleaned;
+  const rawDetailSource = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Devanagari}]/u.test(question) ? question : cleaned;
   const detail = feeWords(rawDetailSource)
-    .replace(/\b(?:hoc phi|tuition|fee|fees|cost|price|how|much|what|is|are|the|for|of|at|in|per|semester|credit|credits|program|programme|major|cohort|dtu|duy tan|university|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|thi)\b/g, " ").replace(/\s+/g, " ").trim();
+    .replace(/\b(?:hoc phi|tuition|fee|fees|cost|price|how|much|what|is|are|the|for|of|at|in|per|semester|credit|credits|program|programme|major|cohort|dtu|duy tan|university|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|nhi|nha|thi|duoc|khong|xin|nam|nhat|hai|ba|tu|sinh|vien|dai|hoc)\b/g, " ").replace(/\s+/g, " ").trim();
   return { period: referencePeriod, cohort: cohorts[0], programme, detail, code: undefined as string | undefined };
 }
 
@@ -361,32 +362,99 @@ export function currentTuitionTableAnswer(
     if (!cited.has(item.source.chunkId)) cited.set(item.source.chunkId, { ...item, id: String(cited.size + 1) });
     return "[" + cited.get(item.source.chunkId)!.id + "]";
   };
-  const scopeNote = scope.cohort ? "K" + scope.cohort : "các khóa có dòng tương ứng trong bảng K27–K31";
-  const heading = "**Học phí" + (scope.programme ? " " + scope.programme.toUpperCase() : "") + " năm " + scope.period + "** (" + scopeNote + "):";
-  let body: string[];
-  if (scope.cohort || (scope.detail && ordered.length <= 10)) {
-    body = ordered.map(item => "• **K" + item.cohort + " · " + item.name + " (" + item.code + ")**: " +
-      format(item.semester) + " đồng/học kỳ, " + format(item.credit) + " đồng/tín chỉ " + cite(item) + ".");
-  } else {
-    body = codes.map(code => {
-      const items = ordered.filter(item => item.code === code).sort((a,b) => a.semester - b.semester);
-      const min = items[0], max = items[items.length - 1];
-      const byCredit = [...items].sort((a,b) => a.credit - b.credit);
-      const lowCredit = byCredit[0], highCredit = byCredit[byCredit.length - 1];
-      const range = (lower: number, upper: number) => format(lower) + (lower === upper ? "" : "–" + format(upper));
-      const refs = [...new Set([min, max, lowCredit, highCredit].map(cite))].join(" ");
-      return "• **" + min.name + " (" + code + ")**: " + range(min.semester, max.semester) +
-        " đồng/học kỳ, " + range(lowCredit.credit, highCredit.credit) + " đồng/tín chỉ (khóa có số liệu: " +
-        items.map(item => "K" + item.cohort).sort().join(", ") + ") " + refs + ".";
-    });
-  }
+  const currentLabels = {
+    vi: {
+      title: "Học phí",
+      year: "năm",
+      allCohorts: "các khóa có dòng tương ứng trong bảng K27–K31",
+      perSemester: "đồng/học kỳ",
+      perCredit: "đồng/tín chỉ",
+      cohortsWithData: "khóa có số liệu",
+      sectionIntro: "\n\nBảng ghi học phí theo từng chuyên ngành. Đây là các dòng thuộc nhóm ngành liên quan:",
+      askCohort: "\n\nNếu bạn cho biết khóa và chương trình đang học, mình có thể chỉ đúng mức của bạn.",
+      askMajor: "\n\nMỗi chương trình có mức riêng theo khóa. Bạn có thể nêu tên ngành và khóa để mình đọc đúng dòng.",
+    },
+    en: {
+      title: "Tuition",
+      year: "academic year",
+      allCohorts: "cohorts with matching rows in the K27–K31 tables",
+      perSemester: "VND/semester",
+      perCredit: "VND/credit",
+      cohortsWithData: "cohorts with published data",
+      sectionIntro: "\n\nThe tuition tables list fees by major. Below are the matching rows in this field:",
+      askCohort: "\n\nShare your cohort and program if you want the exact row that applies to you.",
+      askMajor: "\n\nEach program has its own rate by cohort. Share your major and cohort for the exact row.",
+    },
+    ko: {
+      title: "등록금",
+      year: "학년도",
+      allCohorts: "K27–K31 표에 해당 항목이 있는 입학 기수",
+      perSemester: "VND/학기",
+      perCredit: "VND/학점",
+      cohortsWithData: "공시된 기수",
+      sectionIntro: "\n\n등록금 표는 전공별로 기재되어 있습니다. 관련 전공 항목은 다음과 같습니다:",
+      askCohort: "\n\n입학 기수(예: K29, K30)와 과정을 알려주시면 해당하는 정확한 금액을 안내해 드립니다.",
+      askMajor: "\n\n과정과 기수별로 등록금이 다릅니다. 전공명과 기수를 알려주시면 정확한 항목을 확인해 드립니다.",
+    },
+    zh: {
+      title: "学费",
+      year: "学年",
+      allCohorts: "K27–K31 学费表中有对应记录的入学届别",
+      perSemester: "越南盾/学期",
+      perCredit: "越南盾/学分",
+      cohortsWithData: "已公布数据的届别",
+      sectionIntro: "\n\n学费表按具体专业列示，以下为相关专业类别的对应条目：",
+      askCohort: "\n\n如果您提供入学届别和培养项目，我可以为您定位对应的具体标准。",
+      askMajor: "\n\n不同专业和届别的学费标准不同，请告知您的专业名称和入学届别以便查询准确条目。",
+    },
+    hi: {
+      title: "ट्यूशन फीस",
+      year: "शैक्षणिक वर्ष",
+      allCohorts: "K27–K31 तालिकाओं में संबंधित बैच",
+      perSemester: "VND/सेमेस्टर",
+      perCredit: "VND/क्रेडिट",
+      cohortsWithData: "प्रकाशित बैच",
+      sectionIntro: "\n\nफीस तालिका में प्रत्येक विषय की दर अलग से दी गई है। संबंधित पंक्तियाँ नीचे हैं:",
+      askCohort: "\n\nयदि आप अपना बैच और प्रोग्राम बताएँ, तो मैं आपकी सटीक दर बता सकता हूँ।",
+      askMajor: "\n\nप्रत्येक प्रोग्राम की फीस बैच के अनुसार अलग होती है। सटीक दर के लिए अपना विषय और बैच बताएँ।",
+    },
+  } as const;
+  const renderCurrent = (lang: keyof typeof currentLabels) => {
+    const l = currentLabels[lang];
+    const scopeNote = scope.cohort ? "K" + scope.cohort : l.allCohorts;
+    const heading = "**" + l.title + (scope.programme ? " " + scope.programme.toUpperCase() : "") + " " + l.year + " " + scope.period + "** (" + scopeNote + "):";
+    let body: string[];
+    if (scope.cohort || (scope.detail && ordered.length <= 10)) {
+      body = ordered.map(item => "• **K" + item.cohort + " · " + item.name + " (" + item.code + ")**: " +
+        format(item.semester) + " " + l.perSemester + ", " + format(item.credit) + " " + l.perCredit + " " + cite(item) + ".");
+    } else {
+      body = codes.map(code => {
+        const items = ordered.filter(item => item.code === code).sort((a,b) => a.semester - b.semester);
+        const min = items[0], max = items[items.length - 1];
+        const byCredit = [...items].sort((a,b) => a.credit - b.credit);
+        const lowCredit = byCredit[0], highCredit = byCredit[byCredit.length - 1];
+        const range = (lower: number, upper: number) => format(lower) + (lower === upper ? "" : "–" + format(upper));
+        const refs = [...new Set([min, max, lowCredit, highCredit].map(cite))].join(" ");
+        return "• **" + min.name + " (" + code + ")**: " + range(min.semester, max.semester) +
+          " " + l.perSemester + ", " + range(lowCredit.credit, highCredit.credit) + " " + l.perCredit + " (" + l.cohortsWithData + ": " +
+          items.map(item => "K" + item.cohort).sort().join(", ") + ") " + refs + ".";
+      });
+    }
+    return heading + (bySection.length ? l.sectionIntro : "") + "\n\n" + body.join("\n") + (scope.cohort ? "" :
+      scope.detail ? l.askCohort : l.askMajor);
+  };
+  const viContent = renderCurrent("vi");
   return {
     status: "answered",
     reason: "structured_tuition_current",
     webStatus: "not_needed",
-    content: heading + (bySection.length ? "\n\nBảng ghi học phí theo từng chuyên ngành. Đây là các dòng thuộc nhóm ngành liên quan:" : "") + "\n\n" + body.join("\n") + (scope.cohort ? "" :
-      scope.detail ? "\n\nNếu bạn cho biết khóa và chương trình đang học, mình có thể chỉ đúng mức của bạn." :
-        "\n\nMỗi chương trình có mức riêng theo khóa. Bạn có thể nêu tên ngành và khóa để mình đọc đúng dòng."),
+    content: viContent,
+    localizedContent: {
+      en: renderCurrent("en"),
+      ko: renderCurrent("ko"),
+      zh: renderCurrent("zh"),
+      hi: renderCurrent("hi"),
+    },
     citations: [...cited.values()].map(({source,cohort,id}) => tuitionCitation(source,id,cohort,scope.period)),
     retrieval: [...cited.values()].map(({source}) => ({chunkId:source.chunkId,score:source.score})),
   };
