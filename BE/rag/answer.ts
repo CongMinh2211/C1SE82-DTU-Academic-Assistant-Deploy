@@ -648,9 +648,9 @@ async function resolveAnswer(
         ? conversionTableAnswer([publishedGradeTable], active, requestsTable) : null);
     if (result) return result;
   }
-  if (!writingTurn && effectiveLanguage === "vi") {
+  if (!writingTurn) {
     const today = universityDate();
-    if (!documentOnly && !explicitSourceSearch) {
+    if (effectiveLanguage === "vi" && !documentOnly && !explicitSourceSearch) {
       const maximumFee = await timeChatStage("search", "maximum_registration_tuition", () =>
         maximumRegistrationTuitionAnswer(question, recent, today));
       signal?.throwIfAborted();

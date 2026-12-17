@@ -240,7 +240,28 @@ export async function namedTuitionAnswer(question: string, replyInEnglish: boole
 const referencePeriod = "2026-2027";
 
 function feeWords(value: string) {
-  return normalize(value)
+  const multilingual = value
+    .replace(/소프트웨어\s*공학|软件工程/gu, " phan mem ")
+    .replace(/컴퓨터\s*(?:과학|공학)|计算机科学/gu, " khoa hoc may tinh ")
+    .replace(/정보\s*기술|信息技术/gu, " cong nghe thong tin ")
+    .replace(/경영학|工商管理/gu, " quan tri kinh doanh ")
+    .replace(/인공지능|人工智能/gu, " tri tue nhan tao ")
+    .replace(/데이터\s*사이언스|数据科学/gu, " khoa hoc du lieu ")
+    .replace(/정보\s*보안|网络安全|信息安全/gu, " an toan thong tin ")
+    .replace(/관광|旅游/gu, " du lich ")
+    .replace(/회계|会计/gu, " ke toan ")
+    .replace(/건축|建筑/gu, " kien truc ");
+  return normalize(multilingual)
+    .replace(/\bsoftware engineering\b/g, "phan mem")
+    .replace(/\bcomputer science\b/g, "khoa hoc may tinh")
+    .replace(/\binformation technology\b/g, "cong nghe thong tin")
+    .replace(/\bbusiness administration\b/g, "quan tri kinh doanh")
+    .replace(/\bartificial intelligence\b/g, "tri tue nhan tao")
+    .replace(/\bdata science\b/g, "khoa hoc du lieu")
+    .replace(/\b(?:information security|cybersecurity)\b/g, "an toan thong tin")
+    .replace(/\btourism\b/g, "du lich")
+    .replace(/\baccounting\b/g, "ke toan")
+    .replace(/\barchitecture\b/g, "kien truc")
     .replace(/\bcntt\b/g, "cong nghe thong tin")
     .replace(/\bqtkd\b/g, "quan tri kinh doanh")
     .replace(/\bhtttql\b/g, "he thong thong tin quan ly")
@@ -256,14 +277,16 @@ export function currentTuitionScope(question: string, today: string) {
   if ((period && period !== referencePeriod) || (!period && /\b20\d{2}\b/.test(q))) return null;
   const cleaned = q
     .replace(/\bnam\s+(?=20\d{2}\s*[-–/]\s*20\d{2}\b)/g, "")
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|nghin|ngan|dong|vnd)\b(?:\s*\/?\s*(?:hoc ky|hoc ki|ky|ki|hk|tin chi))?/g, " ")
     .replace(/\b(?:dong|mat|ton)\s+bao nhieu(?: tien)?\b/g, " ")
-    .replace(/\b(?:2026\s*[-–/]\s*2027|chuyen nganh|nganh|chuong trinh|chuan|cua|dtu|nam hoc nay|nam hoc|moi nhat|hien nay|hien tai|muc|moi hoc ky|moi ky|mot hoc ky|mot ky|moi tin chi|mot tin chi|theo tin chi|tung khoa|bao nhieu(?: tien)?|the nao|la)\b/g, " ");
+    .replace(/\b(?:2026\s*[-–/]\s*2027|chuyen nganh|nganh|chuong trinh|chuan|cua|dtu|duy tan|university|nam hoc nay|nam hoc|moi nhat|hien nay|hien tai|muc|moi hoc ky|moi ky|mot hoc ky|mot ky|hoc ky|hoc ki|moi tin chi|mot tin chi|theo tin chi|tung khoa|bao nhieu(?: tien)?|the nao|la|hay|khang dinh|xac nhan|giup|dung khong|phai khong|co phai)\b/g, " ");
   if (/\b(?:han|nop|dong|mien|giam|hoc bong|hoan|bao luu|bao hiem|phat|tre|truoc|qua han|viet|soan|email|dang ky|co so|tinh|tong|web|website|tim tren|hoac|so sanh)\b/.test(cleaned)) return null;
   const cohorts = questionCohorts(question);
   if (cohorts.length > 1 || cohorts.some(k => !(k in official2026Tables))) return null;
   const programme = q.match(/\b(cmu|psu|pnu|vjj|csu)\b/)?.[1];
-  const detail = feeWords(cleaned)
-    .replace(/\b(?:hoc phi|tuition|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|thi)\b/g, " ").replace(/\s+/g, " ").trim();
+  const rawDetailSource = /[\p{Script=Hangul}\p{Script=Han}]/u.test(question) ? question : cleaned;
+  const detail = feeWords(rawDetailSource)
+    .replace(/\b(?:hoc phi|tuition|fee|fees|cost|price|how|much|what|is|are|the|for|of|at|in|per|semester|credit|credits|program|programme|major|cohort|dtu|duy tan|university|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|thi)\b/g, " ").replace(/\s+/g, " ").trim();
   return { period: referencePeriod, cohort: cohorts[0], programme, detail, code: undefined as string | undefined };
 }
 
