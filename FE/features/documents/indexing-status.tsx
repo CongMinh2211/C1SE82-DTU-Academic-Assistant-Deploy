@@ -58,14 +58,14 @@ export function IndexingStatus() {
       (job, index, all) =>
         all.findIndex((item) => item.revision_id === job.revision_id) === index,
     ),
-    needle = normalizeSearch(searchInput),
+    tokens = normalizeSearch(searchInput).split(/\s+/).filter(Boolean),
     filtered = jobs.filter((j) => {
       if (filter && j.status !== filter) return false;
-      if (!needle) return true;
+      if (!tokens.length) return true;
       const haystack = normalizeSearch(
         `${j.title} ${j.document_title} ${j.original_name || ""} ${j.stage} ${j.error || ""} ${j.revision_id}`,
       );
-      return haystack.includes(needle);
+      return tokens.every((token) => haystack.includes(token));
     });
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();

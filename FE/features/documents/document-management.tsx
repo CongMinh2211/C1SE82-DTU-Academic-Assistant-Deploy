@@ -40,14 +40,15 @@ export function DocumentManagement() {
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[đĐ]/g, "d")
       .toLowerCase();
-  const needle = normalizeText(search.trim());
-  const filtered = (r.data || []).filter(
-    (d) =>
-      (!needle ||
-        normalizeText(`${d.title} ${d.original_name} ${d.source_url || ""}`).includes(needle)) &&
+  const tokens = normalizeText(search.trim()).split(/\s+/).filter(Boolean);
+  const filtered = (r.data || []).filter((d) => {
+    const haystack = normalizeText(`${d.title} ${d.original_name} ${d.source_url || ""} ${d.topic || ""}`);
+    return (
+      (!tokens.length || tokens.every((token) => haystack.includes(token))) &&
       (!status || d.status === status) &&
-      (!topic || d.topic === topic),
-  );
+      (!topic || d.topic === topic)
+    );
+  });
   const currentPage = Math.min(
     page,
     Math.max(1, Math.ceil(filtered.length / 10)),

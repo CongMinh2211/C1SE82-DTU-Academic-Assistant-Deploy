@@ -378,9 +378,12 @@ export const getResource = async (request: Request) => {
         args.push(status);
       }
       if (query) {
-        const pattern = `%${query.toLowerCase()}%`;
-        where.push("(LOWER(d.title) LIKE ? OR LOWER(r.title_snapshot) LIKE ? OR LOWER(COALESCE(d.original_name,'')) LIKE ? OR LOWER(j.stage) LIKE ? OR LOWER(COALESCE(j.error,'')) LIKE ? OR LOWER(j.revision_id) LIKE ?)");
-        args.push(pattern, pattern, pattern, pattern, pattern, pattern);
+        const tokens = query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+        for (const token of tokens) {
+          const pattern = `%${token}%`;
+          where.push("(LOWER(d.title) LIKE ? OR LOWER(r.title_snapshot) LIKE ? OR LOWER(COALESCE(d.original_name,'')) LIKE ? OR LOWER(j.stage) LIKE ? OR LOWER(COALESCE(j.error,'')) LIKE ? OR LOWER(j.revision_id) LIKE ?)");
+          args.push(pattern, pattern, pattern, pattern, pattern, pattern);
+        }
       }
       return await rows(
         `SELECT j.*,d.id document_id,d.title document_title,r.title_snapshot title,d.original_name,d.active_revision,r.version,r.status revision_status FROM jobs j JOIN revisions r ON r.id=j.revision_id JOIN documents d ON d.id=r.document_id WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM jobs newer WHERE newer.revision_id=j.revision_id AND (newer.created_at>j.created_at OR (newer.created_at=j.created_at AND newer.id>j.id))) ${where.length ? "AND " + where.join(" AND ") : ""} ORDER BY j.created_at DESC,j.id DESC LIMIT 100`,
