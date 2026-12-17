@@ -41,19 +41,37 @@ export type Evidence = {
   tableContext?: boolean;
 };
 
-export function withAdjacentTableRows(anchor: Evidence, rows: Pick<Evidence, "chunkId" | "revisionId" | "page" | "pageEnd" | "section" | "text">[]): Evidence[] {
-  const header = (text: string) => normalize(text.split(/\r?\n/).find(line =>
+function normalizeText(text: string) {
+  return normalize(text).replace(/[\u2010-\u2015\u2212]/g, "-");
+}
+
+export type TableJoinOptions = {
+  allowSectionTransitions?: boolean;
+  maxPageSpan?: number;
+  maxChars?: number;
+};
+
+export function withAdjacentTableRows(
+  anchor: Evidence,
+  rows: Pick<Evidence, "chunkId" | "revisionId" | "page" | "pageEnd" | "section" | "text">[],
+  options: TableJoinOptions = {},
+): Evidence[] {
+  if (/^\[Sheet .+? \| Hàng \d+\]/m.test(anchor.text)) return [];
+  const header = (text: string) => normalizeText(text.split(/\r?\n/).find(line =>
     line.includes("|") && !/^\s*\d+\s*\|/.test(line) && /\p{L}/u.test(line)) ?? "").replace(/\s+/g, " ").trim();
   const tableHeader = header(anchor.text);
-  const section = normalize(anchor.section).trim();
-  if (!tableHeader && !section) return [];
+  const section = normalizeText(anchor.section).trim();
+  if (!tableHeader && !section && !options.allowSectionTransitions) return [];
+  const maxPageSpan = options.maxPageSpan ?? 2;
+  const maxChars = options.maxChars ?? 12000;
   const pages = new Map<number, typeof rows>();
   let size = 0;
   for (const row of rows) {
-    if (row.revisionId !== anchor.revisionId || row.page < anchor.page - 1 || row.page > anchor.pageEnd + 2 ||
-        !isTableExcerpt(row.text) || normalize(row.section).trim() !== section ||
-        (tableHeader && header(row.text) !== tableHeader)) continue;
-    if (size + row.text.length > 12000) break;
+    if (row.revisionId !== anchor.revisionId || row.page < anchor.page - 1 || row.page > anchor.pageEnd + maxPageSpan ||
+        !isTableExcerpt(row.text)) continue;
+    if (!options.allowSectionTransitions && (normalizeText(row.section).trim() !== section ||
+        (tableHeader && header(row.text) !== tableHeader))) continue;
+    if (size + row.text.length > maxChars) break;
     const page = pages.get(row.page) ?? [];
     page.push(row);
     pages.set(row.page, page);
@@ -79,13 +97,30 @@ export function matchesEducationLevel(question: string, title: string) {
   return !undergraduate || graduateRequested || !/\b(?:thac si|cao hoc|sau dai hoc|tien si|master|phd)\b/.test(normalize(title));
 }
 
+export function capstoneLevels(text: string): string[] {
+  const cleaned = normalizeText(text.replace(/\bcấp\b/giu, " "));
+  const levels = new Set<string>();
+  const compound = /\b(?:capstone|cap)[\s_.-]*([12])(?:\s*(?:,|&|\/|-|\b(?:va|and|hoac)\b)\s*(?:(?:capstone|cap)[\s_.-]*)?([12]))?\b/g;
+  for (const match of cleaned.matchAll(compound)) {
+    const isShortCap = /^cap(?!stone)/.test(match[0]);
+    if (isShortCap) {
+      const after = cleaned.slice((match.index ?? 0) + match[0].length);
+      if (!match[2] && /^\s+(?:bang|giay|chung chi|lai|so|lan|hoc bong)\b/.test(after)
+          && !/\b(?:capstone|do an|bao ve|bao cao|hoi dong|cmu)\b/.test(cleaned)) {
+        continue;
+      }
+    }
+    levels.add(match[1]);
+    if (match[2]) levels.add(match[2]);
+  }
+  return [...levels];
+}
+
 // Khi số học phần đã được nêu, bỏ nguồn chỉ nhắc đến Capstone còn lại.
 export function matchesCapstone(question: string, title: string, passage = "") {
-  const q = normalize(question);
-  const levels = (text: string) => [...text.matchAll(/\bcapstone[\s_.-]*([12])\b/g)].map(m => m[1]);
-  const requested = levels(q);
+  const requested = capstoneLevels(question);
   if (!requested.length) return true;
-  const offered = levels(normalize(title + " " + passage));
+  const offered = capstoneLevels(title + " " + passage);
   return !offered.length || offered.some(level => requested.includes(level));
 }
 
@@ -288,10 +323,11 @@ export function withPageContext(
       (p) => p.page >= anchor.page && p.page <= anchor.pageEnd,
     );
     const text = pages.map((p) => p.text).join("\n\n");
+    const tuitionTablePage = /\bhoc phi\b/.test(normalizeText(anchor.title)) && pages.some((p) => /^\d+\s*\|/m.test(p.text));
     const expanded =
       !tableRow &&
       text &&
-      !pages.some((p) => isTableExcerpt(p.text)) &&
+      !tuitionTablePage &&
       text.length <= 14000 &&
       characters + text.length <= 60000;
     const key = expanded
@@ -364,7 +400,10 @@ export function documentEvidenceWords(text: string) {
     .replace(/\bcho khoa nao\b/g, "doi voi khoa tuyen sinh");
 }
 
-const searchStopWords = new Set("la gi em toi the and can what how cho cua bao nhieu xin minh duoc voi".split(" "));
+const searchStopWords = new Set(
+  "la gi em toi the and can what how cho cua bao nhieu xin minh duoc voi hoac nhu nao o dau hay va khi tai tu den cac nhung nay vay nhe nhi nha sao"
+    .split(" "),
+);
 
 export const concurrentStudyQuery = /\b(?:hoc (?:cung luc|dong thoi) (?:(?:hai|2) )?(?:nganh|chuong trinh)|hoc them (?:mot )?(?:nganh|chuong trinh)|chuong trinh thu hai|song bang|hai van bang)\b/;
 export const concurrentStudyHeading = /^dieu \d+\.\s*hoc (?:cung luc|dong thoi) (?:hai|2) chuong trinh\b/;
@@ -434,9 +473,9 @@ const anchorTitleTerms = new Set([
   "gdqp", "gdtc", "bhyt",
 ]);
 export function scoreTitleMatch(question: string, title: string): number {
-  const qNorm = normalize(question);
-  const qExpanded = normalize(expand(question));
-  const tNorm = normalize(title);
+  const qNorm = normalizeText(question);
+  const qExpanded = normalizeText(expand(question));
+  const tNorm = normalizeText(title);
   if (!qNorm || !tNorm) return 0;
   const qTokens = new Set(
     qNorm.split(/[^a-z0-9]+/).filter((token) => (token.length >= 3 || /^k\d{2}$/.test(token)) && !titleStopWords.has(token)),
@@ -461,12 +500,16 @@ export function scoreTitleMatch(question: string, title: string): number {
     }
   }
   let phraseBonus = 0;
-  for (const phrase of ["dang ky", "tai khoan", "su dung", "ngoai tru", "khao sat", "thu vien", "hoc bong", "ren luyen", "nghia vu quan su", "tam hoan", "bao hiem", "nop bai"]) {
+  for (const phrase of [
+    "dang ky", "tai khoan", "su dung", "ngoai tru", "khao sat", "thu vien", "hoc bong",
+    "ren luyen", "nghia vu quan su", "tam hoan", "bao hiem", "nop bai",
+    "hoan thi", "thi ghep", "ke hoach hoc tap", "nhan bang", "tot nghiep",
+  ]) {
     const matchedDirect = qNorm.includes(phrase) && tNorm.includes(phrase);
     const matchedExpanded = !matchedDirect && qExpanded.includes(phrase) && tNorm.includes(phrase);
     if (matchedDirect || matchedExpanded) {
       phraseBonus += matchedDirect ? 0.022 : 0.012;
-      if (["ngoai tru", "khao sat", "thu vien", "hoc bong", "ren luyen", "nghia vu quan su", "bao hiem"].includes(phrase)) {
+      if (["ngoai tru", "khao sat", "thu vien", "hoc bong", "ren luyen", "nghia vu quan su", "bao hiem", "hoan thi", "thi ghep", "ke hoach hoc tap"].includes(phrase)) {
         anchorHits++;
       }
     }
@@ -575,8 +618,10 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     .slice(0, 6);
   const titleBoostByRevision = new Map(titleScored.map((item) => [item.revision, item.boost]));
   const titleMatchedIds = titleScored.map((item) => item.revision);
-  const strictNoise = new Set(["thay", "co", "ong", "ba", "anh", "chi", "ban", "giang", "vien", "cua", "cho", "xin", "hoi", "biet"]);
-  const directTerms = searchTerms(normalize(question)).filter((t) => !strictNoise.has(t));
+  const strictNoise = new Set(["thay", "co", "ong", "ba", "anh", "chi", "ban", "giang", "vien", "cua", "cho", "xin", "hoi", "biet", "thu", "tuc", "quy", "trinh", "cach", "dtu", "truong"]);
+  const rawDirectTerms = searchTerms(normalizeText(question));
+  const filteredDirectTerms = rawDirectTerms.filter((t) => !strictNoise.has(t));
+  const directTerms = filteredDirectTerms.length >= 2 ? filteredDirectTerms : rawDirectTerms;
   const strictTerms = directTerms.slice().sort((a, b) => b.length - a.length).slice(0, 4);
   const lexicalSearch = lexicalCandidates(terms, active, 100, "lexical_sql");
   // Strict AND lookup on the raw question's most specific terms ensures newly uploaded/short
@@ -694,9 +739,9 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       continue;
     }
     // Tính từ trùng trên cả tiêu đề, đề mục và nội dung đoạn để câu ngắn như "bật mic Zoom" không bị loại oan.
-    const searchable = `${normalize(c.title + " " + c.section)} ${c.search_text}`;
+    const searchable = normalizeText(`${c.title} ${c.section} ${c.search_text}`);
     const lexicalHits = terms.filter((t) => searchable.includes(t)).length;
-    const minLexicalHits = titleBoost > 0 ? 1 : 2;
+    const minLexicalHits = titleBoost > 0 || terms.length <= 1 ? 1 : 2;
     if (!namedSource && !policyIds.has(chunkId) && !exactIdSet.has(chunkId) && lexicalHits < minLexicalHits && (semanticScores.get(chunkId) || 0) < 0.81) {
       bumpFiltered("low_lexical_overlap");
       continue;
@@ -840,6 +885,118 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     })),
   ));
   const top = chosen[0];
+  const dominantRevision = top && !tuitionQuestion(question) && !requestedPage && !article && namedFacets.length <= 1
+    && (namedRevisions.has(top.revisionId) || (titleBoostByRevision.get(top.revisionId) ?? 0) >= 0.045)
+    && sorted.slice(0, 5).filter((item) => item.revisionId === top.revisionId).length >= 3
+    ? top.revisionId
+    : undefined;
+  if (dominantRevision) {
+    const docChunks = await timeChatStage("search", "dominant_doc_chunks", () => rows<ChunkRow>(
+      `${select} AND c.revision_id=? ORDER BY c.page, c.rowid LIMIT 250`,
+      dominantRevision,
+    ));
+    const titleNorm = normalizeText(top.title);
+    const bodyOnlyTerms = directTerms.filter((t) => !titleNorm.includes(t) && t.length >= 3);
+    const narrowRowMatches = bodyOnlyTerms.length && isTableExcerpt(top.text)
+      ? docChunks.filter((chunk) => {
+          const textNorm = normalizeText(chunk.text);
+          return bodyOnlyTerms.every((t) => textNorm.includes(t));
+        }).length
+      : 0;
+    const isNarrowRowLookup = narrowRowMatches > 0 && narrowRowMatches <= 4;
+    if (docChunks.length >= 12 && !isNarrowRowLookup) {
+      const toEvidence = (c: ChunkRow, text = c.text, pageEnd = c.page_end, scoreOffset = 0): Evidence => ({
+        id: "",
+        chunkId: c.id,
+        documentId: c.document_id,
+        revisionId: c.revision_id,
+        title: c.title,
+        version: c.version,
+        page: c.page,
+        pageEnd,
+        section: c.section,
+        text,
+        scope: top.scope,
+        ...(c.source_url ? { url: c.source_url } : {}),
+        mime: c.mime,
+        namedDocument: top.namedDocument,
+        score: Math.max(0.01, top.score - scoreOffset),
+        ...validity(c),
+      });
+      // Group consecutive short table/list rows within the same page & section so 50-65 chunk
+      // schedules/calendars fit cleanly inside grounding budgets without truncating later terms.
+      const groups: { lead: ChunkRow; pageEnd: number; text: string }[] = [];
+      for (const chunk of docChunks) {
+        const last = groups.at(-1);
+        const canMerge = last
+          && last.lead.page === chunk.page
+          && normalizeText(last.lead.section) === normalizeText(chunk.section)
+          && (isTableExcerpt(chunk.text) || chunk.text.length < 320)
+          && last.text.length < 1100
+          && last.text.length + chunk.text.length + 2 <= 1600;
+        if (canMerge) {
+          const mergedLines = [...new Set([...last.text.split(/\r?\n/), ...chunk.text.split(/\r?\n/)])].join("\n");
+          if (mergedLines.length <= 1600) {
+            last.text = mergedLines;
+            last.pageEnd = Math.max(last.pageEnd, chunk.page_end);
+            continue;
+          }
+        }
+        groups.push({ lead: chunk, pageEnd: chunk.page_end, text: chunk.text });
+      }
+      const pickedIndexes = new Set<number>();
+      if (groups.length <= 12) {
+        groups.forEach((_, idx) => pickedIndexes.add(idx));
+      } else {
+        pickedIndexes.add(0);
+        pickedIndexes.add(groups.length - 1);
+        const seenSections = new Set<string>();
+        const seenPages = new Set<number>();
+        const markerRegex = /\b(?:hoc ky|hk\s*(?:i{1,3}|[123]|he)|phu luc|ghi chu)\b/;
+        for (let i = 0; i < groups.length; i++) {
+          const sec = normalizeText(groups[i].lead.section).trim();
+          const bodyHead = normalizeText(groups[i].text.slice(0, 180));
+          const hasMarker = markerRegex.test(sec) || markerRegex.test(bodyHead);
+          if ((sec && !seenSections.has(sec)) || (groups[i].lead.page > 1 && !seenPages.has(groups[i].lead.page) && hasMarker)) {
+            if (sec) seenSections.add(sec);
+            seenPages.add(groups[i].lead.page);
+            if (pickedIndexes.size < 9) pickedIndexes.add(i);
+          }
+        }
+        const targetCount = 12;
+        for (let slot = 0; slot < targetCount && pickedIndexes.size < targetCount; slot++) {
+          const ideal = Math.round((slot * (groups.length - 1)) / (targetCount - 1));
+          const windowStart = Math.max(0, ideal - 1);
+          const windowEnd = Math.min(groups.length - 1, ideal + 1);
+          let bestIdx = ideal;
+          let bestScore = -1;
+          for (let j = windowStart; j <= windowEnd; j++) {
+            if (pickedIndexes.has(j)) continue;
+            const rel = webRelevance(groups[j].text + " " + groups[j].lead.section, question);
+            if (rel > bestScore) { bestScore = rel; bestIdx = j; }
+          }
+          pickedIndexes.add(bestIdx);
+        }
+      }
+      const orderedPicked = [...pickedIndexes].sort((a, b) => a - b);
+      // Put an evenly-spaced skeleton across the whole doc in positions 0..5 (in source order),
+      // followed by the remaining interleaved items, so even 6-chunk consumers see HK I, HK II & Summer.
+      const skeletonOrder = orderedPicked.length > 6
+        ? [
+            ...orderedPicked.filter((_, i) => i % 2 === 0),
+            ...orderedPicked.filter((_, i) => i % 2 === 1),
+          ]
+        : orderedPicked;
+      const sampled = skeletonOrder.map((idx, rank) =>
+        toEvidence(groups[idx].lead, groups[idx].text, groups[idx].pageEnd, rank * 0.0001));
+      const others = withPageContext(
+        chosen.filter((item) => item.revisionId !== dominantRevision).slice(0, 4),
+        parents,
+        articleByAnchor,
+      );
+      return [...sampled, ...others].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+    }
+  }
   const joinedTable = top && isTableExcerpt(top.text) && !tuitionQuestion(question) && !requestedPage
     ? withAdjacentTableRows(top, (await timeChatStage("search", "adjacent_table_rows", () => rows<
         { id: string; revision_id: string; page: number; page_end: number; section: string; text: string }
@@ -849,10 +1006,12 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
          JOIN revisions r ON r.id=c.revision_id AND r.status='published'
          WHERE c.revision_id=? AND d.deleted_at IS NULL AND c.page BETWEEN ? AND ?
          ORDER BY c.page,c.rowid LIMIT 160`, top.revisionId, Math.max(1, top.page - 1), top.pageEnd + 2,
-      ))).map(c => ({ ...c, chunkId: c.id, revisionId: c.revision_id, pageEnd: c.page_end })))
+      ))).map(c => ({ ...c, chunkId: c.id, revisionId: c.revision_id, pageEnd: c.page_end })), { allowSectionTransitions: true, maxPageSpan: 4, maxChars: 14000 })
     : [];
   const evidence = withPageContext(chosen, parents, articleByAnchor);
-  return [...joinedTable, ...evidence.filter(c => !joinedTable.some(joined => c.revisionId === joined.revisionId && c.page === joined.page && isTableExcerpt(c.text)))].map((c, i) => ({
+  return [...joinedTable, ...evidence.filter(c => !joinedTable.some(joined =>
+    c.revisionId === joined.revisionId && c.page === joined.page && isTableExcerpt(c.text)
+    && (joined.page > 1 || normalizeText(c.section) === normalizeText(joined.section) || joined.text.includes(c.text.slice(0, 80)))))].map((c, i) => ({
     ...c,
     id: `S${i + 1}`,
   }));

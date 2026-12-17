@@ -47,7 +47,13 @@ export async function retrieveFacets(question: string, facets: string[], search 
   const queries = [...new Map([question, ...facets].filter(q => q.trim()).map(q => [normalize(q.trim()), q])).values()].slice(0, 4);
   // retrieve validates its cache against the complete published corpus, including new documents.
   const lookup = (query: string) => search(query);
-  if (queries.length === 1) return (await lookup(question)).filter(e => matchesExplicitDocumentScope(question, e.title));
+  if (queries.length === 1) {
+    return (await lookup(question)).filter(e =>
+      matchesExplicitDocumentScope(question, e.title)
+      && matchesEducationLevel(question, e.title)
+      && matchesCapstone(question, e.title, e.text ?? ""),
+    );
+  }
   const batches = await Promise.allSettled(queries.map(lookup));
   if (batches.every(batch => batch.status === "rejected")) throw (batches[0] as PromiseRejectedResult).reason;
   const cohorts = questionCohorts(question);
@@ -58,7 +64,7 @@ export async function retrieveFacets(question: string, facets: string[], search 
     const candidates = batch.value.filter(e => {
       const sourceCohorts = questionCohorts(e.title);
       return usableForQuestion({ issued_on: e.issuedOn, effective_from: e.effectiveFrom, effective_until: e.effectiveUntil }, question)
-        && matchesExplicitDocumentScope(question, e.title) && matchesEducationLevel(question, e.title) && matchesCapstone(question, e.title, e.text)
+        && matchesExplicitDocumentScope(question, e.title) && matchesEducationLevel(question, e.title) && matchesCapstone(question, e.title, e.text ?? "")
         && (!cohorts.length || !sourceCohorts.length || sourceCohorts.some(c => cohorts.includes(c)));
     });
     if (candidates.length) perFacet.push(candidates);
@@ -76,6 +82,7 @@ export async function retrieveFacets(question: string, facets: string[], search 
   const docCounts = new Map<string, number>();
   const distinctDocs = new Set([...merged.values()].map(item => item.source.documentId)).size;
   const topSlotCap = distinctDocs >= 2 ? 3 : 6;
+  const maxSelected = distinctDocs === 1 ? 16 : 12;
   const tryAdd = (source: Evidence, enforceCap: boolean) => {
     if (seen.has(source.chunkId)) return false;
     const docCount = docCounts.get(source.documentId) ?? 0;
@@ -93,12 +100,12 @@ export async function retrieveFacets(question: string, facets: string[], search 
   }
   const ranked = [...merged.values()].sort((a, b) => b.rank - a.rank).map(r => r.source);
   for (const source of ranked) {
-    if (selected.length >= 12) break;
+    if (selected.length >= maxSelected) break;
     tryAdd(source, true);
   }
   for (const source of ranked) {
-    if (selected.length >= 12) break;
+    if (selected.length >= maxSelected) break;
     tryAdd(source, false);
   }
-  return selected.slice(0, 12).map((e, i) => ({ ...e, id: `E${i + 1}` }));
+  return selected.slice(0, maxSelected).map((e, i) => ({ ...e, id: `E${i + 1}` }));
 }

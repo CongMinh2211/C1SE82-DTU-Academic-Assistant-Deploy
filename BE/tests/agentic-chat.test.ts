@@ -40,7 +40,7 @@ const server = createServer(async (req,res) => {
   let input: Payload = {};
   try { input = JSON.parse(content); } catch { /* the test will fail on unexpected protocol */ }
   let out: unknown;
-  if (!input.EVIDENCE && !input.ALL_EVIDENCE && (input.question === "Bạn lấy thông tin ở hai tài liệu nào trong phần so sánh?" || input.question === "Giải thích rõ hơn câu trả lời vừa rồi và giữ đúng nguồn nếu có.")) {
+  if (!input.EVIDENCE && !input.ALL_EVIDENCE && (input.question === "Bạn lấy thông tin ở hai tài liệu nào trong phần so sánh?" || input.question === "Giải thích rõ hơn câu trả lời vừa rồi và giữ đúng nguồn nếu có." || input.question === "Nộp đơn hoãn thi ở đâu và theo văn bản nguồn nào?")) {
     planCalls++;
     out={mode:"sources",relation:"continue",tool:"dialogue",reply:"",sourceTurn:2,
       context:{topic:"QA",cohort:"",major:"",program:"",academicYear:""},resolvedQuestion:input.question,searchQueries:[]};
@@ -271,4 +271,35 @@ test("an unresolved follow-up does not expose unrelated sources during a provide
   } finally {
     if (key !== undefined) process.env.SAVEGATE_API_KEY = key;
   }
+});
+
+test("compound procedural+source follow-ups and elliptical program/late switches route to lookup rather than sources or support", async () => {
+  const { conversationMemory } = await import("../rag/conversation-memory");
+  const { rewriteAcademicFollowUp } = await import("../rag/context");
+
+  publish("deferral-doc", "Thủ tục hoãn thi nộp tại Phòng Tổng hợp của Trường đào tạo.");
+  const history: Turn[] = [
+    { role: "user", content: "Học phí K30 ngành Kỹ thuật phần mềm chuẩn CMU năm học 2026-2027 bao nhiêu?" },
+    { role: "assistant", status: "answered", content: "Học phí CMU là 100 đơn vị [1].", citations: [
+      { id: "1", chunkId: "K37", documentId: "K37", revisionId: "K37", title: "Học phí K30 CMU", version: 1, page: 4, pageEnd: 4, section: "Mục A", scope: "CMU", quote: "Chuyên đề hổ phách K37 có 4 buổi." },
+    ] },
+  ];
+
+  const memSwitch = conversationMemory(history, "vậy còn hệ chuẩn thì sao?");
+  assert.equal(memSwitch.activeContext?.program, "hệ chuẩn");
+  assert.equal(memSwitch.activeContext?.cohort, "K30");
+
+  const rewritten = rewriteAcademicFollowUp("vậy còn hệ chuẩn thì sao?", history);
+  assert.ok(rewritten && !/\bcmu\b/i.test(rewritten), "program switch removes stale CMU from rewritten query");
+  assert.match(rewritten!, /hệ chuẩn/i);
+
+  const compoundHistory: Turn[] = [
+    { role: "user", content: "Thủ tục hoãn thi nộp tại Phòng Tổng hợp như thế nào?" },
+    { role: "assistant", status: "answered", content: "Nộp tại Phòng Tổng hợp [1].", citations: [
+      { id: "1", chunkId: "deferral-doc", documentId: "deferral-doc", revisionId: "deferral-doc", title: "deferral-doc", version: 1, page: 4, pageEnd: 4, section: "Mục A", scope: "QA", quote: "Thủ tục hoãn thi nộp tại Phòng Tổng hợp của Trường đào tạo." },
+    ] },
+  ];
+  const compound = await answerQuestion("Nộp đơn hoãn thi ở đâu và theo văn bản nguồn nào?", compoundHistory, false, AbortSignal.timeout(15000), true);
+  assert.notEqual(compound.reason, "prior_answer_sources");
+  assert.equal(compound.status, "answered");
 });

@@ -196,6 +196,11 @@ test("trả lời FAQ có nguồn theo phạm vi, không trộn Capstone 2 và g
   assert.match(capstone.citations[0].url || "", /duytan\.edu\.vn/);
   assert.equal(matchesCapstone("đồ án capstone 1", "Đăng ký Capstone 2"), false);
   assert.equal(matchesCapstone("capstone 1", "Capstone 1 và Capstone 2"), true);
+  assert.equal(matchesCapstone("Lịch bảo vệ đồ án Capstone 1 và 2 chuẩn CMU", "Lịch bảo vệ Capstone 2"), true);
+  assert.equal(matchesCapstone("Lịch bảo vệ Capstone 1 & 2", "Hội đồng Capstone 2"), true);
+  assert.equal(matchesCapstone("Lịch bảo vệ Cap 1, 2", "Hội đồng Capstone 2"), true);
+  assert.equal(matchesCapstone("Lịch bảo vệ Capstone 1/2", "Hội đồng Capstone 2"), true);
+  assert.equal(matchesCapstone("xin cấp 1 giấy xác nhận", "Capstone 2"), true);
   const question = "Sinh viên cần thỏa mãn những điều kiện gì để được xét công nhận tốt nghiệp?";
   const graduation = reviewedDtuAnswer(question, "2026-12-04")!;
   assert.match(graduation.content, /2,00\/4,00/);

@@ -56,12 +56,14 @@ publish(
 
 type Payload = {
   question?: string;
+  resolvedQuestion?: string;
   EVIDENCE?: { id: string; title: string; text: string }[];
   ALL_EVIDENCE?: unknown;
   claims?: unknown[];
 };
 
 const capturedEvidenceTitles: string[][] = [];
+const capturedResolvedQuestions: string[] = [];
 const server = createServer(async (req, res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
@@ -80,11 +82,22 @@ const server = createServer(async (req, res) => {
     };
   } else if (input.EVIDENCE) {
     capturedEvidenceTitles.push(input.EVIDENCE.map(e => e.title));
+    if (input.resolvedQuestion) capturedResolvedQuestions.push(input.resolvedQuestion);
     const qd = input.EVIDENCE.find(e => e.title.includes("300")) ?? input.EVIDENCE[0];
     out = {
       status: "answered",
       claims: [{ text: `Theo nguồn đối chiếu: ${qd.text.slice(0, 120)}`, evidence: [{ sourceId: qd.id, quote: qd.text }] }],
       followUp: "",
+    };
+  } else if (input.question?.includes("So sánh học phí")) {
+    out = {
+      mode: "lookup",
+      relation: "compare",
+      tool: "documents",
+      reply: "",
+      context: { topic: "học phí", cohort: "K30", major: "", program: "CMU, hệ chuẩn", academicYear: "" },
+      resolvedQuestion: "So sánh học phí chuẩn CMU và hệ chuẩn của K30",
+      searchQueries: ["học phí K30 CMU", "học phí K30 hệ chuẩn"],
     };
   } else if (input.question?.includes("myDTU")) {
     out = {
@@ -549,4 +562,69 @@ test("correctEvidence keeps intake-scope filter parity on retry and excludes wro
   const allTitles = capturedEvidenceTitles.flat();
   assert.ok(allTitles.some(t => t.includes("300")));
   assert.ok(!allTitles.some(t => t.includes("2026")));
+});
+
+test("multi-turn context tracking handles program/campus/round/cohort switches and elliptical late-submission follow-ups", async () => {
+  const { tuitionFollowUp } = await import("../rag/context");
+
+  const tuitionHistory: Turn[] = [
+    { role: "user", content: "Học phí K30 ngành Kỹ thuật phần mềm chuẩn CMU năm học 2026-2027 bao nhiêu?" },
+    { role: "assistant", status: "answered", content: "Mức học phí chuẩn CMU là ..." },
+  ];
+  assert.equal(extractActiveContext(tuitionHistory, "vậy còn hệ chuẩn thì sao?").program, "hệ chuẩn");
+  const stdTuition = tuitionFollowUp("vậy còn hệ chuẩn thì sao?", tuitionHistory);
+  assert.ok(stdTuition?.includes("hệ chuẩn"));
+  assert.ok(!stdTuition?.includes("CMU"));
+
+  const lateFollowUp = rewriteAcademicFollowUp("nếu nộp trễ thì sao?", tuitionHistory);
+  assert.ok(lateFollowUp?.includes("Học phí K30"));
+  assert.ok(lateFollowUp?.includes("nếu nộp trễ thì sao?"));
+  assert.equal(extractActiveContext(tuitionHistory, "nếu nộp trễ thì sao?").studentStatus, "trễ hạn");
+  assert.equal(obviousStudyTask("nếu nộp trễ thì sao?", tuitionHistory), false);
+
+  const gradHistory: Turn[] = [
+    { role: "user", content: "Điều kiện tốt nghiệp đợt tháng 12/2026 là gì?" },
+    { role: "assistant", status: "answered", content: "Đợt tháng 12/2026 theo Thông báo 1411." },
+  ];
+  assert.equal(extractActiveContext(gradHistory, "còn đợt tháng 9/2026 thì sao?").round, "tháng 9/2026");
+  const roundSwitch = rewriteAcademicFollowUp("còn đợt tháng 9/2026 thì sao?", gradHistory);
+  assert.ok(roundSwitch?.includes("9/2026"));
+  assert.ok(!roundSwitch?.includes("12/2026"));
+
+  const campusHistory: Turn[] = [
+    { role: "user", content: "Thư viện DTU ở 254 Nguyễn Văn Linh nằm phòng nào?" },
+    { role: "assistant", status: "answered", content: "Phòng 607 số 254 Nguyễn Văn Linh." },
+  ];
+  const campusCtx = extractActiveContext(campusHistory, "còn ở 120 Hoàng Minh Thảo thì sao?");
+  assert.equal(campusCtx.situation, "thư viện");
+  assert.equal(campusCtx.campus, "120 Hoàng Minh Thảo");
+});
+
+test("distinct academic situations after a tuition turn are never hijacked by tuitionFollowUp or ellipticalSwitch, and program comparisons preserve both sides", async () => {
+  const { tuitionFollowUp } = await import("../rag/context");
+  const tuitionHistory: Turn[] = [
+    { role: "user", content: "Học phí K30 ngành Kỹ thuật phần mềm chuẩn CMU năm học 2026-2027 bao nhiêu?" },
+    { role: "assistant", status: "answered", content: "Học phí ngành Kỹ thuật phần mềm chuẩn CMU K30 năm học 2026-2027 là 100 đồng." },
+  ];
+
+  for (const newTopic of ["Nếu rớt môn thì sao?", "Nếu bảo lưu thì làm sao?", "Nếu hoãn thi thì sao?"]) {
+    assert.equal(tuitionFollowUp(newTopic, tuitionHistory), null, `tuitionFollowUp must skip: ${newTopic}`);
+    assert.equal(rewriteAcademicFollowUp(newTopic, tuitionHistory), null, `rewriteAcademicFollowUp must skip: ${newTopic}`);
+  }
+
+  const retakeReply = await answerQuestion("Nếu rớt môn thì sao?", tuitionHistory, false, AbortSignal.timeout(15000));
+  assert.notEqual(retakeReply.reason, "named_tuition_table");
+  assert.notEqual(retakeReply.reason, "current_tuition_table");
+  assert.doesNotMatch(retakeReply.content, /CMU.*K30|bảng học phí/i);
+
+  const cmpFollowUp = tuitionFollowUp("So sánh học phí chuẩn CMU và hệ chuẩn của K30?", tuitionHistory);
+  assert.ok(cmpFollowUp?.includes("CMU"), "comparison keeps CMU");
+  assert.ok(cmpFollowUp?.includes("hệ chuẩn"), "comparison keeps hệ chuẩn");
+
+  publish("CMP_CMU_STD", "Bảng học phí K30", "So sánh", "K30 năm học 2026-2027", "Học phí K30 chuẩn CMU và hệ chuẩn được quy định theo bảng K30.");
+  capturedResolvedQuestions.length = 0;
+  await answerQuestion("So sánh học phí chuẩn CMU và hệ chuẩn của K30?", tuitionHistory, false, AbortSignal.timeout(15000), true);
+  const resolved = capturedResolvedQuestions.at(-1) ?? "";
+  assert.match(resolved, /CMU/i);
+  assert.match(resolved, /hệ chuẩn/i);
 });

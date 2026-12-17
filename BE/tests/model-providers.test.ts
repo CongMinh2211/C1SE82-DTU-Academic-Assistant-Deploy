@@ -181,3 +181,36 @@ test("thứ tự dự phòng và nhà cung cấp thiếu key", () => {
     });
   }
 });
+
+test("conservation mode routes fast stages away from LLM_PRIMARY_MODEL and caps primary below phase deadline", async (t) => {
+  const original = process.env;
+  t.after(() => { process.env = original; });
+  process.env = {
+    ...original,
+    LLM_PROVIDER: "xkiro",
+    LLM_API_KEY: "test-xkiro",
+    LLM_PRIMARY_MODEL: "openai/gpt-6.1-sol",
+    LLM_FAST_MODEL: "deepseek/deepseek-v4.1-flash-free",
+    LLM_FALLBACK_MODEL: "qwen/qwen3.7-flash:free",
+    LLM_SECONDARY_FALLBACK_MODEL: "deepseek/deepseek-v4.1-flash",
+    LLM_CONSERVE_PAID_KEYS: "true",
+    GEMINI_API_KEY: "test-gemini",
+  };
+
+  const fastProviders = academicModel("fast");
+  const reasoningProviders = academicModel("reasoning");
+  assert.equal(fastProviders[0].model.id, "custom/deepseek/deepseek-v4.1-flash-free");
+  assert.equal(reasoningProviders[0].model.id, "custom/openai/gpt-6.1-sol");
+  assert.deepEqual(fastProviders.map((p) => p.id), ["xkiro", "xkiro-fallback-1", "xkiro-fallback-2", "gemini"]);
+
+  let primaryBudgetSeen = 0;
+  const result = await withAcademicProvider("ai", "grounded_draft", modelDeadline(10_000), async (provider) => {
+    if (provider.id === "xkiro") {
+      primaryBudgetSeen = provider.modelSettings.timeout.stepMs;
+      return "draft-ok";
+    }
+    return `unexpected-${provider.id}`;
+  }, reasoningProviders);
+  assert.equal(result, "draft-ok");
+  assert.ok(primaryBudgetSeen > 0 && primaryBudgetSeen <= 5_000, `expected capped primary stepMs <= 5000, got ${primaryBudgetSeen}`);
+});

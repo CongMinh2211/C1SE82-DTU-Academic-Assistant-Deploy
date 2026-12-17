@@ -176,7 +176,7 @@ export function obviousStudyTask(question: string, history: Turn[]) {
     "",
   );
   if (
-    /\b(?:hoc phi|tuition|quy dinh|chinh sach|chinh thuc|quy doi|official|policy|rules?|deadline|han nop|dieu kien|grade conversion|dang ky|registration|tot nghiep|graduation|khi nao|when|ngay thi|exam date)\b/.test(
+    /\b(?:hoc phi|tuition|quy dinh|chinh sach|chinh thuc|quy doi|official|policy|rules?|deadline|han nop|dieu kien|grade conversion|dang ky|registration|tot nghiep|graduation|khi nao|when|ngay thi|exam date|hoan thi|thi ghep|bao luu|thoi hoc|chuyen truong|phuc khao|mien giam|bhyt|nvqs|rot mon|hoc lai|canh bao hoc vu|tre han|nop tre|nop muon|bi phat)\b/.test(
       task,
     )
   )

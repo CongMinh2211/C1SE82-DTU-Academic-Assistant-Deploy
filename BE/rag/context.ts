@@ -9,7 +9,7 @@ import { chatOverview, previousAnswerIntent, type Turn } from "./dialogue";
 
 // Tìm các cách nói thường dùng khi sinh viên muốn hỏi tiếp thay vì bắt đầu chủ đề mới.
 const followsUp = (q: string) =>
-  /\b(?:con|vay|giu nguyen|doi sang|quay lai|what about|same|instead)\b/.test(
+  /\b(?:con|vay|the con|vay con|giu nguyen|doi sang|quay lai|neu|truong hop|what about|how about|what if|same|instead)\b/.test(
     normalize(q),
   );
 const year = (q: string) => q.match(/20\d{2}\s*[-–/]\s*20\d{2}/)?.[0];
@@ -81,6 +81,16 @@ function topics(text: string): string[] {
     ["rules", /\b(?:noi quy|regulations|rules)\b/],
     ["contact", /\b(?:email|so dien thoai|phone number|lien he)\b/],
     ["schedule", /\b(?:lich hoc|thoi khoa bieu|class schedule|timetable)\b/],
+    ["retake", /\b(?:(?:rot|truot|no)\s*(?:\d+\s*)?(?:mon|hoc phan)|hoc lai|diem f)\b/],
+    ["deferral", /\b(?:hoan thi|thi ghep)\b/],
+    ["leave", /\b(?:bao luu|thoi hoc|hoc lai sau bao luu)\b/],
+    ["transfer", /\b(?:chuyen truong|chuyen nganh)\b/],
+    ["appeal", /\b(?:phuc khao|xem (?:xet )?lai (?:bai thi|ket qua thi))\b/],
+    ["standing", /\b(?:canh bao hoc vu|buoc thoi hoc|hoc dong thoi|hai chuong trinh|xep loai hoc luc)\b/],
+    ["bhyt", /\b(?:bhyt|bao hiem y te)\b/],
+    ["nvqs", /\b(?:nvqs|nghia vu quan su|tam hoan)\b/],
+    ["discount", /\b(?:mien giam|giam hoc phi|ho tro hoc phi)\b/],
+    ["grades", /\b(?:quy doi diem|diem hoc phan|thang diem [14]|quy (?:ra|sang) thang)\b/],
   ];
   return patterns.filter(([, pattern]) => pattern.test(q)).map(([name]) => name);
 }
@@ -119,13 +129,20 @@ export function explicitTopicShift(question: string, history: Turn[]) {
   const latest = topics(question);
   if (latest.length !== 1) return false;
   const previous = [...history].reverse().find((turn) => turn.role === "user" && topics(turn.content).length === 1);
-  return !!previous && topics(previous.content)[0] !== latest[0];
+  if (!previous) return false;
+  const prevTopic = topics(previous.content)[0];
+  if (prevTopic === latest[0]) return false;
+  // Rớt môn -> hỏi tiếp có ảnh hưởng tốt nghiệp không là tiếp nối cùng tình huống.
+  if (prevTopic === "retake" && latest[0] === "graduation" && /\b(?:anh huong|co duoc|duoc|kip)\b/.test(normalize(question))) {
+    return false;
+  }
+  return true;
 }
 
 // Chỉ tiếp nhận ngành khi người dùng nêu rõ tên; không tự suy ra mã ngành từ tên.
 function majorName(text: string): string | undefined {
   const cleaned = text.trim().replace(/[?.!,]+$/g, "");
-  const introduced = cleaned.match(/(?:ngành|chuyên ngành|major(?: in)?|programme(?: in)?|program(?: in)?)\s+(.+?)(?=\s+(?:khóa|k\s*\d{2}|năm học|bao nhiêu|thì sao|how much|in 20\d{2})\b|$)/i)?.[1];
+  const introduced = cleaned.match(/(?:ngành|chuyên ngành|major(?: in)?|programme(?: in)?|program(?: in)?)\s+(.+?)(?=\s+(?:(?:chuẩn|chương trình)\s+(?:cmu|psu|pnu|csu|vjj)|cmu|psu|pnu|csu|vjj|hệ chuẩn|khóa|k\s*\d{2}|năm học|bao nhiêu|thì sao|how much|in 20\d{2})\b|$)/i)?.[1];
   if (introduced && !/^(?:mã|code|nào|gì|gi|bao nhiêu)$/i.test(introduced.trim())) return introduced.trim();
   const short = cleaned.replace(/^(?:còn|vậy còn|thế còn|vậy|còn về|what about|and)\s+/i, "").replace(/\s+(?:thì sao|bao nhiêu|thế nào|nữa|ạ|nhé|vậy|please)$/i, "").trim();
   if (/^(?:digital marketing|marketing|công nghệ thông tin|công nghệ phần mềm|an toàn thông tin|khoa học máy tính|kế toán|kiểm toán|quản trị kinh doanh|software engineering|computer science|cybersecurity)$/i.test(short)) return short;
@@ -141,8 +158,8 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
   // Khi đã đổi chủ đề, lượt ngắn không được quay lại học phí trừ khi người dùng nhắc rõ.
   if (history.slice(anchor + 1).some((turn) => turn.role === "user" && topics(turn.content).some((topic) => topic !== "tuition"))) return null;
   // Lượt ngắn chỉ được nối khi có tín hiệu tiếp nối hoặc một chi tiết tra cứu cụ thể.
-  const hasDetail = (text: string) => questionCohorts(text).length > 0 || questionMajorCodes(text).length > 0 || !!year(text) || !!majorName(text) || /\b(?:cmu|psu|pnu|vjj|moi nhat|hien nay|hien tai|latest|current)\b/.test(normalize(text));
-  const compact = question.trim().split(/\s+/).length <= 12;
+  const hasDetail = (text: string) => questionCohorts(text).length > 0 || questionMajorCodes(text).length > 0 || !!year(text) || !!majorName(text) || /\b(?:cmu|psu|pnu|csu|vjj|he chuan|chuong trinh chuan|dai tra|chuong trinh thuong|tien tien|quoc te|tre han|nop tre|dong tre|nop muon|dong muon|qua han|moi nhat|hien nay|hien tai|latest|current)\b/.test(normalize(text));
+  const compact = question.trim().split(/\s+/).length <= 14;
   if (!(followsUp(question) || tuitionQuestion(question) || (compact && hasDetail(question)))) return null;
   if (!hasDetail(question) && !followsUp(question)) return null;
 
@@ -156,14 +173,22 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
     if (nextCohorts.length) cohorts = nextCohorts;
     if (nextCodes.length) { codes = nextCodes; major = undefined; }
     else if (nextMajor) { major = nextMajor; codes = []; }
-    const nextProgramme = q.match(/\b(cmu|psu|pnu|vjj)\b/)?.[1];
-    if (nextProgramme) programme = nextProgramme.toUpperCase();
+    const hasSpecialProgramme = /\b(cmu|psu|pnu|csu|vjj)\b/.test(q);
+    if (!hasSpecialProgramme && /\b(?:he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(q)) {
+      programme = "hệ chuẩn";
+      codes = codes.filter(code => !/\((?:cmu|psu|pnu|csu|vjj|hp)\)/i.test(code));
+      if (major) major = major.replace(/\s+(?:chuẩn|chương trình)?\s*(?:cmu|psu|pnu|csu|vjj)\b/giu, "").trim();
+    } else {
+      const nextProgramme = q.match(/\b(cmu|psu|pnu|csu|vjj)\b/)?.[1];
+      if (nextProgramme) programme = nextProgramme.toUpperCase();
+      else if (/\b(?:tien tien|quoc te)\b/.test(q)) programme = "tiên tiến / quốc tế";
+    }
     // “Mới nhất” thay thế năm cũ, nhưng không được suy đoán năm hiện hành.
     if (/\b(?:moi nhat|hien nay|hien tai|latest|current)\b/.test(q) && !year(turn.content)) academicYear = undefined;
     else academicYear = year(turn.content) || academicYear;
   }
   // Chỉ ghép những trường đã có; truy vấn mới vẫn giữ nguyên câu hỏi hiện tại để tra cứu.
-  const segments = ["Tra cứu học phí", cohorts.length ? `khóa ${cohorts.map((c) => `K${c}`).join(" và ")}` : "", codes.length ? `mã chuyên ngành ${codes.join(" và ").toUpperCase()}` : major ? `ngành ${major}` : "", programme ? `chương trình ${programme}` : "", academicYear ? `năm học ${academicYear}` : ""].filter(Boolean);
+  const segments = ["Tra cứu học phí", cohorts.length ? `khóa ${cohorts.map((c) => `K${c}`).join(" và ")}` : "", codes.length ? `mã chuyên ngành ${codes.join(" và ").toUpperCase()}` : major ? `ngành ${major}` : "", programme ? (programme === "hệ chuẩn" ? "hệ chuẩn" : `chương trình ${programme}`) : "", academicYear ? `năm học ${academicYear}` : ""].filter(Boolean);
   return `${segments.join(" ")}. Câu hỏi tiếp theo: ${question}`;
 }
 
@@ -179,7 +204,7 @@ export function vagueWithoutContext(question: string, history: Turn[]) {
   );
 }
 
-const followUpFacet = /^(?:buoc tiep theo|tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?|giai thich(?: ro| ky)? hon(?: (?:giup|cho) (?:minh|toi|em))?|(?:toi |minh |em )?chua hieu|cho(?: minh| toi| em)? vi du(?: cu the)?|dieu kien lien quan|han (?:nop|chot)(?: la)? (?:khi nao|ngay nao)|nop (?:don |ho so )?o dau|can (?:nop |mang )?(?:nhung )?giay to gi|what is the deadline|explain (?:it|that|further)|where (?:do i|can i) (?:submit|apply))$/;
+const followUpFacet = /^(?:buoc tiep theo|tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?|giai thich(?: ro| ky)? hon(?: (?:giup|cho) (?:minh|toi|em))?|(?:toi |minh |em )?chua hieu|cho(?: minh| toi| em)? vi du(?: cu the)?|dieu kien lien quan|han (?:nop|chot)(?: la)? (?:khi nao|ngay nao)|nop (?:don |ho so )?o dau(?: va .*)?|can (?:nop |mang |chuan bi )?(?:nhung )?(?:gi|giay to gi|ho so gi)|(?:neu )?(?:nop |dong )?(?:tre|muon|qua han)(?: thi sao)?|tra ket qua (?:o dau|qua dau|khi nao)|what is the deadline|explain (?:it|that|further)|where (?:do i|can i) (?:submit|apply))$/;
 
 const followUpButtons = new Map([
   ["minh can lam buoc gi tiep theo theo nguon vua dung", "buoc tiep theo"],
@@ -228,34 +253,67 @@ export function faqExplanationQuestion(question: string, history: Turn[]) {
 
 // Chỉ lấy chủ đề từ câu sinh viên đã hỏi trong hội thoại hiện tại. Không dùng nội dung AI làm bằng chứng.
 export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
+  if (explicitTopicShift(question, history)) return null;
   const facet = (text: string) => {
     const rawKey = normalize(text).replace(/[?!.;,]+/g, " ").replace(/\s+/g, " ").trim();
     const key = followUpKey(text);
     const wordCount = key.split(/\s+/).filter(Boolean).length;
-    const isShortDetail = wordCount <= 14 && (
-      /\b(?:tu chon|bat buoc)\b/.test(key) ||
+    const fullTopicQuestion = topics(key).length > 0 ||
+      /\b(?:thu tuc|quy trinh|dieu kien|hoan thi|thi ghep|bao luu|thoi hoc|chuyen truong|phuc khao|xep loai|hoc dong thoi|canh bao hoc vu|bao nhieu|la gi|nhu the nao)\b/.test(key);
+    const isShortDetail = wordCount <= 14 && !fullTopicQuestion && (
+      /\b(?:tu chon|bat buoc|he chuan|chuong trinh chuan|dai tra|chuong trinh thuong|tien tien|quoc te|cmu|psu|pnu|csu|vjj|gdtc|giao duc the chat|het khoa|qua khoa|nop tre|nop muon|tre han|qua han)\b/.test(key) ||
       questionCohorts(key).length > 0 ||
+      /\b(?:khoa tuyen sinh (?:nam )?|khoa )20\d{2}\b/.test(key) ||
       /\b(?:htttql|cnpm|ktpm|cntt|qtkd|khmt|attt|mmt|tcnh|logistics)\b/.test(key) ||
+      /\b(?:co so|254 nguyen van linh|120 hoang minh thao|hoa khanh nam|0?3 quang trung|phan thanh)\b/.test(key) ||
       (/\b(?:vay|the|con|em|minh|toi|diem|gpa)\b/.test(rawKey) && /\b[0-4](?:[.,]\d{1,2})\b/.test(key))
+    );
+    const hasDistinctTopic = topics(key).some(t => t !== "graduation") ||
+      /\b(?:thu tuc|quy trinh|dieu kien|bao nhieu|la gi|nhu the nao)\b/.test(key);
+    const ellipticalSwitch = wordCount <= 16 && !hasDistinctTopic && (
+      /^(?:(?:vay|the|con|ma|roi)\s+)+(?:co|neu|thi|con|ve|neu la|truong hop|o|tai|cho|voi|nhung|cac|mon|dot|khoa|he|chuong trinh|co so)\b/.test(rawKey) ||
+      /^(?:neu|gia su|truong hop)\b.*\b(?:thi sao|duoc khong|duoc ko|bi sao|xu ly|lam sao|o dau|khi nao)\b/.test(rawKey) ||
+      /^(?:what|how) about\b|^(?:and )?what if\b/.test(rawKey)
     );
     return followUpFacet.test(key) || isShortDetail ||
       /^(?:la )?(?:mon |hoc phan )?(?:tu chon|bat buoc)(?: a| nhe| nha)?$/.test(key) ||
       /^(?:lop |khoa )?k\d{2}(?:\s+[\p{L} ]{2,65})?$/u.test(key) ||
-      (/^(?:vay|the|con) (?:co|neu|thi)\b/.test(rawKey) && rawKey.split(/\s+/).length <= 16);
+      ellipticalSwitch;
   };
   if (!facet(question) && !previousAnswerIntent(question)) return null;
   const users = history.filter(turn => turn.role === "user").map(turn => turn.content);
   const anchor = users.findLastIndex(text => !facet(text) &&
     !chatOverview(text) && !previousAnswerIntent(text));
   if (anchor < 0 || (!topics(users[anchor]).length && !standaloneAcademicLookup(users[anchor], [])
-      && !/\b(?:hoan thi|thi ghep|bao luu|rut hoc phan|ren luyen|khoa luan|do an|capstone|canh bao hoc vu|(?:rot|truot|no) (?:\d+ )?(?:mon|hoc phan))\b/.test(normalize(users[anchor])))) return null;
+      && !/\b(?:hoan thi|thi ghep|bao luu|thoi hoc|chuyen truong|chuyen nganh|rut hoc phan|ren luyen|khoa luan|do an|capstone|canh bao hoc vu|phuc khao|xem lai bai thi|xep loai hoc luc|diem hoc phan|quy doi diem|mien giam|giam hoc phi|bhyt|bao hiem y te|nvqs|nghia vu quan su|giay xac nhan|mydtu|sakai|zoom|thu vien|(?:rot|truot|no) (?:\d+ )?(?:mon|hoc phan))\b/.test(normalize(users[anchor])))) return null;
+  const qNorm = normalize(question);
   const currentCohorts = questionCohorts(question);
-  const stripOldCohorts = (text: string) => {
-    if (currentCohorts.length !== 1) return text;
-    return text.replace(/\b(?:kh[oó]a\s*)?k?\s*(\d{2})\b/giu, (whole, num: string) =>
-      /\bk/i.test(whole) && num !== currentCohorts[0] ? "" : whole,
-    ).replace(/\s+/g, " ").trim();
+  const currentIntake = /\b(?:khoa tuyen sinh (?:nam )?|khoa |tuyen sinh nam )(20\d{2})\b/.exec(qNorm)?.[1];
+  const currentProgram = /\b(cmu|psu|pnu|csu|vjj)\b/.exec(qNorm)?.[1];
+  const switchesToStandardProgram = !currentProgram && /\b(?:he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(qNorm);
+  const currentRound = /\b(?:dot|thang)\s*(?:thang\s*)?(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2})\b/.exec(qNorm);
+  const stripSuperseded = (text: string) => {
+    let out = text;
+    if (currentCohorts.length === 1) {
+      out = out.replace(/\b(?:kh[oó]a\s*)?k?\s*(\d{2})\b/giu, (whole, num: string) =>
+        /\bk/i.test(whole) && num !== currentCohorts[0] ? "" : whole,
+      );
+    } else if (currentIntake) {
+      out = out.replace(/\b(?:kh[oó]a\s*)?k\s*\d{2}\b/giu, "");
+    }
+    if (switchesToStandardProgram) {
+      out = out.replace(/\b(?:chương trình |chuẩn )?(?:cmu|psu|pnu|csu|vjj|tiên tiến|quốc tế)\b/giu, "");
+    } else if (currentProgram) {
+      out = out.replace(/\b(?:hệ chuẩn|chương trình chuẩn|đại trà|chương trình thường|cmu|psu|pnu|csu|vjj)\b/giu, whole =>
+        normalize(whole) === currentProgram ? whole : "");
+    }
+    if (currentRound) {
+      const target = `${Number(currentRound[1])}/${currentRound[2]}`;
+      out = out.replace(/\b(?:đợt\s+)?(?:tháng\s+)?(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2})\b/giu, (whole, m: string, y: string) =>
+        `${Number(m)}/${y}` === target ? whole : "");
+    }
+    return out.replace(/\s+/g, " ").trim();
   };
-  const details = users.slice(anchor + 1).filter(facet).slice(-5).map(stripOldCohorts).filter(Boolean);
-  return [stripOldCohorts(users[anchor]), ...details, question].filter(Boolean).join(" — ");
+  const details = users.slice(anchor + 1).filter(facet).slice(-5).map(stripSuperseded).filter(Boolean);
+  return [stripSuperseded(users[anchor]), ...details, question].filter(Boolean).join(" — ");
 }

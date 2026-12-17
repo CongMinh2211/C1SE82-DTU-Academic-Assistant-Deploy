@@ -1,9 +1,25 @@
 // Mục đích file: Kiểm thử: Giữ ngữ cảnh của đoạn nguồn và tránh trộn dữ liệu giữa các phiên bản.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { parseConsolidated } from "../../BE/rag/parser";
-import { focusedEvidenceText, withPageContext, type Evidence } from "../../BE/rag/retrieve";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Evidence } from "../../BE/rag/retrieve";
+
+const tempDir = mkdtempSync(join(tmpdir(), "dtu-retrieval-context-"));
+process.env.APP_DATA_DIR = tempDir;
+process.env.DATABASE_URL = "";
+process.env.RAG_LEXICAL_ONLY = "true";
+
+const { db } = await import("../../BE/db");
+const { parseConsolidated, normalize } = await import("../../BE/rag/parser");
+const { focusedEvidenceText, retrieve, scoreTitleMatch, withAdjacentTableRows, withPageContext } = await import("../../BE/rag/retrieve");
+
+test.after(async () => {
+  await db().close();
+  rmSync(tempDir, { recursive: true, force: true });
+});
 
 // Đoạn ngữ cảnh tốt nghiệp phải giữ các điều kiện liên quan trên trang nguồn.
 test("graduation context retains every condition on the source page, not only a matching heading", async () => {
@@ -103,4 +119,76 @@ test("education-level filter retains explicitly requested graduate material", as
   assert.equal(matchesEducationLevel("sinh viên năm 3 học thêm chương trình", "Đề án tuyển sinh thạc sĩ"), false);
   assert.equal(matchesEducationLevel("năm 3 hỏi về chương trình thạc sĩ", "Đề án tuyển sinh thạc sĩ"), true);
   assert.equal(matchesEducationLevel("năm 3 học thêm chương trình", "Quy chế đào tạo đại học"), true);
+});
+
+test("stopword expansion retrieves exam deferral PDFs on hoac/nhu/the/nao and handles hyphen vs en-dash 65-chunk academic calendar across HK I, HK II, and Summer", async () => {
+  const date = "2026-12-01";
+  const publishSimple = async (id: string, title: string, mime: string, chunkItems: { page: number; section: string; text: string }[]) => {
+    await db().prepare("INSERT INTO documents(id,title,topic,source_kind,active_revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
+      .run(id, title, "Học vụ", "upload", id, date, date);
+    await db().prepare("INSERT INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+      .run(id, id, 1, id, "", mime, title, "Áp dụng cho sinh viên DTU.", "published", date);
+    for (let i = 0; i < chunkItems.length; i++) {
+      const item = chunkItems[i];
+      const chunkId = `${id}-c${i + 1}`;
+      const searchText = normalize(`${title}\n${item.section}\n${item.text}`);
+      await db().prepare("INSERT INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES(?,?,?,?,?,?,?,?,?)")
+        .run(chunkId, id, id, item.page, item.page, item.section, item.text, searchText, "{}");
+      await db().prepare("INSERT INTO chunks_fts(id,text) VALUES(?,?)").run(chunkId, searchText);
+    }
+  };
+
+  await publishSimple(
+    "defer-form",
+    "Đơn đề nghị hoãn thi và thi ghép học phần – PDF DTU",
+    "application/pdf",
+    [{ page: 1, section: "", text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM. ĐƠN ĐỀ NGHỊ HOÃN THI VÀ THI GHÉP HỌC PHẦN. Kính gửi Phòng Đào tạo." }],
+  );
+  await publishSimple(
+    "defer-gdtc",
+    "Hoãn thi và thi ghép GDTC",
+    "application/pdf",
+    [{ page: 1, section: "", text: "Hướng dẫn hoãn thi và thi ghép Giáo dục thể chất (GDTC) trong vòng 12 tháng." }],
+  );
+
+  const deferHits = await retrieve("Thủ tục hoãn thi hoặc thi ghép như thế nào?", "lexical");
+  const deferTitles = deferHits.map(item => item.title);
+  assert.ok(deferTitles.includes("Đơn đề nghị hoãn thi và thi ghép học phần – PDF DTU"), `missing deferral form in ${JSON.stringify(deferTitles)}`);
+  assert.ok(deferTitles.includes("Hoãn thi và thi ghép GDTC"), `missing GDTC deferral in ${JSON.stringify(deferTitles)}`);
+
+  const calendarTitle = "Khung kế hoạch học tập năm học 2026–2027";
+  assert.ok(scoreTitleMatch("Khung kế hoạch học tập năm học 2026-2027 của DTU như thế nào?", calendarTitle) >= 0.05);
+
+  const xlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const calendarChunks = Array.from({ length: 65 }, (_, i) => {
+    const idx = i + 1;
+    const section = idx <= 25
+      ? "Sheet Học kỳ I"
+      : idx <= 50
+        ? "Sheet Học kỳ II"
+        : "Sheet Học kỳ Hè";
+    const text = `[${section} | Hàng ${idx}] Tuần ${idx} | Năm học 2026–2027 | ${
+      idx <= 25 ? "Học kỳ I: khai giảng và học chính khóa" : idx <= 50 ? "Học kỳ II: đăng ký và thi kết thúc học kỳ II" : "Học kỳ Hè: học cải thiện và tốt nghiệp"
+    }`;
+    return { page: 1, section, text };
+  });
+  await publishSimple("calendar-2627", calendarTitle, xlsxMime, calendarChunks);
+
+  const calendarHits = await retrieve("Khung kế hoạch học tập năm học 2026-2027 của DTU như thế nào?", "lexical");
+  const calendarText = calendarHits.map(item => item.text).join("\n");
+  assert.match(calendarText, /Học kỳ I/);
+  assert.match(calendarText, /Học kỳ II/);
+  assert.match(calendarText, /Học kỳ Hè/);
+
+  const multiSectionAnchor: Evidence = {
+    id: "S1", revisionId: "cal-rev", documentId: "cal-doc", chunkId: "c1", version: 1,
+    title: calendarTitle, section: "Học kỳ I", scope: "", score: 1, page: 1, pageEnd: 1,
+    text: "Tuần | Nội dung\n--- | ---\n1 | Bắt đầu Học kỳ I",
+  };
+  const multiSectionRow2: Evidence = {
+    ...multiSectionAnchor, chunkId: "c2", page: 2, pageEnd: 2, section: "Học kỳ II",
+    text: "Tuần | Nội dung | Ghi chú\n--- | --- | ---\n26 | Bắt đầu Học kỳ II | Thi cuối kỳ",
+  };
+  const joined = withAdjacentTableRows(multiSectionAnchor, [multiSectionAnchor, multiSectionRow2], { allowSectionTransitions: true });
+  assert.deepEqual(joined.map(item => item.page), [1, 2]);
 });

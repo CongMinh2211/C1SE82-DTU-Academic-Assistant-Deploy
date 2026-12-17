@@ -163,7 +163,7 @@ const server = createServer(async (req, res) => {
     out = {
       complete: true,
       followUpSafe: true,
-      requirements: [],
+      requirements: [{ requirement: "Address the question from cited evidence.", addressed: true }],
       checks: input.claims?.map((_, index) => ({ index, supported: true, reason: "Verified against source excerpt." })),
     };
   } else if (input.EVIDENCE) {
@@ -335,4 +335,26 @@ test("registration notices respect the requested semester and the annual appeal 
   assert.equal(tariff?.page, 2);
   assert.match(tariff?.text ?? "", /150\.000/);
   assert.match(tariff?.scope ?? "", /không liệt kê loại bài thi/);
+});
+
+test("dedupedSupplement retains curated companion source sharing url+page when it introduces novel official URLs or companion form scope", async () => {
+  const deferUrl = "https://files01.duytan.edu.vn/svruploads/lhss-duytan/639270716622922235-1.don-hoan-thithi-ghep.pdf";
+  const gdtcUrl = "https://files01.duytan.edu.vn/svruploads/gdtcqp-duytan/639033748103443609-gdtc-hoan-thi-va-thi-ghep.pdf";
+  const formText = "ĐƠN ĐỀ NGHỊ HOÃN THI VÀ THI GHÉP HỌC PHẦN. Họ và tên, MSSV, lớp, mã học phần, lý do hoãn thi, xác nhận của Phòng Tổng hợp và Ban Đào tạo.";
+  database.prepare("INSERT INTO documents(id,title,topic,source_kind,active_revision,created_at,updated_at) VALUES('defer-form-db','Đơn đề nghị hoãn thi và thi ghép học phần – PDF DTU','Biểu mẫu','upload','defer-form-db','2026','2026')").run();
+  database.prepare("INSERT INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,source_url,status,created_at,effective_from,effective_until) VALUES('defer-form-db','defer-form-db',1,'sha-defer','1.don-hoan-thithi-ghep.pdf','application/pdf','Đơn đề nghị hoãn thi và thi ghép học phần – PDF DTU','Học phần thường',?,'published','2026','2026-01-01','2099-12-31')").run(deferUrl);
+  database.prepare("INSERT INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES('defer-form-chunk','defer-form-db','defer-form-db',1,1,'Biểu mẫu',?,?,'{}')").run(formText, normalize(formText));
+  database.prepare("INSERT INTO chunks_fts(id,text) VALUES('defer-form-chunk',?)").run(normalize(formText));
+
+  draftCalls.length = 0;
+  const answer = await answerQuestion("Thủ tục hoãn thi và thi ghép học phần như thế nào?", [], false, AbortSignal.timeout(15000));
+  const last = draftCalls.at(-1)!;
+  assert.equal(answer.status, "answered");
+  assert.ok(last.evidenceTitles.some(t => t.includes("PDF DTU")), "published DB form reaches grounding");
+  assert.ok(last.evidenceTitles.some(t => t.includes("Đơn đề nghị hoãn thi và thi ghép – Đại học Duy Tân")),
+    "curated:exam-deferral-forms companion is retained despite sharing url+page");
+  const { retrieveCuratedSources } = await import("../rag/curated-sources");
+  const companion = retrieveCuratedSources("Thủ tục hoãn thi và thi ghép học phần như thế nào?", [], "2026-12-13")
+    .find(s => s.chunkId === "curated:exam-deferral-forms");
+  assert.ok(companion?.text.includes(gdtcUrl));
 });

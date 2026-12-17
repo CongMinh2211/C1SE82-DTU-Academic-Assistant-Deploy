@@ -7,6 +7,11 @@ export type ActiveContext = {
   situation?: string;
   cohort?: string;
   major?: string;
+  program?: string;
+  campus?: string;
+  round?: string;
+  academicYear?: string;
+  studentStatus?: string;
   courseType?: string;
   gpa?: string;
   scale10Score?: string;
@@ -36,13 +41,23 @@ export function selectedConversationOption(history: Turn[], question: string) {
 
 function academicSituation(key: string, previous?: string) {
   if (/\b(?:rot|truot|no)\s*(?:\d+\s*)?(?:mon|hoc phan)\b|\bhoc lai\b/.test(key)) return "rớt môn";
+  if (/\b(?:hoan thi|thi ghep)\b/.test(key)) return "hoãn thi & thi ghép";
+  if (/\b(?:phuc khao|xem (?:xet )?lai (?:bai thi|ket qua thi))\b/.test(key)) return "phúc khảo";
+  if (/\b(?:bao luu|thoi hoc|hoc lai sau bao luu)\b/.test(key)) return "bảo lưu & thôi học";
+  if (/\b(?:chuyen truong|chuyen nganh)\b/.test(key)) return "chuyển trường & chuyển ngành";
+  if (/\b(?:nvqs|nghia vu quan su|tam hoan)\b/.test(key)) return "tạm hoãn NVQS";
+  if (/\b(?:bhyt|bao hiem y te)\b/.test(key)) return "BHYT";
   if (/\b(?:hoc dong thoi|hai chuong trinh|2 chuong trinh|hai nganh|2 nganh|cung luc 2)\b/.test(key)) return "học đồng thời";
   if (/\b(?:canh bao hoc vu|buoc thoi hoc)\b/.test(key)) return "cảnh báo học vụ";
+  if (/\b(?:mien giam(?: hoc phi)?|giam hoc phi|ho tro hoc phi)\b/.test(key)) return "miễn giảm học phí";
   if (/\btot nghiep\b/.test(key)) return previous?.startsWith("rớt môn") ? "rớt môn & tốt nghiệp" : "xét tốt nghiệp";
+  if (/\b(?:capstone|do an tot nghiep|khoa luan tot nghiep|kltn|datn)\b/.test(key)) return "Capstone & đồ án tốt nghiệp";
   if (/\bhoc phi\b/.test(key)) return "học phí";
   if (/\bdang ky (?:mon|hoc phan|tin chi)\b/.test(key)) return "đăng ký học phần";
   if (/\blich thi\b/.test(key)) return "lịch thi";
+  if (/\b(?:xep loai|xep hang) hoc luc\b/.test(key)) return "xếp loại học lực";
   if (/\b(?:quy doi diem|diem hoc phan|diem thanh phan|thang diem [14]|quy (?:ra|sang) thang)\b/.test(key)) return "điểm học phần";
+  if (/\b(?:thu vien|elib)\b/.test(key)) return "thư viện";
   if (/\b(?:mydtu|sakai|zoom)\b/.test(key)) return /\b(mydtu|sakai|zoom)\b/.exec(key)?.[1];
 }
 
@@ -62,8 +77,16 @@ export function extractActiveContext(history: Turn[], question: string): ActiveC
     }
     const switched = TOPIC_SHIFT_RE.test(key);
     const situation = academicSituation(key, switched ? undefined : ctx.situation);
-    if (switched || (situation && ctx.situation && situation !== ctx.situation && situation !== "rớt môn & tốt nghiệp")) {
+    const relatedTuition =
+      (ctx.situation === "học phí" && situation === "miễn giảm học phí") ||
+      (ctx.situation === "miễn giảm học phí" && situation === "học phí");
+    if (switched || (situation && ctx.situation && situation !== ctx.situation && situation !== "rớt môn & tốt nghiệp" && !relatedTuition)) {
       delete ctx.situation;
+      delete ctx.program;
+      delete ctx.campus;
+      delete ctx.round;
+      delete ctx.academicYear;
+      delete ctx.studentStatus;
       delete ctx.courseType;
       delete ctx.gpa;
       delete ctx.scale10Score;
@@ -73,8 +96,11 @@ export function extractActiveContext(history: Turn[], question: string): ActiveC
     }
     if (situation) ctx.situation = situation;
     const cohorts = questionCohorts(trimmed);
+    const intakeYear = /\b(?:khoa tuyen sinh (?:nam )?|khoa |tuyen sinh nam )(20\d{2})\b/.exec(key)?.[1];
     if (cohorts.length === 1) {
       ctx.cohort = `K${cohorts[0]}`;
+    } else if (intakeYear) {
+      ctx.cohort = `khóa ${intakeYear}`;
     }
     const acronym = MAJOR_ACRONYM_RE.exec(key)?.[1] ?? (/\bKT\b/.test(trimmed) ? "KT" : undefined);
     if (acronym) {
@@ -86,6 +112,29 @@ export function extractActiveContext(history: Turn[], question: string): ActiveC
         if (cleaned.length >= 2) ctx.major = cleaned;
       }
     }
+    if (/\b(?:he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(key)) {
+      ctx.program = "hệ chuẩn";
+    } else {
+      const prog = /\b(cmu|psu|pnu|csu|vjj)\b/.exec(key)?.[1];
+      if (prog) ctx.program = prog.toUpperCase();
+      else if (/\b(?:tien tien|quoc te)\b/.test(key)) ctx.program = "tiên tiến / quốc tế";
+    }
+    if (/\b254 nguyen van linh\b/.test(key)) ctx.campus = "254 Nguyễn Văn Linh";
+    else if (/\b(?:120 hoang minh thao|hoa khanh nam)\b/.test(key)) ctx.campus = "120 Hoàng Minh Thảo";
+    else if (/\b0?3 quang trung\b/.test(key)) ctx.campus = "03 Quang Trung";
+    else if (/\bphan thanh\b/.test(key)) ctx.campus = "Phan Thanh";
+
+    const roundMonth = /\b(?:dot|thang)\s*(?:thang\s*)?(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2})\b/.exec(key);
+    const roundTerm = /\b(?:hoc\s*ky|hk)\s*(i{1,3}|[123])\b/.exec(key);
+    if (roundMonth) ctx.round = `tháng ${Number(roundMonth[1])}/${roundMonth[2]}`;
+    else if (roundTerm) ctx.round = `HK ${roundTerm[1].toUpperCase()}`;
+
+    const ay = /\b(20\d{2})\s*[-–/]\s*(20\d{2})\b/.exec(trimmed);
+    if (ay) ctx.academicYear = `${ay[1]}-${ay[2]}`;
+
+    if (/\b(?:het khoa|qua khoa)\b/.test(key)) ctx.studentStatus = "hết khóa";
+    else if (/\b(?:nop tre|nop muon|tre han|qua han|dong tre|dong muon)\b/.test(key)) ctx.studentStatus = "trễ hạn";
+    else if (/\b(?:vang thi|bo thi)\b/.test(key)) ctx.studentStatus = "vắng thi";
     if (/\btu chon\b/.test(key)) ctx.courseType = "môn tự chọn";
     else if (/\bbat buoc\b/.test(key)) ctx.courseType = "môn bắt buộc";
 
@@ -139,7 +188,7 @@ export function conversationMemory(history: Turn[], question: string) {
     const quote = t.content.trim().slice(0, 400);
     const key = normalize(quote);
     const overlap = [...words(key)].filter(word => relevant.has(word)).length;
-    const profile = /\b(?:toi|em|minh|i am|i study|my programme|k\d{2}|khoa\s*\d{2,4}|nganh|nam\s*[1-6]|hoc dong thoi|hai chuong trinh|diem|gpa|tin chi|rot|truot|no mon|tu chon|bat buoc|toeic|ielts|cmu|psu|pnu|vjj)\b/.test(key);
+    const profile = /\b(?:toi|em|minh|i am|i study|my programme|k\d{2}|khoa\s*\d{2,4}|nganh|nam\s*[1-6]|hoc dong thoi|hai chuong trinh|diem|gpa|tin chi|rot|truot|no mon|tu chon|bat buoc|toeic|ielts|cmu|psu|pnu|csu|vjj|he chuan|chuong trinh chuan|hoan thi|thi ghep|bao luu|mien giam|het khoa|nguyen van linh|hoang minh thao|quang trung|dot thang)\b/.test(key);
     return [{ turn: index + 1, quote, score: overlap + (profile ? 3 : 0) }];
   });
   const earlierUserStatements = ranked.sort((a, b) => b.score - a.score || b.turn - a.turn)

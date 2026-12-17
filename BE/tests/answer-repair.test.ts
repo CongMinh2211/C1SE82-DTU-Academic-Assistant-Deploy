@@ -575,3 +575,103 @@ test("mixed supported and unsupported claims are withheld after repair fails", a
     assert.deepEqual(answer.citations, []);
   });
 });
+
+test("groundAnswer expands window for dominant overview/procedure docs and avoids over-truncating multi-chunk procedure pages", async () => {
+  const calendarChunks: Evidence[] = Array.from({ length: 14 }, (_, idx) => {
+    const page = idx + 1;
+    const marker = page === 13 ? "Mốc học kỳ hè: 05/07/2027 đến 15/08/2027." : `Mục ${page} kế hoạch năm học.`;
+    return {
+      id: `S${page}`,
+      chunkId: `cal-${page}`,
+      documentId: "cal-2627",
+      revisionId: "cal-2627-r1",
+      title: "Khung kế hoạch học tập năm học 2026–2027",
+      version: 1,
+      page,
+      pageEnd: page,
+      section: `Tuần ${page}`,
+      scope: "Toàn trường năm học 2026–2027",
+      text: `${marker} ` + "Nội dung kế hoạch đào tạo chi tiết theo từng tuần học kỳ chính quy. ".repeat(18),
+      score: 1 - idx * 0.01,
+    };
+  });
+  const targetQuote = "Mốc học kỳ hè: 05/07/2027 đến 15/08/2027.";
+  const calendarDraft = {
+    status: "answered" as const,
+    claims: [{ text: "Học kỳ hè diễn ra từ 05/07/2027 đến 15/08/2027.", evidence: [{ sourceId: "S13", quote: targetQuote }] }],
+    followUp: "",
+  };
+  await withProvider([calendarDraft, verdict(true)], async (calls) => {
+    const answer = await groundAnswer("Khung kế hoạch học tập năm học 2026–2027 như thế nào?", [], calendarChunks);
+    assert.equal(calls(), 2);
+    assert.equal(answer.status, "answered");
+    assert.equal(answer.citations[0]?.page, 13);
+    assert.match(answer.content, /05\/07\/2027/);
+  });
+
+  const tailStep = "Bước cuối: Nộp lệ phí và ký sổ nhận bằng tốt nghiệp tại Phòng Tổng hợp.";
+  const procedureChunks: Evidence[] = [1, 2, 3].map((page) => ({
+    id: `J${page}`,
+    chunkId: `grad-proc-${page}`,
+    documentId: "grad-proc",
+    revisionId: "grad-proc-r1",
+    title: "Quy trình nhận bằng tốt nghiệp",
+    version: 1,
+    page,
+    pageEnd: page,
+    section: `Bước ${page}`,
+    scope: "Sinh viên đủ điều kiện tốt nghiệp",
+    text: `Bước ${page}: Kiểm tra hồ sơ cá nhân. ` + "Chi tiết hướng dẫn thủ tục hành chính tại bàn tiếp nhận. ".repeat(55) + (page === 3 ? ` ${tailStep}` : ""),
+    score: 1 - page * 0.01,
+  }));
+  const procDraft = {
+    status: "answered" as const,
+    claims: [{ text: "Sinh viên nộp lệ phí và ký sổ nhận bằng tốt nghiệp tại Phòng Tổng hợp.", evidence: [{ sourceId: "J3", quote: tailStep }] }],
+    followUp: "",
+  };
+  const procVerdict = {
+    complete: true,
+    followUpSafe: true,
+    requirements: [{ requirement: "nêu bước nhận bằng tốt nghiệp", addressed: true }],
+    checks: [{ index: 0, supported: true, reason: "Supported by J3" }],
+  };
+  await withProvider([procDraft, procVerdict], async (calls) => {
+    const answer = await groundAnswer("Quy trình nhận bằng tốt nghiệp như thế nào?", [], procedureChunks);
+    assert.equal(calls(), 2);
+    assert.equal(answer.status, "answered");
+    assert.match(answer.content, /ký sổ nhận bằng/);
+  });
+});
+
+test("broad overview/form queries allow documented scope caveats without falsely triggering unresolved_source_gap", () => {
+  const formSource: Evidence = {
+    ...evidence[0],
+    title: "Đơn đề nghị hoãn thi và thi ghép học phần – PDF DTU",
+    text: "Đơn đề nghị hoãn thi và thi ghép: điền mã học phần, lớp, lý do hoãn và nộp tại Phòng Tổng hợp của Trường đào tạo.",
+  };
+  const scopedOverviewDraft = {
+    status: "answered" as const,
+    claims: [{
+      text: "Sinh viên điền mã học phần, lớp, lý do hoãn vào đơn và nộp tại Phòng Tổng hợp; mẫu đơn không nêu mức lệ phí riêng.",
+      evidence: [{ sourceId: "S1", quote: formSource.text }],
+    }],
+    followUp: "",
+  };
+  assert.deepEqual(
+    draftValidationIssues(scopedOverviewDraft, [formSource], "Thủ tục hoãn thi và thi ghép học phần như thế nào?"),
+    [],
+  );
+
+  const deflectingDraft = {
+    status: "answered" as const,
+    claims: [{
+      text: "Mẫu đơn chưa quy định rõ cách xử lý, bạn cần liên hệ Phòng Tổng hợp.",
+      evidence: [{ sourceId: "S1", quote: formSource.text }],
+    }],
+    followUp: "",
+  };
+  assert.deepEqual(
+    draftValidationIssues(deflectingDraft, [formSource], "Thủ tục hoãn thi và thi ghép học phần như thế nào?"),
+    ["claim_0:unresolved_source_gap"],
+  );
+});

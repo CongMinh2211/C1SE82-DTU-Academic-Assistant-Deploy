@@ -32,6 +32,19 @@ export function llmMaxRetries(): number {
   return Number.isFinite(parsed) && parsed >= 0 ? Math.min(parsed, 3) : 1;
 }
 
+export function llmConservePaidKeys(): boolean {
+  return process.env.LLM_CONSERVE_PAID_KEYS?.trim().toLowerCase() === "true";
+}
+
+export function llmHedgeStaggerMs(fastStage: boolean): number | "off" | undefined {
+  const raw = (fastStage ? process.env.LLM_FAST_HEDGE_STAGGER_MS : process.env.LLM_HEDGE_STAGGER_MS)?.trim();
+  if (!raw) return undefined;
+  if (/^(?:off|none|false|disabled?)$/i.test(raw)) return "off";
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return undefined;
+  return parsed <= 0 ? "off" : Math.floor(parsed);
+}
+
 export function llmModelSettings(stepDefault: number, allowExpand = false) {
   const temperature = llmTemperature();
   return {
@@ -116,7 +129,7 @@ export function academicModel(role: ModelRole = "reasoning") {
       const configuredEffort = process.env.LLM_REASONING_EFFORT?.trim();
       const validEffort = configuredEffort === "none" || configuredEffort === "low" || configuredEffort === "medium"
         ? configuredEffort : undefined;
-      const supportsNone = model.startsWith("openai/") || (model.startsWith("deepseek/") && !model.endsWith("-free"));
+      const supportsNone = model.startsWith("openai/") || (model.startsWith("deepseek/") && !/[:\-]free$/i.test(model));
       const xkiroEffort = name.startsWith("xkiro")
         ? (role === "fast"
             ? (supportsNone ? "none" : "low")
@@ -160,10 +173,21 @@ export function academicModel(role: ModelRole = "reasoning") {
   const timeoutSeconds = Number(process.env.LLM_TIMEOUT_SECONDS);
   const xkiroTimeout = xkiroSelected && Number.isFinite(timeoutSeconds) && timeoutSeconds > 0
     ? Math.min(timeoutSeconds, 60) * 1000 : xkiroSelected ? 60000 : 9000;
+  const conservePaidKeys = llmConservePaidKeys();
   const backupXkiro = () => {
-    const primaryModel = (xkiroSelected && role === "fast" ? process.env.LLM_FAST_MODEL?.trim() : undefined)
-      || (xkiroSelected ? process.env.LLM_PRIMARY_MODEL?.trim() : undefined)
-      || process.env.XKIRO_MODEL?.trim() || "qwen/qwen3.7-flash:free";
+    const primaryModel = xkiroSelected && role === "fast"
+      ? (process.env.LLM_FAST_MODEL?.trim()
+        || (conservePaidKeys
+          ? (process.env.LLM_FALLBACK_MODEL?.trim()
+            || process.env.LLM_SECONDARY_FALLBACK_MODEL?.trim()
+            || process.env.XKIRO_MODEL?.trim()
+            || "qwen/qwen3.7-flash:free")
+          : process.env.LLM_PRIMARY_MODEL?.trim())
+        || process.env.XKIRO_MODEL?.trim()
+        || "qwen/qwen3.7-flash:free")
+      : ((xkiroSelected ? process.env.LLM_PRIMARY_MODEL?.trim() : undefined)
+        || process.env.XKIRO_MODEL?.trim()
+        || "qwen/qwen3.7-flash:free");
     add("xkiro", xkiroKey, primaryModel, xkiroUrl, xkiroTimeout);
     if (xkiroSelected) {
       const fallbackModels = [process.env.LLM_FALLBACK_MODEL?.trim(), process.env.LLM_SECONDARY_FALLBACK_MODEL?.trim()];
@@ -244,11 +268,19 @@ export function academicModel(role: ModelRole = "reasoning") {
   }
   const primary = xkiroSelected ? "xkiro" : process.env.AI_PRIMARY_PROVIDER;
   if (primary === "savegate" || primary === "xkiro") {
-    const priority = (id: string) =>
-      id === primary ? 4
-      : xkiroSelected && id === "gemini" ? 3
-      : xkiroSelected && id === "gemini-fallback" ? 2
-      : id.startsWith(`${primary}-fallback-`) || id === `${primary}-fast` ? 1 : 0;
+    const priority = (id: string) => {
+      if (id === primary) return 5;
+      if (conservePaidKeys) {
+        if (id === `${primary}-fallback-1` || id === `${primary}-fast`) return 4;
+        if (id.startsWith(`${primary}-fallback-`)) return 3;
+        if (xkiroSelected && id === "gemini") return 2;
+        if (xkiroSelected && id === "gemini-fallback") return 1;
+        return 0;
+      }
+      return xkiroSelected && id === "gemini" ? 3
+        : xkiroSelected && id === "gemini-fallback" ? 2
+        : id.startsWith(`${primary}-fallback-`) || id === `${primary}-fast` ? 1 : 0;
+    };
     providers.sort((a, b) => priority(b.id) - priority(a.id));
   }
   if (!providers.length) requiredEnv("SAVEGATE_API_KEY");
@@ -256,6 +288,14 @@ export function academicModel(role: ModelRole = "reasoning") {
 }
 
 type AcademicProvider = ReturnType<typeof academicModel>[number];
+
+function isPaidDirectProvider(provider: AcademicProvider): boolean {
+  return provider.id === "gemini"
+    || provider.id === "gemini-fallback"
+    || provider.id === "openai"
+    || provider.id === "savegate"
+    || provider.id === "savegate-fast";
+}
 
 const providerHealth = new Map<string, { failures: number; retryAt: number }>();
 const providerSlowness = new Map<string, { losses: number; demotedUntil: number }>();
@@ -350,9 +390,10 @@ export async function withAcademicProvider<T>(
   const isSlowDemoted = (provider: AcademicProvider) => (providerSlowness.get(stageKey(stage, provider))?.demotedUntil ?? 0) > Date.now();
   const orderedReady = ready.slice().sort((a, b) => Number(isSlowDemoted(a)) - Number(isSlowDemoted(b)));
   // Keep one probe when every gateway is briefly degraded, and allow up to 3 healthy providers
-  // (primary + hedged backup + final reserve when both fail quickly with transient errors).
+  // (or 4 when conserving paid keys so primary + two gateway fallbacks + last-resort paid reserve are reachable).
+  const conservePaidKeys = llmConservePaidKeys();
   const availableProviders = orderedReady.length
-    ? orderedReady.slice(0, 3)
+    ? orderedReady.slice(0, conservePaidKeys ? 4 : 3)
     : providers.slice().sort((a, b) => retryAt(a) - retryAt(b)).slice(0, 1);
   if (!availableProviders.length) throw new Error("No configured academic provider");
   phase.throwIfAborted();
@@ -408,12 +449,17 @@ export async function withAcademicProvider<T>(
     throw lastError;
   }
 
-  const [primary, backup, reserve] = availableProviders;
+  const [primary, backup, ...reserves] = availableProviders;
   const available = remainingModelTime(phase);
+  const fallbackReserveMs = 5_000;
+  // Reserve fallback time so a silent hang on primary cannot exhaust the phase deadline.
+  const primaryBudgetMs = Number.isFinite(available) && available > 8_000
+    ? Math.max(1, available - fallbackReserveMs)
+    : available;
   const winnerAbort = new AbortController();
   let backupTimer: ReturnType<typeof setTimeout> | undefined;
   let primaryError: unknown;
-  let reserveStarted = false;
+  let nextReserveIndex = 0;
   const onPhaseAbort = () => {
     clearTimeout(backupTimer);
     winnerAbort.abort();
@@ -443,6 +489,21 @@ export async function withAcademicProvider<T>(
           reject(lastError);
         }
       };
+      const runNextReserve = () => {
+        if (settled || nextReserveIndex >= reserves.length || phase.aborted || remainingModelTime(phase) < 2500) {
+          return false;
+        }
+        const reserveProvider = reserves[nextReserveIndex++];
+        remaining++;
+        void runOne(reserveProvider, remainingModelTime(phase), winnerAbort, false).then((next) => {
+          if (next.ok) finishSuccess(next.value);
+          else {
+            runNextReserve();
+            handleFailure(next.error);
+          }
+        });
+        return true;
+      };
       const startBackup = () => {
         if (settled || backupStarted) return;
         backupStarted = true;
@@ -467,14 +528,7 @@ export async function withAcademicProvider<T>(
             }
             finishSuccess(res.value);
           } else {
-            if (reserve && !reserveStarted && !phase.aborted && remainingModelTime(phase) >= 2500) {
-              reserveStarted = true;
-              remaining++;
-              void runOne(reserve, remainingModelTime(phase), winnerAbort, false).then((next) => {
-                if (next.ok) finishSuccess(next.value);
-                else handleFailure(next.error);
-              });
-            }
+            runNextReserve();
             handleFailure(res.error);
           }
         });
@@ -484,16 +538,35 @@ export async function withAcademicProvider<T>(
       const isSlowReasoningPrimary = primary.id === "xkiro"
         && primary.modelSettings.timeout.stepMs > 15_000
         && primaryEffort !== "none"
-        && !/(?:flash|mini|lite|luna|:free)$/i.test(primary.model.id);
+        && !/(?:flash|mini|lite|luna|[:\-]free)$/i.test(primary.model.id);
       const fastStage = stage === "verify" || step === "plan" || step === "replan" || step === "translate";
-      const staggerMs = fastStage
-        ? Math.max(50, Math.min(2200, primary.modelSettings.timeout.stepMs, Math.floor(available * 0.22)))
-        : isSlowReasoningPrimary
-        ? Math.max(50, Math.min(15_000, Math.floor(primary.modelSettings.timeout.stepMs * 0.65), Math.floor(available * 0.55)))
-        : Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 3200, Math.floor(available * 0.48)));
-      backupTimer = setTimeout(startBackup, staggerMs);
+      const configuredStagger = llmHedgeStaggerMs(fastStage);
+      let staggerMs: number | undefined;
+      if (configuredStagger === "off") {
+        staggerMs = undefined;
+      } else if (conservePaidKeys && isPaidDirectProvider(backup)) {
+        staggerMs = undefined;
+      } else if (typeof configuredStagger === "number") {
+        staggerMs = Math.max(50, Math.min(configuredStagger, Math.floor(primaryBudgetMs)));
+      } else if (conservePaidKeys) {
+        staggerMs = fastStage
+          ? Math.max(50, Math.min(4_000, primary.modelSettings.timeout.stepMs, Math.floor(available * 0.45)))
+          : Math.max(50, Math.min(15_000, Math.floor(primary.modelSettings.timeout.stepMs * 0.65), Math.floor(available * 0.6)));
+      } else {
+        staggerMs = fastStage
+          ? Math.max(50, Math.min(2200, primary.modelSettings.timeout.stepMs, Math.floor(available * 0.22)))
+          : isSlowReasoningPrimary
+          ? Math.max(50, Math.min(15_000, Math.floor(primary.modelSettings.timeout.stepMs * 0.65), Math.floor(available * 0.55)))
+          : Math.max(50, Math.min(primary.modelSettings.timeout.stepMs, 3200, Math.floor(available * 0.48)));
+      }
+      if (staggerMs !== undefined && Number.isFinite(primaryBudgetMs) && staggerMs >= primaryBudgetMs) {
+        staggerMs = undefined;
+      }
+      if (staggerMs !== undefined) {
+        backupTimer = setTimeout(startBackup, staggerMs);
+      }
 
-      void runOne(primary, available, winnerAbort, true).then((res) => {
+      void runOne(primary, primaryBudgetMs, winnerAbort, true).then((res) => {
         if (res.ok) {
           finishSuccess(res.value);
         } else {
@@ -504,8 +577,8 @@ export async function withAcademicProvider<T>(
       });
     });
   } catch (pairError) {
-    if (reserve && !reserveStarted && !phase.aborted && remainingModelTime(phase) >= 2500) {
-      const res = await runOne(reserve, remainingModelTime(phase), undefined, false);
+    while (nextReserveIndex < reserves.length && !phase.aborted && remainingModelTime(phase) >= 2500) {
+      const res = await runOne(reserves[nextReserveIndex++], remainingModelTime(phase), undefined, false);
       if (res.ok) return res.value;
     }
     // If primary hit a transient 503/429/parse glitch and backup timed out, retry primary

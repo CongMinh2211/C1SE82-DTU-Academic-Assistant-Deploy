@@ -4,11 +4,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   academicModel,
   hasAcademicProvider,
+  llmConservePaidKeys,
+  llmHedgeStaggerMs,
   llmMaxOutputTokens,
   llmMaxRetries,
   llmModelSettings,
   llmTemperature,
   modelDeadline,
+  remainingModelTime,
   resetProviderHealthForTests,
   withAcademicProvider,
 } from "../rag/model";
@@ -175,4 +178,264 @@ test("adaptive slow-primary demotion places faster backup first after 2 hedged l
   }, [slowPrimary, fastBackup]);
   assert.equal(res4, "from-primary");
   assert.deepEqual(fourthOrder, ["fast-gemini", "slow-xkiro"]);
+});
+
+test("LLM_CONSERVE_PAID_KEYS prioritizes xKiro fallbacks before Gemini and keeps LLM_PRIMARY_MODEL out of fast role", (t) => {
+  const old = process.env;
+  t.after(() => { process.env = old; });
+  process.env = {
+    NODE_ENV: "test",
+    LLM_PROVIDER: "xkiro",
+    LLM_API_KEY: "test",
+    LLM_PRIMARY_MODEL: "openai/gpt-6.1-sol",
+    LLM_FAST_MODEL: "deepseek/deepseek-v4.1-flash-free",
+    LLM_FALLBACK_MODEL: "qwen/qwen3.7-flash:free",
+    LLM_SECONDARY_FALLBACK_MODEL: "deepseek/deepseek-v4.1-flash",
+    LLM_CONSERVE_PAID_KEYS: "true",
+    GEMINI_API_KEY: "test",
+    GEMINI_FALLBACK_MODEL: "gemini-2.5-flash-lite",
+  };
+  assert.equal(llmConservePaidKeys(), true);
+
+  const reasoning = academicModel("reasoning");
+  assert.deepEqual(reasoning.map(p => p.id), [
+    "xkiro",
+    "xkiro-fallback-1",
+    "xkiro-fallback-2",
+    "gemini",
+    "gemini-fallback",
+  ]);
+  assert.equal(reasoning[0].model.id, "custom/openai/gpt-6.1-sol");
+  assert.equal(reasoning[0].fetchOptions?.reasoning_effort, "none");
+  assert.equal(reasoning[1].model.id, "custom/qwen/qwen3.7-flash:free");
+  assert.equal(reasoning[1].fetchOptions?.reasoning_effort, "low");
+  assert.equal(reasoning[2].model.id, "custom/deepseek/deepseek-v4.1-flash");
+  assert.equal(reasoning[2].fetchOptions?.reasoning_effort, "none");
+
+  const fast = academicModel("fast");
+  assert.deepEqual(fast.map(p => p.id), [
+    "xkiro",
+    "xkiro-fallback-1",
+    "xkiro-fallback-2",
+    "gemini",
+    "gemini-fallback",
+  ]);
+  assert.equal(fast[0].model.id, "custom/deepseek/deepseek-v4.1-flash-free");
+  assert.equal(fast[0].fetchOptions?.reasoning_effort, "low");
+  assert.ok(!fast.some(p => p.model.id === "custom/openai/gpt-6.1-sol"));
+
+  // Even when LLM_FAST_MODEL is unset, conservation mode falls back to free/fallback models before LLM_PRIMARY_MODEL.
+  delete process.env.LLM_FAST_MODEL;
+  const fastWithoutEnv = academicModel("fast");
+  assert.equal(fastWithoutEnv[0].model.id, "custom/qwen/qwen3.7-flash:free");
+  assert.ok(!fastWithoutEnv.some(p => p.model.id === "custom/openai/gpt-6.1-sol"));
+
+  // Verify supportsNone / reasoning_effort for Pro and flash models.
+  process.env.LLM_PRIMARY_MODEL = "qwen/qwen3.8-max";
+  assert.equal(academicModel("reasoning")[0].fetchOptions?.reasoning_effort, "low");
+  process.env.LLM_PRIMARY_MODEL = "z-ai/glm-5.3-flash";
+  assert.equal(academicModel("reasoning")[0].fetchOptions?.reasoning_effort, "low");
+  process.env.LLM_PRIMARY_MODEL = "google/gemini-3.8-flash";
+  assert.equal(academicModel("reasoning")[0].fetchOptions?.reasoning_effort, "low");
+
+  // Explicit false preserves default ordering (Gemini ahead of xkiro-fallback-*).
+  process.env.LLM_CONSERVE_PAID_KEYS = "false";
+  assert.equal(llmConservePaidKeys(), false);
+  assert.deepEqual(academicModel("reasoning").map(p => p.id), [
+    "xkiro",
+    "gemini",
+    "gemini-fallback",
+    "xkiro-fallback-1",
+    "xkiro-fallback-2",
+  ]);
+});
+
+test("isSlowReasoningPrimary treats -free and :free models as non-slow-reasoning while keeping Pro reasoning slow", async () => {
+  const freeMinus = {
+    id: "xkiro",
+    model: { id: "custom/vendor/model-free" as const, url: "https://api.xkiro.com/v1", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 60_000 } },
+    fetchOptions: { reasoning_effort: "low" },
+  };
+  const freeColon = {
+    ...freeMinus,
+    model: { id: "custom/qwen/qwen3.7-flash:free" as const, url: "https://api.xkiro.com/v1", apiKey: "test", api: "chat" as const },
+  };
+  const backup = {
+    id: "xkiro-fallback-1",
+    model: { id: "custom/deepseek/deepseek-v4.1-flash" as const, url: "https://api.xkiro.com/v1", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 60_000 } },
+  };
+
+  for (const primary of [freeMinus, freeColon]) {
+    const start = Date.now();
+    const res = await withAcademicProvider("ai", "grounded_draft", modelDeadline(7_000), async (provider, signal) => {
+      if (provider.id === backup.id) return "hedged-fast";
+      await delay(6_000, undefined, { signal }).catch(() => {});
+      return "late";
+    }, [primary, backup]);
+    assert.equal(res, "hedged-fast");
+    // Non-slow primary hedges by <= 3.2s instead of waiting 15s like slow reasoning models.
+    assert.ok(Date.now() - start < 4_500);
+  }
+});
+
+test("LLM_CONSERVE_PAID_KEYS disables speculative hedging onto paid direct keys and reserves Gemini for last resort", async (t) => {
+  const old = process.env;
+  t.after(() => { process.env = old; });
+  process.env = {
+    ...old,
+    LLM_CONSERVE_PAID_KEYS: "true",
+  };
+  resetProviderHealthForTests();
+
+  const xkiro = {
+    id: "xkiro",
+    model: { id: "custom/openai/gpt-6.1-sol" as const, url: "https://api.xkiro.com/v1", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 60_000 } },
+  };
+  const gemini = {
+    id: "gemini",
+    model: { id: "custom/gemini-2.5-flash" as const, url: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 12_000 } },
+  };
+
+  let geminiCalls = 0;
+  // Primary takes 3.6s (> normal 3.2s stagger) — must NOT speculatively trigger Gemini in conservation mode.
+  const noHedge = await withAcademicProvider("ai", "grounded_draft", modelDeadline(12_000), async (provider, signal) => {
+    if (provider.id === "gemini") {
+      geminiCalls++;
+      return "gemini";
+    }
+    await delay(3_500, undefined, { signal });
+    return "xkiro-ok";
+  }, [xkiro, gemini]);
+  assert.equal(noHedge, "xkiro-ok");
+  assert.equal(geminiCalls, 0);
+
+  // Full 4-provider chain: xkiro -> xkiro-fallback-1 -> xkiro-fallback-2 -> gemini (4th).
+  const fb1 = { ...xkiro, id: "xkiro-fallback-1" };
+  const fb2 = { ...xkiro, id: "xkiro-fallback-2" };
+  const seen: string[] = [];
+  const savedByFallback2 = await withAcademicProvider("ai", "grounded_draft", modelDeadline(12_000), async (provider) => {
+    seen.push(provider.id);
+    if (provider.id === "xkiro" || provider.id === "xkiro-fallback-1") {
+      throw Object.assign(new Error("unavailable"), { statusCode: 503 });
+    }
+    return provider.id;
+  }, [xkiro, fb1, fb2, gemini]);
+  assert.equal(savedByFallback2, "xkiro-fallback-2");
+  assert.deepEqual(seen, ["xkiro", "xkiro-fallback-1", "xkiro-fallback-2"]);
+
+  // If all 3 xKiro providers fail, Gemini reserve still rescues the request.
+  seen.length = 0;
+  const savedByGemini = await withAcademicProvider("ai", "grounded_draft", modelDeadline(12_000), async (provider) => {
+    seen.push(provider.id);
+    if (provider.id !== "gemini") {
+      throw Object.assign(new Error("outage"), { statusCode: 503 });
+    }
+    return "gemini-reserve";
+  }, [xkiro, fb1, fb2, gemini]);
+  assert.equal(savedByGemini, "gemini-reserve");
+  assert.deepEqual(seen, ["xkiro", "xkiro-fallback-1", "xkiro-fallback-2", "gemini"]);
+
+  process.env.LLM_HEDGE_STAGGER_MS = "off";
+  process.env.LLM_FAST_HEDGE_STAGGER_MS = "0";
+  assert.equal(llmHedgeStaggerMs(false), "off");
+  assert.equal(llmHedgeStaggerMs(true), "off");
+  process.env.LLM_FAST_HEDGE_STAGGER_MS = "4500";
+  assert.equal(llmHedgeStaggerMs(true), 4500);
+});
+
+test("stalled primary timeout is capped below phase deadline to reserve fallback execution time", async (t) => {
+  const old = process.env;
+  t.after(() => { process.env = old; });
+  process.env = {
+    ...old,
+    LLM_CONSERVE_PAID_KEYS: "true",
+  };
+  resetProviderHealthForTests();
+
+  const primary = {
+    id: "xkiro",
+    model: { id: "custom/openai/gpt-6.1-sol" as const, url: "https://api.xkiro.com/v1", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 60_000 } },
+  };
+  const backup = {
+    id: "gemini",
+    model: { id: "custom/gemini-2.5-flash" as const, url: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 12_000 } },
+  };
+
+  let primaryRemainingAtStart = 0;
+  let backupRemainingAtStart = 0;
+  const phase = modelDeadline(9_500);
+  const result = await withAcademicProvider("ai", "plan", phase, async (provider, signal) => {
+    if (provider.id === "xkiro") {
+      primaryRemainingAtStart = remainingModelTime(signal);
+      return await new Promise<string>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    }
+    backupRemainingAtStart = remainingModelTime(signal);
+    return "backup-after-primary-cap";
+  }, [primary, backup]);
+
+  assert.equal(result, "backup-after-primary-cap");
+  // Primary budget must be capped below the 9,500ms phase (reserving ~5,000ms for backup).
+  assert.ok(primaryRemainingAtStart > 3_500 && primaryRemainingAtStart <= 4_550, `expected capped primary budget, got ${primaryRemainingAtStart}`);
+  assert.ok(backupRemainingAtStart >= 4_000, `expected >= 4000ms reserved for backup, got ${backupRemainingAtStart}`);
+});
+
+test("LLM_CONSERVE_PAID_KEYS suppresses paid-backup hedging even when LLM_FAST_HEDGE_STAGGER_MS=4000 is set", async (t) => {
+  const old = process.env;
+  t.after(() => { process.env = old; });
+  process.env = {
+    ...old,
+    LLM_CONSERVE_PAID_KEYS: "true",
+    LLM_FAST_HEDGE_STAGGER_MS: "4000",
+    LLM_HEDGE_STAGGER_MS: "15000",
+  };
+  resetProviderHealthForTests();
+
+  const xkiroFast = {
+    id: "xkiro",
+    model: { id: "custom/deepseek/deepseek-v4.1-flash-free" as const, url: "https://api.xkiro.com/v1", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 60_000 } },
+  };
+  const gemini = {
+    id: "gemini",
+    model: { id: "custom/gemini-2.5-flash" as const, url: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "test", api: "chat" as const },
+    maxRetries: 0,
+    modelSettings: { timeout: { stepMs: 12_000 } },
+  };
+
+  let geminiCalls = 0;
+  const result = await withAcademicProvider("verify", "grounded_answer", modelDeadline(12_000), async (provider, signal) => {
+    if (provider.id === "gemini") {
+      geminiCalls++;
+      return "gemini-hedged";
+    }
+    // Exceeds LLM_FAST_HEDGE_STAGGER_MS=4000; Gemini must NOT be speculatively called.
+    await delay(4_150, undefined, { signal });
+    return "xkiro-ok";
+  }, [xkiroFast, gemini]);
+  assert.equal(result, "xkiro-ok");
+  assert.equal(geminiCalls, 0);
+
+  // Immediate HTTP error on xKiro still fails over to Gemini.
+  const failover = await withAcademicProvider("verify", "grounded_answer", modelDeadline(12_000), async (provider) => {
+    if (provider.id === "xkiro") throw Object.assign(new Error("unavailable"), { statusCode: 503 });
+    geminiCalls++;
+    return "gemini-failover";
+  }, [xkiroFast, gemini]);
+  assert.equal(failover, "gemini-failover");
+  assert.equal(geminiCalls, 1);
 });
