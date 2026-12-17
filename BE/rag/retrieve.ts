@@ -584,6 +584,10 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   const strictLexicalSearch = strictTerms.length >= 2
     ? lexicalCandidates(strictTerms, active, 25, "strict_lexical_sql", "AND")
     : Promise.resolve([]);
+  const exactIds = [...new Set(question.match(/\b\d{7,15}\b/g) || [])].slice(0, 2);
+  const exactIdSearch = exactIds.length
+    ? lexicalCandidates(exactIds, active, 25, "exact_id_sql")
+    : Promise.resolve([]);
   const titleScopedSearch = titleMatchedIds.length
     ? lexicalCandidates(terms, titleMatchedIds, 25, "title_scoped_sql")
     : Promise.resolve([]);
@@ -610,11 +614,13 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
             filter: { revisionId: { $in: active } },
           }),
         ));
-  const [lexical, strictLexical, titleScoped, semantic, scoped, policy] = await Promise.all([lexicalSearch, strictLexicalSearch, titleScopedSearch, semanticSearch.catch(() => []), scopedSearch, policySearch]);
+  const [lexical, strictLexical, exactIdHits, titleScoped, semantic, scoped, policy] = await Promise.all([lexicalSearch, strictLexicalSearch, exactIdSearch, titleScopedSearch, semanticSearch.catch(() => []), scopedSearch, policySearch]);
   // Cộng điểm theo thứ hạng; các bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
   const scores = new Map<string, number>();
   lexical.forEach((r, i) => scores.set(r.id, 1 / (40 + i)));
   strictLexical.forEach((r, i) => scores.set(r.id, (scores.get(r.id) || 0) + 1 / (30 + i)));
+  const exactIdSet = new Set(exactIdHits.map((r) => r.id));
+  exactIdHits.forEach((r, i) => scores.set(r.id, (scores.get(r.id) || 0) + 1 / (10 + i)));
   titleScoped.forEach((r, i) => scores.set(r.id, (scores.get(r.id) || 0) + 1 / (45 + i)));
   // Chỉ cộng điểm cho kết quả vector đạt ngưỡng tối thiểu; điểm này không phải xác suất đúng.
   semantic.forEach((r, i) => {
@@ -691,7 +697,7 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     const searchable = `${normalize(c.title + " " + c.section)} ${c.search_text}`;
     const lexicalHits = terms.filter((t) => searchable.includes(t)).length;
     const minLexicalHits = titleBoost > 0 ? 1 : 2;
-    if (!namedSource && !policyIds.has(chunkId) && lexicalHits < minLexicalHits && (semanticScores.get(chunkId) || 0) < 0.81) {
+    if (!namedSource && !policyIds.has(chunkId) && !exactIdSet.has(chunkId) && lexicalHits < minLexicalHits && (semanticScores.get(chunkId) || 0) < 0.81) {
       bumpFiltered("low_lexical_overlap");
       continue;
     }
