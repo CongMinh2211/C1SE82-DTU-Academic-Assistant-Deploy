@@ -13,7 +13,6 @@ import {
 import { useApp } from "@/components/app-provider";
 import { topics, ResourceState } from "@/components/live-shared";
 import {
-  Button,
   ButtonLink,
   Card,
   EmptyState,
@@ -113,15 +112,7 @@ export function DocumentManagement() {
         }
       />
       <Card>
-        <form
-          className="filter-row admin-filter-row"
-          role="search"
-          aria-label="Tìm kiếm tài liệu"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setPage(1);
-          }}
-        >
+        <div className="filter-row admin-filter-row" role="search" aria-label="Tìm kiếm tài liệu">
           <SearchInput
             aria-label="Tìm tên tài liệu, file hoặc URL"
             placeholder="Tìm tên tài liệu, file hoặc URL…"
@@ -159,24 +150,7 @@ export function DocumentManagement() {
             <option value="running">Đang xử lý</option>
             <option value="failed">Lỗi xử lý</option>
           </Select>
-          <Button type="submit" variant="primary">
-            Tìm kiếm
-          </Button>
-          {(search || topic || status) && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setSearch("");
-                setTopic("");
-                setStatus("");
-                setPage(1);
-              }}
-            >
-              Xóa lọc
-            </Button>
-          )}
-        </form>
+        </div>
         <ResourceState {...r} retry={r.refresh} />
         <div className="table-scroll">
           <table>

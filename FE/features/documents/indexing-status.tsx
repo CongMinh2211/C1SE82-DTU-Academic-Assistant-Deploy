@@ -1,6 +1,6 @@
 // Mục đích file: Theo dõi tiến độ và lỗi lập chỉ mục tài liệu trên giao diện quản trị.
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, useResource, dateText } from "@/lib/api-client";
 import type { JobRecord } from "@/lib/contracts";
 import { routes } from "@/lib/routes";
@@ -34,6 +34,12 @@ export function IndexingStatus() {
     [searchInput, setSearchInput] = useState(""),
     [appliedQuery, setAppliedQuery] = useState(""),
     [busy, setBusy] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setAppliedQuery(searchInput.trim());
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
   const queryParams = new URLSearchParams();
   if (filter) queryParams.set("status", filter);
   if (appliedQuery) queryParams.set("q", appliedQuery);
@@ -67,15 +73,6 @@ export function IndexingStatus() {
       );
       return tokens.every((token) => haystack.includes(token));
     });
-  function submitSearch(e: React.FormEvent) {
-    e.preventDefault();
-    setAppliedQuery(searchInput.trim());
-  }
-  function resetFilters() {
-    setSearchInput("");
-    setAppliedQuery("");
-    setFilter("");
-  }
   // Chuyển mã giai đoạn từ API thành nhãn dễ hiểu trên màn hình.
   const stages: Record<string, string> = {
     queued: "Chờ xử lý",
@@ -126,16 +123,12 @@ export function IndexingStatus() {
           </Card>
         ))}
       </div>
-      <form className="filter-row admin-filter-row" onSubmit={submitSearch} role="search" aria-label="Tìm kiếm tác vụ xử lý tài liệu">
+      <div className="filter-row admin-filter-row" role="search" aria-label="Tìm kiếm tác vụ xử lý tài liệu">
         <SearchInput
           aria-label="Tìm tài liệu xử lý"
           placeholder="Tìm theo tên tài liệu, tên file hoặc lỗi xử lý…"
           value={searchInput}
-          onChange={(e) => {
-            const next = e.target.value;
-            setSearchInput(next);
-            if (!next.trim() && appliedQuery) setAppliedQuery("");
-          }}
+          onChange={(e) => setSearchInput(e.target.value)}
         />
         <Select
           aria-label="Lọc trạng thái tác vụ"
@@ -148,19 +141,11 @@ export function IndexingStatus() {
           <option value="failed">Lỗi xử lý</option>
           <option value="done">Hoàn tất</option>
         </Select>
-        <Button type="submit" variant="primary">
-          Tìm kiếm
-        </Button>
-        {(searchInput || appliedQuery || filter) && (
-          <Button type="button" variant="outline" onClick={resetFilters}>
-            Xóa lọc
-          </Button>
-        )}
-      </form>
+      </div>
       <p className="muted" style={{ marginTop: -12, marginBottom: 16 }}>
         <small>
           Đang hiển thị {filtered.length} tác vụ
-          {appliedQuery ? ` cho từ khóa “${appliedQuery}”` : ""} (tối đa 100 tác vụ mới nhất phù hợp).
+          {searchInput.trim() ? ` cho từ khóa “${searchInput.trim()}”` : ""} (tối đa 100 tác vụ mới nhất phù hợp).
         </small>
       </p>
       <ResourceState {...r} retry={r.refresh} />
