@@ -107,9 +107,12 @@ test("related public articles keep URL protection and cannot impersonate an offi
   assert.equal(isUniversityUrl("https://duytan.edu.vn.evil.example/path"), false);
 });
 
-test("bare domain verbatim in cited source allows canonical https URL while invented URLs stay rejected", () => {
+test("bare domain or http DTU URL verbatim in cited source allows canonical https URL while invented URLs stay rejected", () => {
   const withBareDomain: Evidence[] = [
     { ...evidence[0], text: "Sinh viên truy cập cổng mydtu.duytan.edu.vn để đăng ký học phần." },
+  ];
+  const withHttpUrl: Evidence[] = [
+    { ...evidence[0], text: "Truy cập http://mydtu.duytan.edu.vn/sites/index.aspx để đăng nhập." },
   ];
   assert.equal(
     validateDraft(
@@ -119,6 +122,17 @@ test("bare domain verbatim in cited source allows canonical https URL while inve
         followUp: "",
       },
       withBareDomain,
+    ),
+    true,
+  );
+  assert.equal(
+    validateDraft(
+      {
+        status: "answered",
+        claims: [{ text: "Truy cập https://mydtu.duytan.edu.vn/sites/index.aspx để đăng nhập.", evidence: [{ sourceId: "S1" }] }],
+        followUp: "",
+      },
+      withHttpUrl,
     ),
     true,
   );

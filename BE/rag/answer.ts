@@ -147,7 +147,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
             if (!source) return false;
             if (source.url && publicWebUrl(source.url).href === href) return true;
             for (const embedded of source.text.match(/https?:\/\/[^\s<>"']+/g) || []) {
-              const cleaned = embedded.replace(/[),.;!?]+$/, "");
+              const cleaned = embedded.replace(/[),.;!?]+$/, "").replace(/^http:\/\//i, "https://");
               try {
                 if (publicWebUrl(cleaned).href === href) return true;
               } catch {
@@ -1691,7 +1691,7 @@ export async function groundAnswer(
         const result = await mastra.getAgent("answer").generate(input, {
           maxSteps: 1,
           abortSignal: attempt,
-          modelSettings: llmModelSettings(illustrative ? 1100 : 1600, false),
+          modelSettings: llmModelSettings(illustrative ? 1200 : 2400, false),
           ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: { schema: draftSchema, jsonPromptInjection: true },
         });
@@ -1723,6 +1723,7 @@ export async function groundAnswer(
         for (const claim of value.claims) {
           claim.text = claim.text
             .replace(/\[(?:S|W|E|P|R)\d+\]/gi, "")
+            .replace(/\bhttp:\/\/([a-z0-9.-]*duytan\.edu\.vn\b)/gi, "https://$1")
             .replace(/ +/g, " ")
             .trim();
           for (const ref of claim.evidence) {
