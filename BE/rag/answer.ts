@@ -811,9 +811,10 @@ async function resolveAnswer(
       };
     }
   }
-  if (planned?.mode === "sources" && (previousAnswerIntent(question) || procedureRequest(question))) {
-    // Replaying citations does not answer a question about how to do a task.
-    const relation = previousAnswerIntent(question) || procedureContinuation(question) ? "continue" : "new";
+  const compoundSourceQuestion = /\b(?:kiem tra|o muc nao|lam gi|nhu the nao|o dau va|va nguon|ket qua)\b/.test(sourceCommand);
+  if (planned?.mode === "sources" && (previousAnswerIntent(question) || procedureRequest(question) || compoundSourceQuestion)) {
+    // Replaying citations does not answer a question about how/where to do a task.
+    const relation = previousAnswerIntent(question) || procedureContinuation(question) || compoundSourceQuestion ? "continue" : "new";
     planned = { ...planned, mode: "lookup", relation, tool: "documents", resolvedQuestion: question, searchQueries: [] };
   }
   if (planned?.mode === "sources") {
