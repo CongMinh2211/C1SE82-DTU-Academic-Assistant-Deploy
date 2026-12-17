@@ -177,16 +177,23 @@ export function questionCohorts(question: string) {
   ];
 }
 export function questionMajorCodes(question: string) {
+  const cleaned = normalize(question).replace(
+    /\b(?:(?:chu|nhung|ma)\s+)?(?:khong phai|ko phai|k phai|khong hoc|not)\s+(?:(?:chuan|chuong trinh|he)\s+)?(?:cmu|psu|pnu|csu|vjj)\b/g,
+    " ",
+  );
   return [
     ...new Set(
-      [...question.matchAll(/\b\d{3}(?:\s*\([A-Za-z]+\))?(?![\w(])/g)]
+      [...cleaned.matchAll(/\b(\d{3})(?:\s*\(([a-z]+)\)|\s+(?:(?:chuan|chuong trinh)\s+)?(cmu|psu|pnu|csu|vjj)\b)?(?![\w(])/g)]
         .filter(
           (match) =>
             !/^\s*(?:tin chi|credits?|dong|vnd|ngay|days?|%|hours?)/.test(
-              normalize(question.slice((match.index || 0) + match[0].length)),
+              cleaned.slice((match.index || 0) + match[0].length),
             ),
         )
-        .map((match) => match[0].replace(/\s/g, "").toLowerCase()),
+        .map((match) => {
+          const suffix = (match[2] || match[3] || "").toLowerCase();
+          return suffix ? `${match[1]}(${suffix})` : match[1];
+        }),
     ),
   ];
 }
@@ -225,6 +232,8 @@ export function expand(question: string) {
     [/\b(?:sakai|lms|e-?learning)\b/g, "sakai lms"],
     [/\b(?:mydtu|cong thong tin)\b/g, "mydtu"],
     [/\b(?:nghi tet|tet nguyen dan|lich nghi|nghi le|nghi he|holidays?|lunar new year|academic calendar)\b/g, "khung ke hoach hoc tap tet nguyen dan nghi le"],
+    [/\b(?:xoa diem f|hoc lai|cai thien diem|diem f)\b/g, "hoc lai cai thien diem quy dinh 3197 tinh diem lan hoc cuoi cung"],
+    [/\b(?:mien thi|mien khao sat|ielts|toeic|vstep|mos|ic3|chuan dau ra)\b/g, "mien khao sat chuan dau ra ngoai ngu tin hoc ke hoach tot nghiep"],
   ];
   return (
     text +
@@ -1022,7 +1031,14 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         }
         groups.push({ lead: chunk, pageEnd: chunk.page_end, text: chunk.text });
       }
-      const pickedIndexes = new Set<number>();
+      const groupRelevance = groups.map((g) => webRelevance(g.text + " " + g.lead.section, question));
+      const topRelevantIndexes = groupRelevance
+        .map((rel, idx) => ({ rel, idx }))
+        .filter((item) => item.rel > 0)
+        .sort((a, b) => b.rel - a.rel || a.idx - b.idx)
+        .slice(0, 4)
+        .map((item) => item.idx);
+      const pickedIndexes = new Set<number>(topRelevantIndexes);
       if (groups.length <= 12) {
         groups.forEach((_, idx) => pickedIndexes.add(idx));
       } else {
@@ -1060,19 +1076,20 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
           let bestScore = -1;
           for (let j = windowStart; j <= windowEnd; j++) {
             if (pickedIndexes.has(j)) continue;
-            const rel = webRelevance(groups[j].text + " " + groups[j].lead.section, question);
+            const rel = groupRelevance[j];
             if (rel > bestScore) { bestScore = rel; bestIdx = j; }
           }
           pickedIndexes.add(bestIdx);
         }
       }
       const orderedPicked = [...pickedIndexes].sort((a, b) => a - b);
-      // Put an evenly-spaced skeleton across the whole doc in positions 0..5 (in source order),
-      // followed by the remaining interleaved items, so even 6-chunk consumers see HK I, HK II & Summer.
+      // Put query-matched groups + evenly-spaced skeleton across the whole doc in positions 0..5 (in source order),
+      // followed by the remaining interleaved items, so both specific lookups (e.g. IELTS/TOEIC page 5) and overviews work.
+      const relevantSet = new Set(topRelevantIndexes);
       const skeletonOrder = orderedPicked.length > 6
         ? [
-            ...orderedPicked.filter((_, i) => i % 2 === 0),
-            ...orderedPicked.filter((_, i) => i % 2 === 1),
+            ...orderedPicked.filter((idx, i) => relevantSet.has(idx) || i % 2 === 0),
+            ...orderedPicked.filter((idx, i) => !relevantSet.has(idx) && i % 2 === 1),
           ]
         : orderedPicked;
       const sampled = skeletonOrder.map((idx, rank) =>

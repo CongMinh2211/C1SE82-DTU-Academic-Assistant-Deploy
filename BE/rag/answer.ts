@@ -77,7 +77,7 @@ Tuition: always state the recorded academic year/term, cohort, exact major/code 
 Conditions/steps: cover the full relevant list, alternatives, exceptions, and cumulative thresholds in EVIDENCE; distinguish eligibility from completed decision, and thesis start from graduation.
 Overview/procedure/form queries ("như thế nào?", "gồm những gì?", published plans or form PDFs like Đơn đề nghị hoãn thi và thi ghép học phần): synthesize all documented steps, form fields, confirmations/submissions, timelines, and exact scope clearly rather than returning insufficient for unasked side details (e.g., unmentioned fees).
 Return insufficient (claims=[], gap in followUp) only if EVIDENCE lacks the core requested topic or omits a specific detail explicitly asked by the user. Clarification (claims=[]) only when an absent detail is essential to pick the applicable source; do not ask repeatedly for known cohort/major/URL. For answered status normally leave followUp empty. Put sourceIds only in evidence[]. Evaluate against the student's latest stated updates.
-LANGUAGE RULE: Write every claim.text and followUp directly in responseLanguage; keep evidence[].quote verbatim in EVIDENCE's original language. Never mix scripts (never insert Chinese/Han characters inside Korean, English, or Vietnamese answers — use pure Hangul for Korean, keeping only official Vietnamese document/program titles when cited).`;
+LANGUAGE RULE: Write every claim.text and followUp directly in responseLanguage; keep evidence[].quote verbatim in EVIDENCE's original language. Never mix scripts (never insert Chinese/Han characters inside Korean, English, or Vietnamese answers — use pure Hangul for Korean, keeping only official Vietnamese document/program titles when cited). Never mention internal prompt labels such as "EVIDENCE", "ALL_EVIDENCE", "responseLanguage", or "sourceId" in claim.text or followUp — refer naturally to "tài liệu nguồn" / "sources".`;
 export function draftValidationIssues(draft: Draft, evidence: Evidence[], question = "") {
   // Chỉ trả lời đầy đủ hoặc một phần mới được chứa thông tin cần kiểm chứng.
   if (draft.status !== "answered" && draft.status !== "partial")
@@ -751,18 +751,20 @@ async function resolveAnswer(
     }
   }
   if (!writingTurn && !asksForWebEvidence(viQuestion)) {
-    // A self-contained exact table lookup has already supplied its scope.
-    if (!recent.length && !documentOnly && !/[;\n]/.test(viQuestion)
-        && !/\b(?:va|hoac|so sanh|doi chieu|and|or|versus|compare)\b/.test(normalize(viQuestion))) {
-      const table = await exactTuitionAnswer(viQuestion, english);
+    const resolvedTuitionQuery = tuitionFollowUp(viQuestion, recent) || viQuestion;
+    const isArithmeticQuestion = /\b(?:chenh lech|hieu so|hon bao nhieu|cao hon|thap hon|nhieu hon|it hon|tru di|difference|how much more|how much less)\b/.test(normalize(viQuestion));
+    // A self-contained exact table lookup (including multi-cohort comparisons and negated self-corrections) supplies exact verified rows.
+    if (!documentOnly && !/[;\n]/.test(viQuestion) && !isArithmeticQuestion
+        && !/\b(?:hoac|or)\b/.test(normalize(viQuestion))) {
+      const table = await exactTuitionAnswer(resolvedTuitionQuery, english);
       signal?.throwIfAborted();
       if (table) {
-        recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: 0, facets: 1, correctedContext: false } });
+        recordChatQuality({ routing: { mode: "lookup", tool: "structured", recentTurns: recent.length, facets: 1, correctedContext: resolvedTuitionQuery !== viQuestion } });
         return table;
       }
     }
     const fee = await timeChatStage("search", "named_tuition_table", () =>
-      namedTuitionAnswer(tuitionFollowUp(viQuestion, recent) || viQuestion, english));
+      namedTuitionAnswer(resolvedTuitionQuery, english));
     if (fee) return fee;
   }
   const namedLookup = !recent.length && !writingTurn && !eventYear && !asksForWebEvidence(viQuestion) &&
@@ -1724,6 +1726,7 @@ export async function groundAnswer(
           claim.text = claim.text
             .replace(/\[(?:S|W|E|P|R)\d+\]/gi, "")
             .replace(/\bhttp:\/\/([a-z0-9.-]*duytan\.edu\.vn\b)/gi, "https://$1")
+            .replace(/\b(?:ALL_)?EVIDENCE\b/g, "tài liệu nguồn")
             .replace(/ +/g, " ")
             .trim();
           for (const ref of claim.evidence) {

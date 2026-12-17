@@ -165,8 +165,8 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
   const explicitReturn = /\b(?:quay lai|tro lai|cau dau|cau truoc|nhu cau dau|back to)\b/.test(normalize(question));
   if (!explicitReturn && history.slice(anchor + 1).some((turn) => turn.role === "user" && topics(turn.content).some((topic) => topic !== "tuition"))) return null;
   // Lượt ngắn chỉ được nối khi có tín hiệu tiếp nối hoặc một chi tiết tra cứu cụ thể.
-  const hasDetail = (text: string) => questionCohorts(text).length > 0 || questionMajorCodes(text).length > 0 || !!year(text) || !!majorName(text) || /\b(?:cmu|psu|pnu|csu|vjj|he chuan|chuong trinh chuan|dai tra|chuong trinh thuong|tien tien|quoc te|tre han|nop tre|dong tre|nop muon|dong muon|qua han|moi nhat|hien nay|hien tai|latest|current)\b/.test(normalize(text));
-  const compact = question.trim().split(/\s+/).length <= 14;
+  const hasDetail = (text: string) => questionCohorts(text).length > 0 || questionMajorCodes(text).length > 0 || !!year(text) || !!majorName(text) || /\b(?:cmu|psu|pnu|csu|vjj|he thuong|he chuan|chuong trinh chuan|dai tra|chuong trinh thuong|tien tien|quoc te|tre han|nop tre|dong tre|nop muon|dong muon|qua han|moi nhat|hien nay|hien tai|latest|current|nham|khong phai)\b/.test(normalize(text));
+  const compact = question.trim().split(/\s+/).length <= 20;
   if (!(followsUp(question) || tuitionQuestion(question) || (compact && hasDetail(question)))) return null;
   if (!hasDetail(question) && !followsUp(question)) return null;
 
@@ -175,20 +175,24 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
     // Bỏ qua câu trả lời AI để không đưa số liệu AI từng sinh ra ngược vào truy vấn.
     if (turn.role !== "user") continue;
     const q = normalize(turn.content);
+    const qPositive = q.replace(
+      /\b(?:(?:chu|nhung|ma)\s+)?(?:khong phai|ko phai|k phai|khong hoc|not)\s+(?:(?:chuan|chuong trinh|he)\s+)?(?:cmu|psu|pnu|csu|vjj)\b/g,
+      " ",
+    );
     const nextCohorts = questionCohorts(turn.content), nextCodes = questionMajorCodes(turn.content), nextMajor = majorName(turn.content);
     // Thông tin mới thay thông tin cũ; mã ngành và tên ngành không cùng được giữ khi đổi ngành.
     if (nextCohorts.length) cohorts = nextCohorts;
     if (nextCodes.length) { codes = nextCodes; major = undefined; }
     else if (nextMajor) { major = nextMajor; codes = []; }
-    const hasSpecialProgramme = /\b(cmu|psu|pnu|csu|vjj)\b/.test(q);
-    if (!hasSpecialProgramme && /\b(?:he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(q)) {
+    const hasSpecialProgramme = /\b(cmu|psu|pnu|csu|vjj)\b/.test(qPositive);
+    if (!hasSpecialProgramme && /\b(?:he thuong|he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(qPositive)) {
       programme = "hệ chuẩn";
-      codes = codes.filter(code => !/\((?:cmu|psu|pnu|csu|vjj|hp)\)/i.test(code));
+      codes = codes.map(code => code.replace(/\((?:cmu|psu|pnu|csu|vjj|hp)\)/gi, ""));
       if (major) major = major.replace(/\s+(?:chuẩn|chương trình)?\s*(?:cmu|psu|pnu|csu|vjj)\b/giu, "").trim();
     } else {
-      const nextProgramme = q.match(/\b(cmu|psu|pnu|csu|vjj)\b/)?.[1];
+      const nextProgramme = qPositive.match(/\b(cmu|psu|pnu|csu|vjj)\b/)?.[1];
       if (nextProgramme) programme = nextProgramme.toUpperCase();
-      else if (/\b(?:tien tien|quoc te)\b/.test(q)) programme = "tiên tiến / quốc tế";
+      else if (/\b(?:tien tien|quoc te)\b/.test(qPositive)) programme = "tiên tiến / quốc tế";
     }
     // “Mới nhất” thay thế năm cũ, nhưng không được suy đoán năm hiện hành.
     if (/\b(?:moi nhat|hien nay|hien tai|latest|current)\b/.test(q) && !year(turn.content)) academicYear = undefined;

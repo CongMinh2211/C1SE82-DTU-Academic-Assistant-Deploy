@@ -135,6 +135,29 @@ test("false-premise tuition amount is explicitly refuted while abrupt calendar s
   assert.ok(backToTuition && /K31/i.test(backToTuition) && /CMU/i.test(backToTuition), `got: ${backToTuition}`);
 });
 
+test("natural 'mã 102 chuẩn CMU' comparison and negated self-correction to 'mã 102 hệ thường' both resolve exact table rows", () => {
+  const compareQ = "So sánh học phí ngành Công nghệ Phần mềm mã 102 chuẩn CMU giữa K29 và K31 năm học 2026-2027";
+  assert.deepEqual(tuitionLookupSpec(compareQ), { cohorts: ["29", "31"], codes: ["102(cmu)"], period: "2026-2027" });
+  const cmuAns = tuitionTableAnswer(compareQ, corpus);
+  assert.ok(cmuAns);
+  assert.match(cmuAns.content, /K29[\s\S]*102\(CMU\)[\s\S]*17\.600\.000/);
+  assert.match(cmuAns.content, /K31[\s\S]*102\(CMU\)[\s\S]*20\.320\.000/);
+
+  const selfCorrect = tuitionFollowUp(
+    "À nhầm, mình học mã 102 hệ thường chứ không phải CMU, cho mình xem lại cả 2 khóa đó",
+    [
+      { role: "user", content: compareQ },
+      { role: "assistant", content: cmuAns.content },
+    ],
+  );
+  assert.ok(selfCorrect, "expected tuitionFollowUp for negated self-correction");
+  assert.deepEqual(tuitionLookupSpec(selfCorrect), { cohorts: ["29", "31"], codes: ["102"], period: "2026-2027" });
+  const regAns = tuitionTableAnswer(selfCorrect, corpus);
+  assert.ok(regAns);
+  assert.match(regAns.content, /K29[\s\S]*102\)[\s\S]*16\.560\.000/);
+  assert.match(regAns.content, /K31[\s\S]*102\)[\s\S]*18\.160\.000/);
+});
+
 test("maximum registration uses the published semester fee across programmes and respects the topic and fee scope", () => {
   const today = "2026-12-14";
   const user = (content: string) => ({ role: "user" as const, content });
