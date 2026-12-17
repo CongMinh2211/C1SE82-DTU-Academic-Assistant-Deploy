@@ -472,11 +472,29 @@ const anchorTitleTerms = new Set([
   "lms", "elearning", "nvqs", "kltn", "datn", "turnitin", "coursera", "outlook", "teams",
   "gdqp", "gdtc", "bhyt",
 ]);
+function extractMonthYears(text: string): Set<string> {
+  const out = new Set<string>();
+  const re = /\bthang\s+0?(\d{1,2})\s*(?:\/|-|nam\s+)(20\d{2})\b/g;
+  for (const m of text.matchAll(re)) {
+    const month = Number(m[1]);
+    if (month >= 1 && month <= 12) out.add(`${month}-${m[2]}`);
+  }
+  return out;
+}
+
 export function scoreTitleMatch(question: string, title: string): number {
   const qNorm = normalizeText(question);
   const qExpanded = normalizeText(expand(question));
   const tNorm = normalizeText(title);
   if (!qNorm || !tNorm) return 0;
+  const qMonthYears = extractMonthYears(qNorm);
+  const tMonthYears = extractMonthYears(tNorm);
+  let monthYearMatch = false;
+  if (qMonthYears.size > 0 && tMonthYears.size > 0) {
+    monthYearMatch = [...qMonthYears].some((my) => tMonthYears.has(my));
+    // Không ưu tiên tài liệu ghi rõ đợt tháng/năm khác với đợt người dùng hỏi (VD: hỏi tháng 9/2026 không boost tháng 12/2026).
+    if (!monthYearMatch) return 0;
+  }
   const qTokens = new Set(
     qNorm.split(/[^a-z0-9]+/).filter((token) => (token.length >= 3 || /^k\d{2}$/.test(token)) && !titleStopWords.has(token)),
   );
@@ -487,7 +505,7 @@ export function scoreTitleMatch(question: string, title: string): number {
     tNorm.split(/[^a-z0-9]+/).filter((token) => (token.length >= 3 || /^k\d{2}$/.test(token)) && !titleStopWords.has(token)),
   )];
   if (!qExpandedTokens.size || !tTokens.length) return 0;
-  let anchorHits = 0;
+  let anchorHits = monthYearMatch ? 2 : 0;
   let directHits = 0;
   let expandedHits = 0;
   for (const token of tTokens) {
@@ -499,7 +517,7 @@ export function scoreTitleMatch(question: string, title: string): number {
       if (anchorTitleTerms.has(token)) anchorHits++;
     }
   }
-  let phraseBonus = 0;
+  let phraseBonus = monthYearMatch ? 0.055 : 0;
   for (const phrase of [
     "dang ky", "tai khoan", "su dung", "ngoai tru", "khao sat", "thu vien", "hoc bong",
     "ren luyen", "nghia vu quan su", "tam hoan", "bao hiem", "nop bai",
@@ -516,7 +534,7 @@ export function scoreTitleMatch(question: string, title: string): number {
   }
   const totalHits = directHits + expandedHits;
   if (anchorHits > 0) {
-    return Math.min(0.11, 0.03 + directHits * 0.015 + expandedHits * 0.008 + phraseBonus);
+    return Math.min(monthYearMatch ? 0.16 : 0.11, 0.03 + directHits * 0.015 + expandedHits * 0.008 + phraseBonus);
   }
   if (directHits >= 2 && (directHits >= 3 || directHits / tTokens.length >= 0.25)) {
     return Math.min(0.065, 0.02 + directHits * 0.012 + phraseBonus);

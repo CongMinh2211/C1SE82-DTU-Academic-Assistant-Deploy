@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { validateDraft, draftSchema } from "../../BE/rag/answer";
 import { officialUrl, publicAddress, publicWebUrl, isUniversityUrl } from "../../BE/official-web";
-import type { Evidence } from "../../BE/rag/retrieve";
+import { scoreTitleMatch, type Evidence } from "../../BE/rag/retrieve";
 const evidence: Evidence[] = [
   {
     id: "S1",
@@ -105,4 +105,40 @@ test("related public articles keep URL protection and cannot impersonate an offi
   assert.equal(isUniversityUrl("https://tuyensinh.duytan.edu.vn/path"), true);
   assert.equal(isUniversityUrl("https://evilduytan.edu.vn/path"), false);
   assert.equal(isUniversityUrl("https://duytan.edu.vn.evil.example/path"), false);
+});
+
+test("bare domain verbatim in cited source allows canonical https URL while invented URLs stay rejected", () => {
+  const withBareDomain: Evidence[] = [
+    { ...evidence[0], text: "Sinh viên truy cập cổng mydtu.duytan.edu.vn để đăng ký học phần." },
+  ];
+  assert.equal(
+    validateDraft(
+      {
+        status: "answered",
+        claims: [{ text: "Truy cập https://mydtu.duytan.edu.vn để đăng ký.", evidence: [{ sourceId: "S1" }] }],
+        followUp: "",
+      },
+      withBareDomain,
+    ),
+    true,
+  );
+  assert.equal(
+    validateDraft(
+      {
+        status: "answered",
+        claims: [{ text: "Truy cập https://fake.duytan.edu.vn để đăng ký.", evidence: [{ sourceId: "S1" }] }],
+        followUp: "",
+      },
+      withBareDomain,
+    ),
+    false,
+  );
+});
+
+test("scoreTitleMatch boosts exact month/year rounds and rejects mismatched months", () => {
+  const q = "Điều kiện công nhận tốt nghiệp đợt tháng 9/2026 là gì?";
+  const sep = scoreTitleMatch(q, "Thông báo 1039/TB-ĐHDT – Kế hoạch tốt nghiệp tháng 9/2026 (PDF DTU)");
+  const dec = scoreTitleMatch(q, "Kế hoạch thực tập tốt nghiệp tháng 12/2026 Trường Du lịch");
+  assert.ok(sep >= 0.12, `expected strong score for Sep 2026, got ${sep}`);
+  assert.equal(dec, 0);
 });

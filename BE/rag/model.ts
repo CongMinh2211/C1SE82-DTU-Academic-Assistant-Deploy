@@ -57,7 +57,7 @@ export function llmModelSettings(stepDefault: number, allowExpand = false) {
 export const groundedDraftTimeoutMs = 60_000;
 // Verification is mandatory; allow enough time for a second provider to finish
 // when the fast model stalls or the backup briefly returns a 503.
-export const groundedVerificationTimeoutMs = 24_000;
+export const groundedVerificationTimeoutMs = 28_000;
 export const groundedAnswerTimeoutMs = groundedDraftTimeoutMs + groundedVerificationTimeoutMs + 6_000;
 export const chatTurnTimeoutMs = 125_000;
 
