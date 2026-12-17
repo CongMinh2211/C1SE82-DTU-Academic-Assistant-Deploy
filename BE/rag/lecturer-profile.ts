@@ -35,16 +35,26 @@ export function findLecturer(question: string, profiles: LecturerProfile[]) {
         fullMatches.filter(p => normalize(p.name) === normalize(longest.name)).length === 1) return longest;
     return null;
   }
-  const ignored = new Set("email mail so dien thoai sdt thong tin lien he thay co giang vien ho so so yeu ly lich cua cho toi minh em biet xin hoi tim xem o dau la gi duoc khong dtu truong dai hoc duy tan ve voi please contact professor teacher phone information".split(" "));
+  const ignored = new Set("email mail so dien thoai sdt thong tin lien he thay co giang vien ho so so yeu ly lich cua cho toi minh em biet xin hoi tim kiem muon can tra cuu lay giup nho ban oi a nhe nha khong ko k xem o dau la gi duoc dtu truong dai hoc duy tan ve voi khoa dao tao quoc te ts ths pgs gs tien si thac pho please contact professor teacher phone number find get want need what who is of for the tell me give information".split(" "));
   const terms = (q.match(/[a-z0-9]+/g) || []).filter(t => !ignored.has(t));
   if (!terms.length) return null;
-  const matches = unique.filter(p => { const name=normalize(p.name).split(/\s+/); return terms.every(t=>name.includes(t)); });
-  // Với một tên gọi, ưu tiên người có tên cuối trùng chính xác; không chọn nếu vẫn trùng.
-  if (terms.length === 1) {
-    const lastName = matches.filter(p => normalize(p.name).trim().split(/\s+/).at(-1) === terms[0]);
-    if (lastName.length === 1) return lastName[0];
+  const matchByTerms = (list: string[]) => {
+    const found = unique.filter(p => { const name=normalize(p.name).split(/\s+/); return list.every(t=>name.includes(t)); });
+    if (list.length === 1) {
+      const lastName = found.filter(p => normalize(p.name).trim().split(/\s+/).at(-1) === list[0]);
+      if (lastName.length === 1) return lastName[0];
+    }
+    return found.length === 1 ? found[0] : null;
+  };
+  const direct = matchByTerms(terms);
+  if (direct) return direct;
+  // Khi câu hỏi dài có thêm từ ngữ tự nhiên khác, thử khớp cụm tên ngay sau danh xưng (thầy/cô/giảng viên).
+  const afterTitle = /\b(?:thay|co|giang vien|ts|ths|pgs|gs)\s+([a-z0-9]+(?:\s+[a-z0-9]+){0,3})/.exec(q)?.[1];
+  if (afterTitle) {
+    const titleTerms = afterTitle.split(/\s+/).filter(t => !ignored.has(t));
+    if (titleTerms.length && titleTerms.length < terms.length) return matchByTerms(titleTerms);
   }
-  return matches.length === 1 ? matches[0] : null;
+  return null;
 }
 export function verifiedProfilePage(expected: LecturerProfile, html: string) {
   const $ = load(html);
@@ -102,7 +112,7 @@ export async function lecturerProfileAnswer(question: string, web: boolean, sign
   };
   if (!web) return savedAnswer();
   try {
-    const deadline = AbortSignal.timeout(2500);
+    const deadline = AbortSignal.timeout(5000);
     const page = await fetchPublicPage(selected.url, { signal: signal ? AbortSignal.any([signal, deadline]) : deadline, maxBytes: 1024*1024 });
     if (!page.mime.includes("text/html") || page.url !== selected.url) return savedAnswer();
     const profile = verifiedProfilePage(selected, page.bytes.toString("utf8"));
