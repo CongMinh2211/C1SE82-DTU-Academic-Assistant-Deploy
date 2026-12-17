@@ -1604,7 +1604,7 @@ export async function groundAnswer(
     : isProcedure && evidence.length > 1
       ? 4500
       : expandedWindow
-        ? 3500
+        ? 2400
         : undefined;
   for (const source of evidence.slice(0, maxChunks)) {
     const window = focusedEvidenceText(source, contextQuestion, focusLimit)

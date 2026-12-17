@@ -70,6 +70,25 @@ export function campusAnswer(question: string, history: CampusTurn[] = []): Answ
   if (!matches.length && /\bnguyen van linh\b/.test(q) && !/\b\d+\b/.test(q))
     return { status:"clarification", reason:"ambiguous_campus", webStatus:"not_needed", retrieval:[], citations:[],
       content:"Bạn muốn tìm cơ sở 254 hay 137 Nguyễn Văn Linh? Bạn cho mình số nhà để chỉ đúng địa điểm nhé." };
+  const asksAllCampuses = !matches.length
+    && /\b(?:dtu|duy tan)\b/.test(q)
+    && /\b(?:co nhung|cac|danh sach|toan bo|nhung|bao nhieu)\s+(?:co so|tru so)\b/.test(q)
+    && !/\b(?:lich hoc|lich thi|hoc phi|phong thi|bai thi|dang ky|tot nghiep|nhiem vu|quy dinh|bao luu)\b/.test(q);
+  if (asksAllCampuses) {
+    const lines = campuses.map((item, idx) => `- **${item.label}**: ${item.address} [${idx === 0 || idx === 3 ? 3 : idx === 1 || idx === 2 ? 2 : 1}] — Chỉ đường: ${maps(item.address)}`);
+    return {
+      status: "answered",
+      reason: "official_campus_directory",
+      webStatus: "not_needed",
+      retrieval: [],
+      content: `Các cơ sở đào tạo và địa điểm làm việc chính của Đại học Duy Tân (DTU) tại Đà Nẵng đã công bố trên cổng thông tin chính thức và Đề án tuyển sinh năm 2026 gồm:\n\n${lines.join("\n")}\n\nLưu ý: Cơ sở 254 Nguyễn Văn Linh và 209 Phan Thanh là cùng cụm cơ sở có khối nhà nối liền [2]. Đề án tuyển sinh năm 2026 ghi nhận DTU có tổng cộng 08 cơ sở/địa điểm đào tạo [3]; nếu cần xác nhận tòa nhà hoặc phòng học cụ thể, bạn có thể liên hệ tổng đài DTU: 0236 365 0403 hoặc 0236 382 7111 [1].`,
+      citations: [
+        { id: "1", chunkId: `web:${contact}`, documentId: "web", revisionId: "web", title: "Thông tin liên hệ và trụ sở Đại học Duy Tân", version: 1, page: 1, pageEnd: 1, section: "Liên hệ", quote: "03 Quang Trung & Ban Đào tạo K7/25 Quang Trung, Đà Nẵng; Tổng đài: 0236 365 0403 / 0236 382 7111", scope: "Thông tin công khai DTU", url: contact, sourceTier: "official" },
+        { id: "2", chunkId: `web:${linkedCampus}`, documentId: "web", revisionId: "web", title: "Cơ sở 1: 254 Nguyễn Văn Linh – 209 Phan Thanh, Đà Nẵng", version: 1, page: 1, pageEnd: 1, section: "Cơ sở đào tạo", quote: "Cơ sở 254 Nguyễn Văn Linh & 209 Phan Thanh, quận Thanh Khê, Đà Nẵng", scope: "Thông tin công khai DTU", url: linkedCampus, sourceTier: "official" },
+        { id: "3", chunkId: `web:${proposal}`, documentId: "web", revisionId: "web", title: "Đề án tuyển sinh thạc sĩ năm 2026 — địa chỉ các cơ sở DTU", version: 1, page: 1, pageEnd: 1, section: "Địa chỉ các cơ sở DTU", quote: "120 Hoàng Minh Thảo (Hòa Khánh Nam), 137 Nguyễn Văn Linh và hệ thống cơ sở đào tạo DTU tại Đà Nẵng", scope: "Đề án tuyển sinh năm 2026", url: proposal, sourceTier: "official" },
+      ],
+    };
+  }
   if (matches.length !== 1) return null;
   const c = matches[0];
   const source2 = c.phoneSource || contact;

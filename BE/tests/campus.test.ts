@@ -94,3 +94,13 @@ test("mỗi cơ sở có địa chỉ rõ đều có bản đồ đúng điểm 
   }
   assert.equal(campusAnswer("lịch học cơ sở Hòa Khánh"), null);
 });
+
+test("hỏi danh sách các cơ sở đào tạo DTU trả đầy đủ địa chỉ chính thức kèm bản đồ", () => {
+  const answer = campusAnswer("Đại học Duy Tân có những cơ sở đào tạo nào và địa chỉ ở đâu?");
+  assert.equal(answer?.status, "answered");
+  assert.match(answer!.content, /254 Nguyễn Văn Linh/);
+  assert.match(answer!.content, /03 Quang Trung/);
+  assert.match(answer!.content, /120 Hoàng Minh Thảo/);
+  assert.equal(answer!.citations.length, 3);
+  assert.equal(campusAnswer("Quy định học phí các cơ sở DTU như thế nào?"), null);
+});

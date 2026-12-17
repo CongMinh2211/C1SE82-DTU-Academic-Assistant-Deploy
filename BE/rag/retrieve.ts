@@ -236,6 +236,7 @@ export function expand(question: string) {
     [/\b(?:mien thi|mien khao sat|ielts|toeic|vstep|mos|ic3|chuan dau ra)\b/g, "mien khao sat chuan dau ra ngoai ngu tin hoc ke hoach tot nghiep"],
     [/\b(?:xep loai (?:bang )?tot nghiep|ha (?:mot )?(?:bac|muc) xep loai)\b/g, "quy che dao tao quy dinh 3197 thong tu 56 xep loai tot nghiep ha muc"],
     [/\b(?:chuyen truong|chuyen nganh)\b/g, "don xin chuyen truong chuyen nganh mau 7.1 mau 7.2 quy che dao tao"],
+    [/\b(?:bao luu|tam dung hoc|nghi hoc tam thoi)\b/g, "bao luu nghi hoc tam thoi bao luu ket qua hoc tap quy dinh 3197 thong tu 56"],
   ];
   return (
     text +
