@@ -1,4 +1,5 @@
 // Mục đích file: Nhận câu hỏi, xử lý nhập liệu và gửi yêu cầu từ khung chat.
+import { useEffect } from "react";
 import { useApp } from "@/components/app-provider";
 import { studentCopy } from "@/lib/student-copy";
 import { Button } from "@/components/ui";
@@ -19,6 +20,23 @@ export function ChatComposer({
 > & { voiceMode?: boolean }) {
   const { language } = useApp();
   const copy = studentCopy[language];
+  // Đồng bộ vị trí thanh nhập chat phía trên bàn phím ảo trên mobile (đặc biệt iOS Safari / WebView).
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!vv) return;
+    const updateOffset = () => {
+      const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty("--mobile-keyboard-offset", `${Math.round(offset)}px`);
+    };
+    updateOffset();
+    vv.addEventListener("resize", updateOffset);
+    vv.addEventListener("scroll", updateOffset);
+    return () => {
+      vv.removeEventListener("resize", updateOffset);
+      vv.removeEventListener("scroll", updateOffset);
+      document.documentElement.style.removeProperty("--mobile-keyboard-offset");
+    };
+  }, []);
   // Giao diện nhận nội dung; controller chịu trách nhiệm gọi API và quản lý trạng thái.
   return (
     <div className="composer-area">

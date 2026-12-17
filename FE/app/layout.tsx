@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { AppProvider } from "@/components/app-provider";
 import { pageSession } from "@/lib/server-api";
@@ -13,6 +13,12 @@ export const metadata: Metadata = {
   title: "DTU Academic Assistant",
   description:
     "Tra cứu quy định học vụ với nguồn tài liệu và lịch sử hội thoại dành cho sinh viên Duy Tân.",
+};
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
 };
 export default async function RootLayout({
   children,
