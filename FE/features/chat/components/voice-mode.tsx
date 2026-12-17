@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VoiceInput } from "@/components/voice-input";
 import type { Message } from "@/lib/contracts";
-import { matchingVoice, shouldAutoPlay, speechLanguage, speechText, splitSpeechChunks } from "@/lib/voice-playback";
+import { isVoiceLanguage, speechLanguages, type VoiceLanguage } from "@/lib/voice-language";
+import { matchingVoice, shouldAutoPlay, speechLanguage, speechLanguageLabel, speechText, splitSpeechChunks } from "@/lib/voice-playback";
 
 type SpeechRate = 0.9 | 1 | 1.15 | 1.3;
 const SPEECH_RATES: SpeechRate[] = [0.9, 1, 1.15, 1.3];
 const RATE_KEY = "dtu-voice-rate";
 const AUTO_PLAY_KEY = "dtu-voice-autoplay";
 const AUTO_SEND_KEY = "dtu-voice-autosend";
+const MIC_LANG_KEY = "dtu-voice-mic-lang";
 
 type Props = {
   answer?: Message;
@@ -32,11 +34,16 @@ export function VoiceMode({ answer, language, enabled, onEnabledChange, requestI
   const [rate, setRate] = useState<SpeechRate>(1);
   const [autoPlay, setAutoPlay] = useState(true);
   const [autoSend, setAutoSend] = useState(false);
+  const [micLang, setMicLang] = useState<VoiceLanguage>("auto");
 
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
   const playback = useRef(0);
   const rateRef = useRef<SpeechRate>(1);
-  const text = answer && answer.status !== "error" && answer.status !== "processing" ? speechText(answer.content) : "";
+  const currentChunkRef = useRef(0);
+  const speakFromRef = useRef<((startIndex: number) => void) | null>(null);
+  const hasAnswer = Boolean(answer && answer.status !== "error" && answer.status !== "processing");
+  const targetLang = hasAnswer && answer ? speechLanguage(answer.content, language) : null;
+  const text = hasAnswer && answer ? speechText(answer.content, targetLang ?? undefined) : "";
 
   useEffect(() => {
     try {
@@ -49,13 +56,27 @@ export function VoiceMode({ answer, language, enabled, onEnabledChange, requestI
       if (savedAutoPlay === "false") setAutoPlay(false);
       const savedAutoSend = localStorage.getItem(AUTO_SEND_KEY);
       if (savedAutoSend === "true") setAutoSend(true);
+      const savedMicLang = localStorage.getItem(MIC_LANG_KEY);
+      if (isVoiceLanguage(savedMicLang)) setMicLang(savedMicLang);
     } catch {}
   }, []);
+
+  useEffect(() => {
+    setNotice("");
+  }, [answer?.id]);
+
+  function updateMicLang(next: VoiceLanguage) {
+    setMicLang(next);
+    try { localStorage.setItem(MIC_LANG_KEY, next); } catch {}
+  }
 
   function updateRate(next: SpeechRate) {
     setRate(next);
     rateRef.current = next;
     try { localStorage.setItem(RATE_KEY, String(next)); } catch {}
+    if (reading && !paused && speakFromRef.current) {
+      speakFromRef.current(currentChunkRef.current);
+    }
   }
 
   function updateAutoPlay(next: boolean) {
@@ -98,7 +119,8 @@ export function VoiceMode({ answer, language, enabled, onEnabledChange, requestI
     setReading(true);
     setPaused(false);
     setNotice("Đang chuẩn bị giọng đọc…");
-    const targetLanguage = speechLanguage(text, language);
+    const targetLanguage = targetLang ?? speechLanguage(text, language);
+    const langLabel = speechLanguageLabel(targetLanguage);
     if (!matchingVoice(synth.getVoices(), targetLanguage)) {
       await new Promise<void>((resolve) => {
         const done = () => { window.clearTimeout(timer); synth.removeEventListener("voiceschanged", changed); resolve(); };
@@ -112,7 +134,7 @@ export function VoiceMode({ answer, language, enabled, onEnabledChange, requestI
     if (!voice) {
       setReading(false);
       setPaused(false);
-      setNotice(`Thiết bị chưa có giọng đọc ${targetLanguage}. Hãy thêm giọng ngôn ngữ này trong cài đặt thiết bị hoặc thử trình duyệt khác.`);
+      setNotice(`Thiết bị chưa có giọng đọc ${langLabel} (${targetLanguage}). Hãy thêm giọng ngôn ngữ này trong cài đặt thiết bị hoặc thử trình duyệt khác.`);
       return;
     }
 
@@ -123,32 +145,38 @@ export function VoiceMode({ answer, language, enabled, onEnabledChange, requestI
       return;
     }
 
-    const speakChunk = (index: number) => {
-      if (playback.current !== attempt) return;
+    const speakChunk = (index: number, runId: number) => {
+      if (playback.current !== runId) return;
       if (index >= chunks.length) {
         utterance.current = null;
+        speakFromRef.current = null;
+        currentChunkRef.current = 0;
         setReading(false);
         setPaused(false);
-        setNotice("Đã đọc xong. Nhấn Bắt đầu nói để hỏi tiếp.");
+        setNotice(`Đã đọc xong (${langLabel}). Nhấn Bắt đầu nói để hỏi tiếp.`);
         return;
       }
+      currentChunkRef.current = index;
       const current = new SpeechSynthesisUtterance(chunks[index]);
       current.lang = targetLanguage;
       current.voice = voice;
       current.rate = rateRef.current;
       utterance.current = current;
       current.onstart = () => {
-        if (playback.current !== attempt) return;
-        setNotice(chunks.length > 1 ? `Đang đọc (${index + 1}/${chunks.length})…` : "Đang đọc câu trả lời.");
+        if (playback.current !== runId) return;
+        setNotice(chunks.length > 1
+          ? `Đang đọc ${langLabel} (${index + 1}/${chunks.length}) · ${rateRef.current}x…`
+          : `Đang đọc ${langLabel} · ${rateRef.current}x.`);
       };
       current.onend = () => {
-        if (playback.current !== attempt) return;
+        if (playback.current !== runId) return;
         utterance.current = null;
-        speakChunk(index + 1);
+        speakChunk(index + 1, runId);
       };
       current.onerror = (event) => {
-        if (playback.current !== attempt || event.error === "interrupted" || event.error === "canceled") return;
+        if (playback.current !== runId || event.error === "interrupted" || event.error === "canceled") return;
         utterance.current = null;
+        speakFromRef.current = null;
         setReading(false);
         setPaused(false);
         setNotice("Trình duyệt chưa phát được âm thanh. Nhấn Nghe câu trả lời để thử lại.");
@@ -156,8 +184,16 @@ export function VoiceMode({ answer, language, enabled, onEnabledChange, requestI
       synth.speak(current);
     };
 
-    speakChunk(0);
-  }, [cancel, text, language]);
+    speakFromRef.current = (startIndex: number) => {
+      cancel();
+      const nextRun = playback.current;
+      setReading(true);
+      setPaused(false);
+      speakChunk(startIndex, nextRun);
+    };
+
+    speakChunk(0, attempt);
+  }, [cancel, text, targetLang, language]);
 
   function togglePlayback() {
     const synth = window.speechSynthesis;
@@ -222,7 +258,19 @@ export function VoiceMode({ answer, language, enabled, onEnabledChange, requestI
     </button>
     {enabled && <div className="voice-mode-content">
       <div className="voice-mode-controls">
-        <VoiceInput showLabel value={draft} onChange={onDraftChange} disabled={busy} onStart={stopReading} onCaptureChange={setCapturing} onComplete={handleVoiceComplete} />
+        <VoiceInput showLabel micLanguage={micLang} value={draft} onChange={onDraftChange} disabled={busy} onStart={stopReading} onCaptureChange={setCapturing} onComplete={handleVoiceComplete} />
+        <select
+          className="voice-lang-select"
+          aria-label="Ngôn ngữ nhận diện micro"
+          value={micLang}
+          disabled={busy || capturing}
+          onChange={(e) => updateMicLang(e.target.value as VoiceLanguage)}
+        >
+          <option value="auto">Mic: Tự động (Đa ngôn ngữ)</option>
+          {(Object.entries(speechLanguages) as [keyof typeof speechLanguages, (typeof speechLanguages)[keyof typeof speechLanguages]][]).map(([code, meta]) => (
+            <option key={code} value={code}>Mic: {meta.label}</option>
+          ))}
+        </select>
         <div className="voice-mode-actions">
           <button type="button" disabled={(!reading && (!text || busy || capturing))} onClick={togglePlayback}>
             {!reading ? "▶ Nghe câu trả lời" : paused ? "▶ Tiếp tục" : "⏸ Tạm dừng"}

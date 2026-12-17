@@ -366,12 +366,25 @@ export const getResource = async (request: Request) => {
     if (path[1] === "jobs") {
       const { recoverQueuedJobs } = await import("@/server/cloud-index");
       await recoverQueuedJobs();
-      const status = new URL(request.url).searchParams.get("status") || "";
+      const params = new URL(request.url).searchParams;
+      const status = params.get("status") || "";
+      const query = (params.get("q") || "").trim().slice(0, 200);
       if (status && !["queued", "running", "failed", "done"].includes(status))
         throw new HttpError(400, "Trạng thái tác vụ không hợp lệ.");
+      const where: string[] = [];
+      const args: string[] = [];
+      if (status) {
+        where.push("j.status=?");
+        args.push(status);
+      }
+      if (query) {
+        const pattern = `%${query.toLowerCase()}%`;
+        where.push("(LOWER(d.title) LIKE ? OR LOWER(r.title_snapshot) LIKE ? OR LOWER(COALESCE(d.original_name,'')) LIKE ? OR LOWER(j.stage) LIKE ? OR LOWER(COALESCE(j.error,'')) LIKE ? OR LOWER(j.revision_id) LIKE ?)");
+        args.push(pattern, pattern, pattern, pattern, pattern, pattern);
+      }
       return await rows(
-        `SELECT j.*,d.id document_id,d.title document_title,r.title_snapshot title,d.active_revision,r.version,r.status revision_status FROM jobs j JOIN revisions r ON r.id=j.revision_id JOIN documents d ON d.id=r.document_id WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM jobs newer WHERE newer.revision_id=j.revision_id AND (newer.created_at>j.created_at OR (newer.created_at=j.created_at AND newer.id>j.id))) ${status ? "AND j.status=?" : ""} ORDER BY j.created_at DESC,j.id DESC LIMIT 100`,
-        ...(status ? [status] : []),
+        `SELECT j.*,d.id document_id,d.title document_title,r.title_snapshot title,d.original_name,d.active_revision,r.version,r.status revision_status FROM jobs j JOIN revisions r ON r.id=j.revision_id JOIN documents d ON d.id=r.document_id WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM jobs newer WHERE newer.revision_id=j.revision_id AND (newer.created_at>j.created_at OR (newer.created_at=j.created_at AND newer.id>j.id))) ${where.length ? "AND " + where.join(" AND ") : ""} ORDER BY j.created_at DESC,j.id DESC LIMIT 100`,
+        ...args,
       );
     }
     if (path[1] === "ai-quality") {

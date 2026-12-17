@@ -38,3 +38,47 @@ test("chỉ đọc lượt voice mới đã hoàn tất, không phát lại lị
   assert.equal(shouldAutoPlay(true,false,"new","new","processing"),false);
   assert.equal(shouldAutoPlay(false,false,"new","new","answered"),false);
 });
+
+test("nhận diện chuẩn 5 ngôn ngữ đọc kể cả khi chứa tên ngành/tài liệu tiếng Việt", () => {
+  assert.equal(
+    speechLanguage("등록금 학년도 2026-2027 (K30): K30 · Công nghệ Phần mềm (102): 17.600.000 VND/학기 [1].", "vi"),
+    "ko-KR",
+  );
+  assert.equal(
+    speechLanguage("学费 CMU 学年 2026-2027 (K29): K29 · Công nghệ Phần mềm chuẩn CMU (102(CMU)): 17.600.000 越南盾/学期 [1].", "vi"),
+    "zh-CN",
+  );
+  assert.equal(
+    speechLanguage("Tuition CMU academic year 2026-2027 (K29): K29 · Công nghệ Phần mềm chuẩn CMU (102(CMU)): 17.600.000 VND/semester, 1.100.000 VND/credit [1].", "vi"),
+    "en-US",
+  );
+  assert.equal(
+    speechLanguage("Open the myDTU portal and sign in. Under “Học tập” (Study), open “Chương trình học” (Program of Study) to register for courses [1].", "vi"),
+    "en-US",
+  );
+  assert.equal(
+    speechLanguage("ट्यूशन फीस CMU शैक्षणिक वर्ष 2026-2027 (K29): K29 · Công nghệ Phần mềm chuẩn CMU [1].", "vi"),
+    "hi-IN",
+  );
+});
+
+test("chuẩn hóa văn bản đọc tiếng Việt tự nhiên cho học phí, ngày, viết tắt DTU và số điện thoại", () => {
+  const raw = "**Lịch GDQP-AN K29** (28/12/2026 – 23/01/2027) năm học 2026-2027:\n• Tiền ăn: 70.000đ/ngày, học phí 1.100.000 đồng/tín chỉ [1].\n• Liên hệ P.124 hoặc SĐT 0904 235 945 qua [Hồ sơ gốc](https://is.duytan.edu.vn/x).";
+  const spoken = speechText(raw, "vi-VN");
+  assert.match(spoken, /Giáo dục quốc phòng an ninh/);
+  assert.match(spoken, /từ ngày 28\/12\/2026 đến ngày 23\/01\/2027/);
+  assert.match(spoken, /2026 đến 2027/);
+  assert.match(spoken, /đồng mỗi ngày/);
+  assert.match(spoken, /đồng mỗi tín chỉ/);
+  assert.match(spoken, /phòng 124/);
+  assert.match(spoken, /Số điện thoại 0 9 0 4, 2 3 5, 9 4 5/);
+  assert.match(spoken, /Hồ sơ gốc/);
+  assert.doesNotMatch(spoken, /https?:|\[1\]|\*\*/);
+});
+
+test("chia đoạn đọc dài bằng tiếng Trung và Hindi theo dấu câu bản địa", () => {
+  const zh = "第一句介绍杜维新大学软件工程专业的学费标准和每学期收费细则。第二句说明学生可以通过学校门户系统查询具体的选课安排和截止时间。第三句提醒国际学生注意保留缴费凭证并核对个人学籍信息。";
+  const chunks = splitSpeechChunks(zh, 45);
+  assert.ok(chunks.length >= 3);
+  assert.ok(chunks.every((chunk) => chunk.length <= 45));
+});

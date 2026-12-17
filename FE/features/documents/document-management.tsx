@@ -13,6 +13,7 @@ import {
 import { useApp } from "@/components/app-provider";
 import { topics, ResourceState } from "@/components/live-shared";
 import {
+  Button,
   ButtonLink,
   Card,
   EmptyState,
@@ -32,12 +33,18 @@ export function DocumentManagement() {
     [topic, setTopic] = useState(""),
     [page, setPage] = useState(1),
     [busy, setBusy] = useState("");
-  // Tìm theo tên, tên file hoặc URL, đồng thời lọc trạng thái và chủ đề.
+  // Tìm theo tên, tên file hoặc URL (hỗ trợ cả có dấu và không dấu), đồng thời lọc trạng thái và chủ đề.
+  const normalizeText = (value: string) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[đĐ]/g, "d")
+      .toLowerCase();
+  const needle = normalizeText(search.trim());
   const filtered = (r.data || []).filter(
     (d) =>
-      `${d.title} ${d.original_name} ${d.source_url || ""}`
-        .toLocaleLowerCase("vi")
-        .includes(search.trim().toLocaleLowerCase("vi")) &&
+      (!needle ||
+        normalizeText(`${d.title} ${d.original_name} ${d.source_url || ""}`).includes(needle)) &&
       (!status || d.status === status) &&
       (!topic || d.topic === topic),
   );
@@ -105,8 +112,17 @@ export function DocumentManagement() {
         }
       />
       <Card>
-        <div className="filter-row admin-filter-row">
+        <form
+          className="filter-row admin-filter-row"
+          role="search"
+          aria-label="Tìm kiếm tài liệu"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setPage(1);
+          }}
+        >
           <SearchInput
+            aria-label="Tìm tên tài liệu, file hoặc URL"
             placeholder="Tìm tên tài liệu, file hoặc URL…"
             value={search}
             onChange={(e) => {
@@ -142,7 +158,24 @@ export function DocumentManagement() {
             <option value="running">Đang xử lý</option>
             <option value="failed">Lỗi xử lý</option>
           </Select>
-        </div>
+          <Button type="submit" variant="primary">
+            Tìm kiếm
+          </Button>
+          {(search || topic || status) && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setSearch("");
+                setTopic("");
+                setStatus("");
+                setPage(1);
+              }}
+            >
+              Xóa lọc
+            </Button>
+          )}
+        </form>
         <ResourceState {...r} retry={r.refresh} />
         <div className="table-scroll">
           <table>

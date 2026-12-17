@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { speechErrorMessage } from "@/lib/voice-errors";
 import { api } from "@/lib/api-client";
 import { appendVoiceTranscript, readVoiceTranscript } from "@/lib/voice-transcript";
-import { speechLanguages } from "@/lib/voice-language";
+import { speechLanguages, type VoiceLanguage } from "@/lib/voice-language";
 import { useApp } from "@/components/app-provider";
 
 type SpeechEvent = { results: Parameters<typeof readVoiceTranscript>[0] };
@@ -26,9 +26,9 @@ function canRecordAudio() {
   return typeof navigator.mediaDevices?.getUserMedia === "function" && typeof MediaRecorder !== "undefined";
 }
 
-export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptureChange, onComplete, showLabel = false }: {
+export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptureChange, onComplete, showLabel = false, micLanguage = "auto" }: {
   value: string; onChange: (value: string) => void; disabled?: boolean; onStart?: () => void;
-  onCaptureChange?: (active: boolean) => void; onComplete?: (fullText: string) => void; showLabel?: boolean;
+  onCaptureChange?: (active: boolean) => void; onComplete?: (fullText: string) => void; showLabel?: boolean; micLanguage?: VoiceLanguage;
 }) {
   const { language, answerLanguage } = useApp();
   const [listening, setListening] = useState(false);
@@ -146,9 +146,9 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
         transcription.current = controller;
         try {
           const data = new FormData();
-          const selected = answerLanguage === "auto" ? language : answerLanguage;
+          const serverLang: VoiceLanguage = micLanguage || "auto";
           data.append("audio", blob, "voice");
-          data.append("language", selected || "vi");
+          data.append("language", serverLang);
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(provider === "local" ? 95000 : 40000)]);
           const result = await api<{text:string}>("voice/transcribe",{method:"POST",body:data,signal});
           if (!alive.current || cancelled.current) return;
@@ -166,7 +166,11 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
           if (alive.current) setProcessing(false);
         }
       };
-      recording.start(); setProcessing(false); setListening(true); setMessage("Đang ghi âm… Nhấn mic để chuyển thành chữ (tối đa 45 giây).");
+      const serverLang: VoiceLanguage = micLanguage || "auto";
+      const recordingHint = serverLang === "auto"
+        ? "tự nhận diện đa ngôn ngữ"
+        : speechLanguages[serverLang].label;
+      recording.start(); setProcessing(false); setListening(true); setMessage(`Đang ghi âm (${recordingHint})… Nhấn mic để chuyển thành chữ (tối đa 45 giây).`);
       timer.current = setTimeout(() => { if (recording.state === "recording") recording.stop(); }, recordingLimit);
     } catch (error) {
       stream.current?.getTracks().forEach(track=>track.stop()); stream.current = null; recorder.current = null;
@@ -200,7 +204,9 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
       setMessage("Trình duyệt chưa hỗ trợ nhận diện giọng nói. Hãy thử Chrome hoặc Edge.");
       return;
     }
-    const selected = answerLanguage === "auto" ? language : answerLanguage;
+    const selected = micLanguage !== "auto"
+      ? micLanguage
+      : (answerLanguage !== "auto" ? answerLanguage : language);
     const recognition = new Recognition();
     recognition.lang = speechLanguages[selected].locale;
     recognition.continuous = true;
@@ -265,7 +271,7 @@ export function VoiceInput({ value, onChange, disabled = false, onStart, onCaptu
 
   const label = listening ? "Dừng nghe" : processing ? "Đang xử lý…" : !provider ? "Đang chuẩn bị…" : "Bắt đầu nói";
   return <div className="voice-input">
-    <button type="button" className={`voice-button${listening ? " is-listening" : ""}`} onClick={toggle} disabled={disabled || processing || !provider} aria-label={showLabel ? label : listening ? "Dừng nhận diện giọng nói" : "Nhập câu hỏi bằng giọng nói"} aria-pressed={listening} title={listening ? "Dừng nghe" : "Nhập bằng giọng nói"}>
+    <button type="button" className={`voice-button${listening ? " is-listening" : ""}`} onClick={toggle} disabled={disabled || processing || !provider} aria-label={showLabel ? label : listening ? "Dừng nhận diện giọng nói" : "Nhập câu hỏi bằng giọng nói đa ngôn ngữ"} aria-pressed={listening} title={listening ? "Dừng nghe" : "Nhập bằng giọng nói (đa ngôn ngữ)"}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg>
       {showLabel && <span>{label}</span>}
     </button>
