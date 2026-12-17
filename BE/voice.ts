@@ -34,7 +34,7 @@ export async function transcribeVoice(request:Request, fetcher:typeof fetch = fe
   // Kiểm tra nguồn gửi, phiên đăng nhập và giới hạn tần suất trước khi gọi dịch vụ ngoài.
   sameOrigin(request);
   const {user} = await session(request.headers);
-  await rateLimit(`voice:${user.id}`,20,60);
+  if (user.role !== "admin") await rateLimit(`voice:${user.id}`,20,60);
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new HttpError(503,"Dịch vụ nhận diện giọng nói chưa được cấu hình.");
   const contentType = request.headers.get("content-type") || "";

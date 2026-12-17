@@ -60,7 +60,7 @@ export const postResource = async (request: Request) => {
   if (path[0] === "voice" && path[1] === "transcribe") return transcribeVoice(request);
   sameOrigin(request);
   const { user } = await session(request.headers);
-  await rateLimit(`write:${user.id}`, 100, 60);
+  if (user.role !== "admin") await rateLimit(`write:${user.id}`, 100, 60);
   // Tạo liên kết cho hội thoại thuộc về tài khoản đang đăng nhập.
   if (path[0] === "conversations" && path[1] && path[2] === "share")
     return await createConversationShare(path[1], user.id);

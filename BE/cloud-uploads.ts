@@ -36,7 +36,7 @@ export async function createUpload(request: Request) {
   // Chỉ admin có phiên hợp lệ được xin quyền upload; áp dụng giới hạn tần suất.
   sameOrigin(request);
   const { user } = await session(request.headers, true);
-  await rateLimit(`upload:${user.id}`, 30, 3600);
+  if (user.role !== "admin") await rateLimit(`upload:${user.id}`, 30, 3600);
   const input = await jsonBody(request, metadata);
   input.url = uploadSourceUrl(input.url);
   // Chỉ cấp đường dẫn upload cho PDF hoặc TXT.
