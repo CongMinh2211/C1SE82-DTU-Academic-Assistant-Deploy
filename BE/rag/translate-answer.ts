@@ -103,7 +103,8 @@ export function alreadyInLanguage(text: string, target: AnswerLanguage): boolean
   const vietnamese = (sample.match(/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi) || []).length;
   if (target === "ko") {
     const hangul = (sample.match(/\p{Script=Hangul}/gu) || []).length;
-    return hangul >= 2 && vietnamese <= Math.max(10, Math.floor(hangul * 0.45));
+    const hasStrayHan = /\p{Script=Han}/u.test(sample);
+    return hangul >= 2 && !hasStrayHan && vietnamese <= Math.max(10, Math.floor(hangul * 0.45));
   }
   if (target === "zh") {
     const han = (sample.match(/\p{Script=Han}/gu) || []).length;

@@ -91,6 +91,12 @@ function topics(text: string): string[] {
     ["nvqs", /\b(?:nvqs|nghia vu quan su|tam hoan)\b/],
     ["discount", /\b(?:mien giam|giam hoc phi|ho tro hoc phi)\b/],
     ["grades", /\b(?:quy doi diem|diem hoc phan|thang diem [14]|quy (?:ra|sang) thang)\b/],
+    ["calendar", /\b(?:lich nghi|nghi tet|nghi le|nghi he|khung ke hoach|ke hoach hoc tap|lich khai giang|tet nguyen dan|academic calendar|holidays?)\b/],
+    ["gdqp", /\b(?:gdqp|giao duc quoc phong|(?:^|(?<!nghia vu ))quan su)\b/],
+    ["sakai", /\b(?:sakai|nop bai tap|turnitin)\b/],
+    ["library", /\b(?:thu vien|library|muon sach)\b/],
+    ["scholarship", /\b(?:hoc bong|scholarships?)\b/],
+    ["certificate", /\b(?:giay xac nhan|bang diem|nhan bang|cap bang|ban sao bang)\b/],
   ];
   return patterns.filter(([, pattern]) => pattern.test(q)).map(([name]) => name);
 }
@@ -155,8 +161,9 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
   // Tìm lượt hỏi học phí gần nhất của sinh viên làm điểm bắt đầu ghép ngữ cảnh.
   const anchor = history.findLastIndex((turn) => turn.role === "user" && tuitionQuestion(turn.content));
   if (anchor < 0) return null;
-  // Khi đã đổi chủ đề, lượt ngắn không được quay lại học phí trừ khi người dùng nhắc rõ.
-  if (history.slice(anchor + 1).some((turn) => turn.role === "user" && topics(turn.content).some((topic) => topic !== "tuition"))) return null;
+  // Khi đã đổi chủ đề, lượt ngắn không được quay lại học phí trừ khi người dùng nhắc rõ quay lại câu cũ.
+  const explicitReturn = /\b(?:quay lai|tro lai|cau dau|cau truoc|nhu cau dau|back to)\b/.test(normalize(question));
+  if (!explicitReturn && history.slice(anchor + 1).some((turn) => turn.role === "user" && topics(turn.content).some((topic) => topic !== "tuition"))) return null;
   // Lượt ngắn chỉ được nối khi có tín hiệu tiếp nối hoặc một chi tiết tra cứu cụ thể.
   const hasDetail = (text: string) => questionCohorts(text).length > 0 || questionMajorCodes(text).length > 0 || !!year(text) || !!majorName(text) || /\b(?:cmu|psu|pnu|csu|vjj|he chuan|chuong trinh chuan|dai tra|chuong trinh thuong|tien tien|quoc te|tre han|nop tre|dong tre|nop muon|dong muon|qua han|moi nhat|hien nay|hien tai|latest|current)\b/.test(normalize(text));
   const compact = question.trim().split(/\s+/).length <= 14;

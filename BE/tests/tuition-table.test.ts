@@ -113,6 +113,28 @@ test("multilingual current tuition (EN/KO/ZH/HI + translated phrasing) resolves 
   }
 });
 
+test("false-premise tuition amount is explicitly refuted while abrupt calendar shift is not hijacked by tuitionFollowUp", () => {
+  const today = "2026-12-18";
+  const scope = currentTuitionScope("Học phí ngành Công nghệ phần mềm K29 chuẩn CMU là 50 triệu một kỳ đúng không?", today);
+  assert.ok(scope);
+  const ans = currentTuitionTableAnswer(scope, corpus);
+  assert.ok(ans);
+  assert.match(ans.content, /Không đúng mức \*\*50\.000\.000 đồng\/học kỳ\*\*/);
+  assert.match(ans.content, /17\.600\.000 đồng\/học kỳ/);
+
+  const history = [
+    { role: "user" as const, content: "Học phí ngành Công nghệ phần mềm chuẩn CMU K29 là bao nhiêu?" },
+    { role: "assistant" as const, content: "17.600.000 đồng/học kỳ" },
+  ];
+  assert.equal(tuitionFollowUp("Còn lịch nghỉ Tết năm học 2026-2027 thì sao?", history), null);
+  const backToTuition = tuitionFollowUp("Quay lại câu đầu, nếu đổi sang K31 thì bao nhiêu?", [
+    ...history,
+    { role: "user" as const, content: "Còn lịch nghỉ Tết năm học 2026-2027 thì sao?" },
+    { role: "assistant" as const, content: "Lịch nghỉ Tết..." },
+  ]);
+  assert.ok(backToTuition && /K31/i.test(backToTuition) && /CMU/i.test(backToTuition), `got: ${backToTuition}`);
+});
+
 test("maximum registration uses the published semester fee across programmes and respects the topic and fee scope", () => {
   const today = "2026-12-14";
   const user = (content: string) => ({ role: "user" as const, content });

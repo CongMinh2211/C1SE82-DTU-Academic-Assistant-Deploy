@@ -202,3 +202,9 @@ test("resolveChatTargetLanguage detects non-Vietnamese user prompts even when sa
   assert.equal(resolveChatTargetLanguage("vi", "en", "What is the tuition fee for Software Engineering CMU K29?"), "vi");
   assert.equal(resolveChatTargetLanguage(undefined, "ko", "Học phí K30 bao nhiêu?"), "ko");
 });
+
+test("alreadyInLanguage('ko') rejects stray Han/Chinese characters leaked inside Korean text", async () => {
+  const { alreadyInLanguage } = await import("../rag/translate-answer");
+  assert.equal(alreadyInLanguage("형사责任追究 대상이 아니고 졸업 시험을 볼 수 있습니다.", "ko"), false);
+  assert.equal(alreadyInLanguage("형사 책임 추궁 대상이 아니고 졸업 시험을 볼 수 있습니다.", "ko"), true);
+});

@@ -270,15 +270,38 @@ function feeWords(value: string) {
     .replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+function parseClaimedAmount(q: string): { value: number; unit: "credit" | "semester" } | undefined {
+  if (!/\b(?:dung khong|phai khong|co phai|khang dinh|xac nhan|is it|correct|right)\b/.test(q)) return undefined;
+  const match = q.match(/\b(\d+(?:[.,]\d+)?)\s*(trieu|tr|nghin|ngan|dong|vnd)\b(?:\s*(?:\/|mot|1|moi)?\s*(hoc ky|hoc ki|ky|ki|hk|tin chi|tin))?/);
+  if (!match) return undefined;
+  const rawNum = match[1];
+  const scaleWord = match[2];
+  let value: number;
+  if (scaleWord === "trieu" || scaleWord === "tr") {
+    value = Math.round(Number(rawNum.replace(",", ".")) * 1_000_000);
+  } else if (scaleWord === "nghin" || scaleWord === "ngan") {
+    value = Math.round(Number(rawNum.replace(",", ".")) * 1_000);
+  } else {
+    value = Number(rawNum.replace(/[.,]/g, ""));
+  }
+  if (!Number.isFinite(value) || value <= 0) return undefined;
+  const unitWord = match[3] || "";
+  const unit: "credit" | "semester" = /tin/.test(unitWord) || (!unitWord && /\btin chi\b/.test(q) && !/\b(?:hoc ky|hoc ki|mot ky|moi ky|1 ky)\b/.test(q))
+    ? "credit"
+    : "semester";
+  return { value, unit };
+}
+
 export function currentTuitionScope(question: string, today: string) {
   if (today < "2026-08-21" || today >= "2027-08-01" || !tuitionQuestion(question) || questionMajorCodes(question).length) return null;
   const q = normalize(question);
   const period = q.match(/\b20\d{2}\s*[-–/]\s*20\d{2}\b/)?.[0]?.replace(/\s/g, "").replace(/[–/]/g, "-");
   if ((period && period !== referencePeriod) || (!period && /\b20\d{2}\b/.test(q))) return null;
+  const claimedAmount = parseClaimedAmount(q);
   const cleaned = q
     .replace(/\bhoc phi\s+dang ky(?:\s+nhap hoc)?\b/g, "hoc phi")
     .replace(/\bnam\s+(?=20\d{2}\s*[-–/]\s*20\d{2}\b)/g, "")
-    .replace(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|nghin|ngan|dong|vnd)\b(?:\s*\/?\s*(?:hoc ky|hoc ki|ky|ki|hk|tin chi))?/g, " ")
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|nghin|ngan|dong|vnd)\b(?:\s*(?:\/|mot|1|moi)?\s*(?:hoc ky|hoc ki|ky|ki|hk|tin chi))?/g, " ")
     .replace(/\b(?:dong|mat|ton)\s+bao nhieu(?: tien)?\b/g, " ")
     .replace(/\b(?:2026\s*[-–/]\s*2027|chuyen nganh|nganh|chuong trinh|chuan|cua|dtu|duy tan|university|nam hoc nay|nam hoc|moi nhat|hien nay|hien tai|muc|moi hoc ky|moi ky|mot hoc ky|mot ky|hoc ky|hoc ki|moi tin chi|mot tin chi|theo tin chi|tung khoa|bao nhieu(?: tien)?|the nao|la|hay|khang dinh|xac nhan|giup|dung khong|phai khong|co phai|xin hoi|xin|vui long|lam on|cho biet|tan sinh vien|sinh vien|sv|dai hoc|nam thu (?:nhat|hai|ba|tu)|nam (?:nhat|hai|ba|tu|[1-4])|nhap hoc|trinh do|chinh quy|freshman|first year|undergraduate|students?|please|tell me)\b/g, " ");
   if (/\b(?:han|nop|dong|mien|giam|hoc bong|hoan|bao luu|bao hiem|phat|tre|truoc|qua han|viet|soan|email|dang ky|co so|tinh|tong|web|website|tim tren|hoac|so sanh)\b/.test(cleaned)) return null;
@@ -288,7 +311,7 @@ export function currentTuitionScope(question: string, today: string) {
   const rawDetailSource = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Devanagari}]/u.test(question) ? question : cleaned;
   const detail = feeWords(rawDetailSource)
     .replace(/\b(?:hoc phi|tuition|fee|fees|cost|price|how|much|what|is|are|the|for|of|at|in|per|semester|credit|credits|program|programme|major|cohort|dtu|duy tan|university|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|nhi|nha|thi|duoc|khong|xin|nam|nhat|hai|ba|tu|sinh|vien|dai|hoc)\b/g, " ").replace(/\s+/g, " ").trim();
-  return { period: referencePeriod, cohort: cohorts[0], programme, detail, code: undefined as string | undefined };
+  return { period: referencePeriod, cohort: cohorts[0], programme, detail, code: undefined as string | undefined, claimedAmount };
 }
 
 export function currentTuitionTableAnswer(
@@ -440,7 +463,31 @@ export function currentTuitionTableAnswer(
           items.map(item => "K" + item.cohort).sort().join(", ") + ") " + refs + ".";
       });
     }
-    return heading + (bySection.length ? l.sectionIntro : "") + "\n\n" + body.join("\n") + (scope.cohort ? "" :
+    let premiseNote = "";
+    if (scope.claimedAmount && ordered.length === 1) {
+      const targetRow = ordered[0];
+      const actual = scope.claimedAmount.unit === "credit" ? targetRow.credit : targetRow.semester;
+      const unitLabel = scope.claimedAmount.unit === "credit" ? l.perCredit : l.perSemester;
+      const matched = scope.claimedAmount.value === actual;
+      const claimedFmt = format(scope.claimedAmount.value);
+      const notes: Record<keyof typeof currentLabels, string> = matched
+        ? {
+            vi: `Đúng, mức công bố là **${claimedFmt} ${unitLabel}**.\n\n`,
+            en: `Yes, the published rate is **${claimedFmt} ${unitLabel}**.\n\n`,
+            ko: `맞습니다. 공시된 금액은 **${claimedFmt} ${unitLabel}**입니다.\n\n`,
+            zh: `是的，官方公布标准为 **${claimedFmt} ${unitLabel}**。\n\n`,
+            hi: `हाँ, प्रकाशित दर **${claimedFmt} ${unitLabel}** है।\n\n`,
+          }
+        : {
+            vi: `Không đúng mức **${claimedFmt} ${unitLabel}** như bạn nêu. Theo bảng học phí chính thức:\n\n`,
+            en: `That is not **${claimedFmt} ${unitLabel}**. According to the published tuition table:\n\n`,
+            ko: `문의하신 **${claimedFmt} ${unitLabel}**가 아닙니다. 공식 등록금 표 기준은 다음과 같습니다:\n\n`,
+            zh: `并非您提到的 **${claimedFmt} ${unitLabel}**。根据官方学费表：\n\n`,
+            hi: `यह **${claimedFmt} ${unitLabel}** नहीं है। आधिकारिक शुल्क तालिका के अनुसार:\n\n`,
+          };
+      premiseNote = notes[lang];
+    }
+    return premiseNote + heading + (bySection.length ? l.sectionIntro : "") + "\n\n" + body.join("\n") + (scope.cohort ? "" :
       scope.detail ? l.askCohort : l.askMajor);
   };
   const viContent = renderCurrent("vi");
