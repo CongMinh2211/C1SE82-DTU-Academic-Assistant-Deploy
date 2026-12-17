@@ -95,14 +95,15 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
   );
   const gapPhraseRe = /\b(?:(?:khong|chua) (?:neu|de cap|ghi ro|quy dinh ro|cong bo)|chua (?:xac minh|xac nhan|xac dinh|co thong tin|tim thay)|(?:does not|doesn't) (?:state|specify|mention)|not (?:specified|stated|verified)|could not (?:find|verify|confirm))\b/;
   const isDeflectingGap = (claimNorm: string) => {
-    if (/\b(?:lien he|hoi (?:them|lai|don vi|khoa|ban|phong)|contact)\b/.test(claimNorm)) return true;
     const substantive = claimNorm
       .split(/[.;]+/)
       .map(part => part.trim())
       .filter(part => part && !gapPhraseRe.test(part))
       .join(" ")
       .trim();
-    return substantive.length < 25 && draft.claims.every(item => gapPhraseRe.test(normalize(item.text)));
+    const allClaimsAreGaps = draft.claims.every(item => gapPhraseRe.test(normalize(item.text)));
+    if (/\b(?:lien he|hoi (?:them|lai|don vi|khoa|ban|phong)|contact)\b/.test(claimNorm) && allClaimsAreGaps) return true;
+    return substantive.length < 25 && allClaimsAreGaps;
   };
   // Kiểm tra riêng từng khẳng định để tránh một nguồn duy nhất che mất ý không có căn cứ.
   draft.claims.forEach((claim, index) => {

@@ -1044,6 +1044,14 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         .slice(0, 4)
         .map((item) => item.idx);
       const pickedIndexes = new Set<number>(topRelevantIndexes);
+      // Nếu đã chọn trang p-1 và p+1 (hoặc một trang trọng tâm của quy chế), kéo thêm trang kế cận để không đứt điều khoản nối trang (VD: trang 29–30–31).
+      for (const idx of [...topRelevantIndexes]) {
+        const p = groups[idx]?.lead.page;
+        if (typeof p === "number") {
+          const nextIdx = groups.findIndex((g, j) => j > idx && g.lead.page === p + 1);
+          if (nextIdx >= 0 && pickedIndexes.size < 8) pickedIndexes.add(nextIdx);
+        }
+      }
       if (groups.length <= 12) {
         groups.forEach((_, idx) => pickedIndexes.add(idx));
       } else {
