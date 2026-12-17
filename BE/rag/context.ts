@@ -97,6 +97,15 @@ function topics(text: string): string[] {
     ["library", /\b(?:thu vien|library|muon sach)\b/],
     ["scholarship", /\b(?:hoc bong|scholarships?)\b/],
     ["certificate", /\b(?:giay xac nhan|bang diem|nhan bang|cap bang|ban sao bang)\b/],
+    ["advisor", /\b(?:co van hoc tap|cvht|advisor|adviser)\b/],
+    ["conduct", /\b(?:diem ren luyen|ren luyen|cong tac sinh vien)\b/],
+    ["loan", /\b(?:vay von|tin dung sinh vien)\b/],
+    ["residence", /\b(?:ngoai tru|tam tru|ky tuc xa|ktx)\b/],
+    ["zoom", /\b(?:zoom|hoc truc tuyen|phong hop truc tuyen)\b/],
+    ["campus", /\b(?:co so dao tao|dia chi co so|tru so|chi duong)\b/],
+    ["handbook", /\b(?:so tay hoc phan|so tay sinh vien)\b/],
+    ["internship", /\b(?:thuc tap|khoa luan|do an tot nghiep)\b/],
+    ["account", /\b(?:mat khau|quen mat khau|the sinh vien|email sinh vien)\b/],
   ];
   return patterns.filter(([, pattern]) => pattern.test(q)).map(([name]) => name);
 }
@@ -158,6 +167,20 @@ function majorName(text: string): string | undefined {
 // Xây lại câu hỏi từ những thông tin sinh viên tự cung cấp, không sao chép số tiền từ câu trả lời AI.
 export function tuitionFollowUp(question: string, history: Turn[]) {
   if (topics(question).some((topic) => topic !== "tuition")) return null;
+  // Chống cướp luồng học phí cho mọi câu hỏi tiếp nối không nhắc học phí nhưng nêu chủ đề mới chưa liệt kê trong topics().
+  if (!tuitionQuestion(question)) {
+    const qNorm = normalize(question);
+    const stripped = qNorm
+      .replace(/\b20\d{2}\s*[-–/]\s*20\d{2}\b/g, " ")
+      .replace(/\b20\d{2}\b/g, " ")
+      .replace(/\bk\s*\d{2}\b/g, " ")
+      .replace(/\b\d{3}(?:\s*\(\s*(?:cmu|psu|pnu|csu|vjj|hp)\s*\))?\b/g, " ")
+      .replace(/\b(?:digital marketing|marketing|cong nghe thong tin|cong nghe phan mem|an toan thong tin|khoa hoc may tinh|ke toan|kiem toan|quan tri kinh doanh|he thong thong tin quan ly|software engineering|computer science|cybersecurity)\b/g, " ")
+      .replace(/\b(?:con|vay|the|thi|sao|nhu|bao|nhieu|khong|ko|k|phai|chu|nhung|ma|nham|quay|lai|tro|cau|dau|truoc|so|voi|hay|va|cua|khoa|nganh|chuyen|ma|code|nam|hoc|ky|ki|tin|chi|chuong|trinh|chuan|he|thuong|dai|tra|tien|tien|quoc|te|cmu|psu|pnu|csu|vjj|hp|tre|muon|qua|han|nop|dong|moi|nhat|hien|nay|tai|la|o|a|nhe|nha|giup|toi|minh|em|ban|cho|hoi|biet|them|xem|tra|cuu|muc|gia|phi|tinh|tong|what|about|how|much|and|for|the|in|instead|same|back|to|not|latest|current|year|major|cohort|please)\b/g, " ")
+      .trim();
+    const residual = stripped.split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
+    if (residual.length >= 2) return null;
+  }
   // Tìm lượt hỏi học phí gần nhất của sinh viên làm điểm bắt đầu ghép ngữ cảnh.
   const anchor = history.findLastIndex((turn) => turn.role === "user" && tuitionQuestion(turn.content));
   if (anchor < 0) return null;

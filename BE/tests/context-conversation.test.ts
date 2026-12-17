@@ -390,3 +390,26 @@ test("explicit official source searches are distinct from asking for prior citat
   assert.equal(asksForWebEvidence("nguồn đâu?"), false);
   assert.equal(asksForWebEvidence("cho em câu trả lời có nguồn"), false);
 });
+
+test("tuitionFollowUp never hijacks unrelated non-tuition follow-ups containing 'còn ... thì sao' or a year/cohort", () => {
+  const tuitionHistory = [
+    { role: "user" as const, content: "Học phí ngành Công nghệ phần mềm chuẩn CMU K29 năm học 2026-2027 là bao nhiêu?" },
+    { role: "assistant" as const, content: "Khóa K29 mã 102(CMU): 17.600.000 đồng/học kỳ." },
+  ];
+  // Legitimate tuition follow-ups continue working
+  assert.match(tuitionFollowUp("K30 thì sao?", tuitionHistory) || "", /K30/);
+  assert.match(tuitionFollowUp("Còn mã 102 hệ thường thì sao?", tuitionHistory) || "", /hệ chuẩn/);
+  assert.match(tuitionFollowUp("Nhầm, mình hỏi hệ thường chứ không phải CMU", tuitionHistory) || "", /hệ chuẩn/);
+  // Unrelated non-tuition follow-ups must NEVER be hijacked into structured_tuition
+  for (const offTopic of [
+    "Còn lịch nghỉ Tết năm học 2026-2027 thì sao?",
+    "Còn thủ tục vay vốn tín dụng sinh viên năm học 2026-2027 thì sao?",
+    "Còn điểm rèn luyện K29 thì sao?",
+    "Còn cố vấn học tập năm 2018 thì sao?",
+    "Còn khai báo ngoại trú 2026-2027 thì sao?",
+    "Còn mượn sách thư viện K29 thì sao?",
+    "Còn câu lạc bộ sinh viên năm 2026-2027 thì sao?",
+  ]) {
+    assert.equal(tuitionFollowUp(offTopic, tuitionHistory), null, offTopic);
+  }
+});

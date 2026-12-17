@@ -235,7 +235,7 @@ export function expand(question: string) {
     [/\b(?:xoa diem f|hoc lai|cai thien diem|diem f)\b/g, "hoc lai cai thien diem quy dinh 3197 tinh diem lan hoc cuoi cung"],
     [/\b(?:mien thi|mien khao sat|ielts|toeic|vstep|mos|ic3|chuan dau ra)\b/g, "mien khao sat chuan dau ra ngoai ngu tin hoc ke hoach tot nghiep"],
     [/\b(?:xep loai (?:bang )?tot nghiep|ha (?:mot )?(?:bac|muc) xep loai)\b/g, "quy che dao tao quy dinh 3197 thong tu 56 xep loai tot nghiep ha muc"],
-    [/\b(?:chuyen truong|chuyen nganh)\b/g, "don xin chuyen truong chuyen nganh mau 7.1 mau 7.2 quy che dao tao"],
+    [/\b(?:chuyen truong|chuyen nganh)\b/g, "chuyen nganh chuyen truong chuyen chuong trinh quy dinh 3197 dao tao dai hoc don de nghi don xin mau don mau 7.1 mau 7.2"],
     [/\b(?:bao luu|tam dung hoc|nghi hoc tam thoi)\b/g, "bao luu nghi hoc tam thoi bao luu ket qua hoc tap quy dinh 3197 thong tu 56"],
   ];
   return (
@@ -1037,20 +1037,44 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         }
         groups.push({ lead: chunk, pageEnd: chunk.page_end, text: chunk.text });
       }
-      const groupRelevance = groups.map((g) => webRelevance(g.text + " " + g.lead.section, query));
+      const titleStop = new Set(["cua", "tai", "theo", "nam", "cac", "nhung", "cho", "sinh", "vien", "dai", "hoc", "duy", "tan", "dtu", "truong", "quy", "dinh", "thong", "bao", "huong", "dan", "thu", "tuc", "dieu", "kien", "mau", "don", "la", "gi", "nao", "nhu", "the", "sao", "can", "dung", "nop", "va", "hay", "hoac", "voi", "ve"]);
+      const nonTitleTerms = [...new Set(searchTerms(query).filter((t) => t.length >= 2 && !titleNorm.includes(t) && !titleStop.has(t)))];
+      const groupRelevance = groups.map((g) => {
+        const base = webRelevance(g.text + " " + g.lead.section, query);
+        if (!nonTitleTerms.length) return base;
+        const textNorm = normalizeText(g.text);
+        const secNorm = normalizeText(g.lead.section);
+        let bodyHits = 0;
+        let secHits = 0;
+        for (const term of nonTitleTerms) {
+          if (textNorm.includes(term)) bodyHits++;
+          if (secNorm.includes(term)) secHits++;
+        }
+        const articleHeadingBonus = bodyHits > 0 && /(?:^|\n)\s*(?:dieu|chuong)\s+\d+/i.test(textNorm) ? 0.25 : 0;
+        return base + (bodyHits / nonTitleTerms.length) * 0.9 + (secHits / nonTitleTerms.length) * 0.7 + articleHeadingBonus;
+      });
       const topRelevantIndexes = groupRelevance
         .map((rel, idx) => ({ rel, idx }))
         .filter((item) => item.rel > 0)
         .sort((a, b) => b.rel - a.rel || a.idx - b.idx)
         .slice(0, 5)
         .map((item) => item.idx);
+      const relevantNeighborhood = new Set<number>(topRelevantIndexes);
       const pickedIndexes = new Set<number>(topRelevantIndexes);
-      // Nếu đã chọn một trang trọng tâm của quy chế, kéo thêm trang kế cận để không đứt điều khoản nối trang (VD: trang 29–30–31 hoặc nhiệm vụ CVHT).
+      // Nếu đã chọn một trang trọng tâm của quy chế, kéo thêm trang kế cận để không đứt điều khoản nối trang (VD: trang 29–30–31 hoặc Điều 7 nhiệm vụ CVHT).
       for (const idx of [...topRelevantIndexes]) {
         const p = groups[idx]?.lead.page;
         if (typeof p === "number") {
           const nextIdx = groups.findIndex((g, j) => j > idx && g.lead.page === p + 1);
-          if (nextIdx >= 0 && pickedIndexes.size < 8) pickedIndexes.add(nextIdx);
+          if (nextIdx >= 0 && pickedIndexes.size < 8) {
+            pickedIndexes.add(nextIdx);
+            relevantNeighborhood.add(nextIdx);
+          }
+          const prevIdx = p > 1 ? groups.findIndex((g, j) => j < idx && g.lead.page === p - 1) : -1;
+          if (prevIdx >= 0 && pickedIndexes.size < 9 && nonTitleTerms.length > 0) {
+            pickedIndexes.add(prevIdx);
+            relevantNeighborhood.add(prevIdx);
+          }
         }
       }
       if (groups.length <= 12) {
@@ -1110,15 +1134,19 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         }
       }
       const orderedPicked = [...pickedIndexes].sort((a, b) => a - b);
-      // Put query-matched groups + evenly-spaced skeleton across the whole doc in positions 0..5 (in source order),
-      // followed by the remaining interleaved items, so both specific lookups (e.g. IELTS/TOEIC page 5) and overviews work.
+      // Khi câu hỏi nhắm vào một điều khoản/mục cụ thể bên trong quy chế (nonTitleTerms > 0), ưu tiên các đoạn khớp mạnh + trang kế cận lên đầu trước các trang mở đầu 1..3.
       const relevantSet = new Set(topRelevantIndexes);
-      const skeletonOrder = orderedPicked.length > 6
+      const skeletonOrder = nonTitleTerms.length > 0
         ? [
-            ...orderedPicked.filter((idx, i) => relevantSet.has(idx) || i % 2 === 0),
-            ...orderedPicked.filter((idx, i) => !relevantSet.has(idx) && i % 2 === 1),
+            ...orderedPicked.filter((idx) => relevantNeighborhood.has(idx)),
+            ...orderedPicked.filter((idx) => !relevantNeighborhood.has(idx)),
           ]
-        : orderedPicked;
+        : orderedPicked.length > 6
+          ? [
+              ...orderedPicked.filter((idx, i) => relevantSet.has(idx) || i % 2 === 0),
+              ...orderedPicked.filter((idx, i) => !relevantSet.has(idx) && i % 2 === 1),
+            ]
+          : orderedPicked;
       const sampled = skeletonOrder.map((idx, rank) =>
         toEvidence(groups[idx].lead, groups[idx].text, groups[idx].pageEnd, rank * 0.0001));
       const directDominant = withPageContext(
@@ -1126,14 +1154,31 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         parents,
         articleByAnchor,
       );
-      const seenSampleKeys = new Set(directDominant.map((c) => `${c.revisionId}:${c.page}:${c.section}`));
-      const dedupSampled = sampled.filter((c) => !seenSampleKeys.has(`${c.revisionId}:${c.page}:${c.section}`));
       const others = withPageContext(
         chosen.filter((item) => item.revisionId !== dominantRevision).slice(0, 4),
         parents,
         articleByAnchor,
       );
-      return [...directDominant, ...dedupSampled, ...others].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+      // Khi tài liệu chính là quy chế Bộ/tổng quát hoặc người dùng hỏi mẫu đơn, xen các mẫu đơn/quy định nội bộ DTU vào cửa sổ chính để không bị cắt mất.
+      const wantsFormOrInternal = /\b(?:mau don|don de nghi|don xin|bieu mau|chuyen nganh|chuyen truong|bao luu)\b/.test(normalizeText(question))
+        || /\b(?:thong tu|bo giao duc|quy che dao tao trinh do dai hoc)\b/.test(titleNorm);
+      const priorityOthers = wantsFormOrInternal
+        ? others.filter((c) => /\b(?:quy dinh 3197|mau don|don de nghi|don xin|bao luu|chuyen nganh|chuyen truong)\b/.test(normalizeText(c.title))).slice(0, 2)
+        : [];
+      const priorityOtherKeys = new Set(priorityOthers.map((c) => `${c.revisionId}:${c.page}:${c.section}`));
+      const remainingOthers = others.filter((c) => !priorityOtherKeys.has(`${c.revisionId}:${c.page}:${c.section}`));
+      if (nonTitleTerms.length > 0) {
+        const primarySampled = sampled.slice(0, 5);
+        const restSampled = sampled.slice(5);
+        const seenPrimary = new Set([...primarySampled, ...priorityOthers].map((c) => `${c.revisionId}:${c.page}:${c.section}`));
+        const dedupDirect = directDominant.filter((c) => !seenPrimary.has(`${c.revisionId}:${c.page}:${c.section}`));
+        const seenAll = new Set([...seenPrimary, ...dedupDirect.map((c) => `${c.revisionId}:${c.page}:${c.section}`)]);
+        const dedupRest = restSampled.filter((c) => !seenAll.has(`${c.revisionId}:${c.page}:${c.section}`));
+        return [...primarySampled, ...priorityOthers, ...dedupDirect, ...dedupRest, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+      }
+      const seenSampleKeys = new Set(directDominant.map((c) => `${c.revisionId}:${c.page}:${c.section}`));
+      const dedupSampled = sampled.filter((c) => !seenSampleKeys.has(`${c.revisionId}:${c.page}:${c.section}`));
+      return [...directDominant, ...priorityOthers, ...dedupSampled, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
     }
   }
   const joinedTable = top && isTableExcerpt(top.text) && !tuitionQuestion(question) && !requestedPage
