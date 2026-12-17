@@ -58,8 +58,8 @@ export const groundedDraftTimeoutMs = 60_000;
 // Verification is mandatory; allow enough time for a second provider to finish
 // when the fast model stalls or the backup briefly returns a 503.
 export const groundedVerificationTimeoutMs = 24_000;
-export const groundedAnswerTimeoutMs = groundedDraftTimeoutMs + groundedVerificationTimeoutMs + 3_000;
-export const chatTurnTimeoutMs = 105_000;
+export const groundedAnswerTimeoutMs = groundedDraftTimeoutMs + groundedVerificationTimeoutMs + 6_000;
+export const chatTurnTimeoutMs = 125_000;
 
 // Dành thời gian cho kiểm chứng và lưu kết quả khi lượt hỏi còn đủ ngân sách.
 export function groundedDraftBudget(remaining: number) {
@@ -81,7 +81,7 @@ export function modelDeadline(ms: number, parent?: AbortSignal) {
   return signal;
 }
 
-export type ModelRole = "fast" | "reasoning";
+export type ModelRole = "fast" | "reasoning" | "hard";
 
 type CustomProviderOptions = {
   reasoningEffort?: string;
@@ -188,11 +188,15 @@ export function academicModel(role: ModelRole = "reasoning") {
       : ((xkiroSelected ? process.env.LLM_PRIMARY_MODEL?.trim() : undefined)
         || process.env.XKIRO_MODEL?.trim()
         || "qwen/qwen3.7-flash:free");
+    const hardModel = xkiroSelected && role === "hard" ? process.env.LLM_HARD_MODEL?.trim() : undefined;
+    if (hardModel && hardModel !== primaryModel) {
+      add("xkiro-hard", xkiroKey, hardModel, xkiroUrl, xkiroTimeout);
+    }
     add("xkiro", xkiroKey, primaryModel, xkiroUrl, xkiroTimeout);
     if (xkiroSelected) {
       const fallbackModels = [process.env.LLM_FALLBACK_MODEL?.trim(), process.env.LLM_SECONDARY_FALLBACK_MODEL?.trim()];
       for (const [index, model] of fallbackModels.entries()) {
-        if (model && model !== primaryModel && fallbackModels.indexOf(model) === index)
+        if (model && model !== primaryModel && model !== hardModel && fallbackModels.indexOf(model) === index)
           add(`xkiro-fallback-${index + 1}`, xkiroKey, model, xkiroUrl, xkiroTimeout);
       }
     }
@@ -269,6 +273,7 @@ export function academicModel(role: ModelRole = "reasoning") {
   const primary = xkiroSelected ? "xkiro" : process.env.AI_PRIMARY_PROVIDER;
   if (primary === "savegate" || primary === "xkiro") {
     const priority = (id: string) => {
+      if (id === `${primary}-hard`) return 6;
       if (id === primary) return 5;
       if (conservePaidKeys) {
         if (id === `${primary}-fallback-1` || id === `${primary}-fast`) return 4;
@@ -390,10 +395,12 @@ export async function withAcademicProvider<T>(
   const isSlowDemoted = (provider: AcademicProvider) => (providerSlowness.get(stageKey(stage, provider))?.demotedUntil ?? 0) > Date.now();
   const orderedReady = ready.slice().sort((a, b) => Number(isSlowDemoted(a)) - Number(isSlowDemoted(b)));
   // Keep one probe when every gateway is briefly degraded, and allow up to 3 healthy providers
-  // (or 4 when conserving paid keys so primary + two gateway fallbacks + last-resort paid reserve are reachable).
+  // (or up to 5 when conserving paid keys or using a hard-escalation tier so all configured
+  // free, Pro, and last-resort Gemini fallbacks participate in sequential failover).
   const conservePaidKeys = llmConservePaidKeys();
+  const maxHealthy = conservePaidKeys || orderedReady[0]?.id.endsWith("-hard") ? 5 : 3;
   const availableProviders = orderedReady.length
-    ? orderedReady.slice(0, conservePaidKeys ? 4 : 3)
+    ? orderedReady.slice(0, maxHealthy)
     : providers.slice().sort((a, b) => retryAt(a) - retryAt(b)).slice(0, 1);
   if (!availableProviders.length) throw new Error("No configured academic provider");
   phase.throwIfAborted();
@@ -490,12 +497,16 @@ export async function withAcademicProvider<T>(
         }
       };
       const runNextReserve = () => {
-        if (settled || nextReserveIndex >= reserves.length || phase.aborted || remainingModelTime(phase) < 2500) {
+        if (settled || nextReserveIndex >= reserves.length || phase.aborted || remainingModelTime(phase) < 1500) {
           return false;
         }
         const reserveProvider = reserves[nextReserveIndex++];
+        const reserveRemaining = remainingModelTime(phase);
+        const reserveBudget = nextReserveIndex < reserves.length && Number.isFinite(reserveRemaining) && reserveRemaining > 7_000
+          ? reserveRemaining - 2_500
+          : reserveRemaining;
         remaining++;
-        void runOne(reserveProvider, remainingModelTime(phase), winnerAbort, false).then((next) => {
+        void runOne(reserveProvider, reserveBudget, winnerAbort, false).then((next) => {
           if (next.ok) finishSuccess(next.value);
           else {
             runNextReserve();
@@ -508,11 +519,14 @@ export async function withAcademicProvider<T>(
         if (settled || backupStarted) return;
         backupStarted = true;
         clearTimeout(backupTimer);
-        const budget = remainingModelTime(phase);
-        if (budget <= 1) {
+        const remainingForBackup = remainingModelTime(phase);
+        if (remainingForBackup <= 1) {
           handleFailure(phase.reason ?? new Error("Aborted"));
           return;
         }
+        const budget = reserves.length > 0 && Number.isFinite(remainingForBackup) && remainingForBackup > 7_000
+          ? remainingForBackup - 3_500
+          : remainingForBackup;
         void runOne(backup, budget, winnerAbort, false).then((res) => {
           if (res.ok) {
             if (!settled && !primaryError && performance.now() - primaryStartedAt >= slowDemoteThresholdMs()) {
@@ -535,7 +549,7 @@ export async function withAcademicProvider<T>(
       };
 
       const primaryEffort = primary.fetchOptions?.reasoning_effort;
-      const isSlowReasoningPrimary = primary.id === "xkiro"
+      const isSlowReasoningPrimary = (primary.id === "xkiro" || primary.id === "xkiro-hard")
         && primary.modelSettings.timeout.stepMs > 15_000
         && primaryEffort !== "none"
         && !/(?:flash|mini|lite|luna|[:\-]free)$/i.test(primary.model.id);
@@ -577,7 +591,7 @@ export async function withAcademicProvider<T>(
       });
     });
   } catch (pairError) {
-    while (nextReserveIndex < reserves.length && !phase.aborted && remainingModelTime(phase) >= 2500) {
+    while (nextReserveIndex < reserves.length && !phase.aborted && remainingModelTime(phase) >= 1500) {
       const res = await runOne(reserves[nextReserveIndex++], remainingModelTime(phase), undefined, false);
       if (res.ok) return res.value;
     }

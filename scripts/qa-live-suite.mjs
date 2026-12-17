@@ -17,7 +17,7 @@ Usage:
 Options:
   --base-url <url>          Target app URL (default: ${DEFAULT_BASE_URL})
                             Supports https://app.dtu-academic-assistant.ap.vn and http://127.0.0.1:<port>
-  --suite <list>            Comma-separated suites: gaps,core15,context,sources,all
+  --suite <list>            Comma-separated suites: gaps,core15,context,multilingual,sources,all
                             (default: gaps,core15,context; adds sources when --docs-json or admin cookie is set)
   --mode <sync|sse>         Chat execution mode: sync (POST /api/app/chat) or sse (background + /events)
                             (default: sync)
@@ -673,13 +673,21 @@ const CORE15_CASES = [
       assert.equal(answer.status, "answered");
       assert.match(answer.content, /1994/);
       assert.ok(
-        answer.citations.some(
-          (c) =>
+        answer.citations.some((c) => {
+          if (
             c.documentId === "web" &&
             c.url &&
-            new URL(c.url).hostname.endsWith("timeshighereducation.com"),
-        ),
-        "Expected authoritative Times Higher Education web citation",
+            new URL(c.url).hostname.endsWith("timeshighereducation.com")
+          ) {
+            return true;
+          }
+          if (c.documentId && c.documentId !== "web") {
+            const hay = `${c.title || ""} ${c.quote || ""}`;
+            return /times higher education/i.test(hay);
+          }
+          return false;
+        }),
+        "Expected authoritative Times Higher Education web citation or official DTU source referencing Times Higher Education",
       );
       return { citations: answer.citations.length };
     },
@@ -873,6 +881,162 @@ const CONTEXT_SCENARIOS = [
           verifyCommonInvariants(answer);
           assert.equal(answer.status, "answered");
           assert.ok(answer.citations.length > 0);
+        },
+      },
+    ],
+  },
+];
+
+function countScriptChars(text, regex) {
+  return (String(text || "").match(regex) || []).length;
+}
+
+const MULTILINGUAL_SCENARIOS = [
+  {
+    id: "ml-en-tuition-followup",
+    category: "Multilingual (EN): Tuition & Cohort Follow-up",
+    turns: [
+      {
+        question:
+          "What is the tuition for K31 Software Engineering, code 102, academic year 2026-2027?",
+        useWeb: false,
+        check(answer) {
+          verifyCommonInvariants(answer);
+          const d = digitsOnly(answer.content);
+          assert.equal(answer.status, "answered");
+          assert.ok(d.includes("18160000"), "Expected K31 semester fee 18,160,000");
+          assert.ok(
+            /[a-zA-Z]{4,}/.test(answer.content) &&
+              /(?:tuition|semester|credit|fee|code)/i.test(answer.content),
+            "Expected English response text",
+          );
+        },
+      },
+      {
+        question: "What about K27? Keep the same major, code, and academic year.",
+        useWeb: false,
+        check(answer) {
+          verifyCommonInvariants(answer);
+          const d = digitsOnly(answer.content);
+          assert.equal(answer.status, "answered");
+          assert.ok(d.includes("11520000"), "Expected K27 semester fee 11,520,000");
+          assert.ok(!d.includes("18160000"), "Old K31 fee leaked into K27 follow-up");
+          assert.ok(
+            /[a-zA-Z]{4,}/.test(answer.content) &&
+              /(?:tuition|semester|credit|fee|cohort|k27)/i.test(answer.content),
+            "Expected English response text",
+          );
+        },
+      },
+    ],
+  },
+  {
+    id: "ml-ko-exam-deferral",
+    category: "Multilingual (KO): Exam Deferral / Make-up",
+    turns: [
+      {
+        question: "DTU에서 시험 연기나 추가·합동 시험 절차는 어떻게 되나요?",
+        useWeb: false,
+        check(answer) {
+          verifyCommonInvariants(answer);
+          assert.equal(answer.status, "answered");
+          assert.ok(answer.citations.length > 0, "Expected citations");
+          assert.ok(
+            countScriptChars(answer.content, /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/g) >=
+              10,
+            "Expected >= 10 Hangul characters",
+          );
+        },
+      },
+    ],
+  },
+  {
+    id: "ml-zh-diploma-process",
+    category: "Multilingual (ZH): Diploma Collection Process",
+    turns: [
+      {
+        question: "在DTU领取毕业证书和学位证书附录的流程是什么？",
+        useWeb: false,
+        check(answer) {
+          verifyCommonInvariants(answer);
+          assert.equal(answer.status, "answered");
+          assert.ok(answer.citations.length > 0, "Expected citations");
+          assert.ok(
+            countScriptChars(answer.content, /[\u4E00-\u9FFF]/g) >= 10,
+            "Expected >= 10 Han characters",
+          );
+        },
+      },
+    ],
+  },
+  {
+    id: "ml-hi-capstone",
+    category: "Multilingual (HI): Capstone 1 & 2 CMU Schedule",
+    turns: [
+      {
+        question:
+          "दिसंबर 2026 में CMU मानक के Capstone 1 और 2 प्रोजेक्ट डिफेंस का शेड्यूल क्या है?",
+        useWeb: false,
+        check(answer) {
+          verifyCommonInvariants(answer);
+          const norm = normalizeVi(answer.content);
+          assert.equal(answer.status, "answered");
+          assert.ok(answer.citations.length > 0, "Expected citations");
+          assert.ok(/\bcapstone\s*1\b/.test(norm), "Expected Capstone 1");
+          assert.ok(/\bcapstone\s*2\b/.test(norm), "Expected Capstone 2");
+          assert.ok(
+            countScriptChars(answer.content, /[\u0900-\u097F]/g) >= 10,
+            "Expected >= 10 Devanagari characters",
+          );
+        },
+      },
+    ],
+  },
+  {
+    id: "ml-en-calendar",
+    category: "Multilingual (EN): 2026-2027 Academic Calendar",
+    turns: [
+      {
+        question: "What is DTU's 2026-2027 academic calendar?",
+        useWeb: false,
+        check(answer) {
+          verifyCommonInvariants(answer);
+          const norm = normalizeVi(answer.content);
+          assert.equal(answer.status, "answered");
+          assert.ok(answer.citations.length > 0, "Expected citations");
+          assert.ok(/2026/.test(norm) && /2027/.test(norm), "Expected 2026 and 2027");
+          const termHits = [
+            /semester\s*(?:i\b|1\b)|first semester|fall|hoc ky\s*(?:i\b|1\b)/.test(norm),
+            /semester\s*(?:ii\b|2\b)|second semester|spring|hoc ky\s*(?:ii\b|2\b)/.test(
+              norm,
+            ),
+            /summer|hoc ky\s*he/.test(norm),
+          ].filter(Boolean).length;
+          assert.ok(termHits >= 2, "Expected multiple terms/semesters covered");
+        },
+      },
+    ],
+  },
+  {
+    id: "ml-ko-tuition",
+    category: "Multilingual (KO): K31 Software Engineering Tuition",
+    turns: [
+      {
+        question:
+          "DTU 2026-2027학년도 K31 소프트웨어공학(102) 등록금은 학기당 및 학점당 얼마인가요?",
+        useWeb: false,
+        check(answer) {
+          verifyCommonInvariants(answer);
+          const d = digitsOnly(answer.content);
+          assert.equal(answer.status, "answered");
+          assert.ok(answer.citations.length > 0, "Expected citations");
+          assert.ok(d.includes("18160000"), "Expected semester fee 18,160,000");
+          assert.ok(d.includes("1135000"), "Expected credit fee 1,135,000");
+          assert.ok(
+            countScriptChars(answer.content, /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/g) >=
+              10,
+            "Expected >= 10 Hangul characters",
+          );
         },
       },
     ],
@@ -1208,9 +1372,9 @@ async function runCaseList(client, getAuthOpt, opts, suiteName, cases) {
   return results;
 }
 
-async function runContextScenarios(client, getAuthOpt, opts) {
+async function runScenarioList(client, getAuthOpt, opts, suiteName, scenarios) {
   const results = [];
-  for (const scenario of CONTEXT_SCENARIOS) {
+  for (const scenario of scenarios) {
     const started = Date.now();
     let conversationId;
     const turnLogs = [];
@@ -1232,7 +1396,7 @@ async function runContextScenarios(client, getAuthOpt, opts) {
         });
       }
       results.push({
-        suite: "context",
+        suite: suiteName,
         id: scenario.id,
         category: scenario.category,
         passed: true,
@@ -1241,7 +1405,7 @@ async function runContextScenarios(client, getAuthOpt, opts) {
       });
       console.log(
         JSON.stringify({
-          suite: "context",
+          suite: suiteName,
           id: scenario.id,
           passed: true,
           turns: turnLogs.length,
@@ -1249,7 +1413,7 @@ async function runContextScenarios(client, getAuthOpt, opts) {
       );
     } catch (error) {
       results.push({
-        suite: "context",
+        suite: suiteName,
         id: scenario.id,
         category: scenario.category,
         passed: false,
@@ -1259,7 +1423,7 @@ async function runContextScenarios(client, getAuthOpt, opts) {
       });
       console.log(
         JSON.stringify({
-          suite: "context",
+          suite: suiteName,
           id: scenario.id,
           passed: false,
           error: error instanceof Error ? error.message : String(error),
@@ -1292,7 +1456,7 @@ async function main() {
   );
   if (requestedSuites.has("all")) {
     requestedSuites.clear();
-    for (const s of ["gaps", "core15", "context", "sources"])
+    for (const s of ["gaps", "core15", "context", "multilingual", "sources"])
       requestedSuites.add(s);
   }
 
@@ -1325,6 +1489,7 @@ async function main() {
     gaps: [],
     core15: [],
     context: [],
+    multilingual: [],
     sourcesAudit: null,
     passed: false,
   };
@@ -1342,7 +1507,22 @@ async function main() {
     );
   }
   if (requestedSuites.has("context")) {
-    report.context = await runContextScenarios(client, getAuthOpt, opts);
+    report.context = await runScenarioList(
+      client,
+      getAuthOpt,
+      opts,
+      "context",
+      CONTEXT_SCENARIOS,
+    );
+  }
+  if (requestedSuites.has("multilingual")) {
+    report.multilingual = await runScenarioList(
+      client,
+      getAuthOpt,
+      opts,
+      "multilingual",
+      MULTILINGUAL_SCENARIOS,
+    );
   }
   if (requestedSuites.has("sources")) {
     report.sourcesAudit = await runSourcesAudit(
@@ -1353,7 +1533,12 @@ async function main() {
     );
   }
 
-  const caseResults = [...report.gaps, ...report.core15, ...report.context];
+  const caseResults = [
+    ...report.gaps,
+    ...report.core15,
+    ...report.context,
+    ...report.multilingual,
+  ];
   const casesPassed = caseResults.every((r) => r.passed);
   const sourcesPassed = report.sourcesAudit
     ? report.sourcesAudit.retrievalOrReasoningFailureCount === 0

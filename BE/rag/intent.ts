@@ -187,7 +187,7 @@ For lookup, split independent requirements, comparison sides, or natural phrasin
         {
           maxSteps: 1,
           abortSignal: attempt,
-          modelSettings: llmModelSettings(1600),
+          modelSettings: llmModelSettings(650),
           ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
           structuredOutput: {
             schema: planSchema,
@@ -240,7 +240,7 @@ export async function writeStudySupport(
       headers: { authorization: "Bearer " + provider.model.apiKey, "content-type": "application/json" },
       body: JSON.stringify({ model: provider.model.id.slice("custom/".length),
         messages: [{ role: "system", content: instructions }, { role: "user", content: input }],
-        max_tokens: llmMaxOutputTokens(950, true), ...(llmTemperature() !== undefined ? { temperature: llmTemperature() } : {}), stream: false, ...(provider.fetchOptions ?? provider.providerOptions?.custom) }),
+        max_tokens: llmMaxOutputTokens(700, true), ...(llmTemperature() !== undefined ? { temperature: llmTemperature() } : {}), stream: false, ...(provider.fetchOptions ?? provider.providerOptions?.custom) }),
     });
     if (!response.ok) throw Object.assign(new Error("Study writer unavailable"), { statusCode: response.status });
     const result = await response.json();
@@ -310,7 +310,7 @@ Reject any uncited external factual claim: actual DTU policies, institutional fe
       {
         maxSteps: 1,
         abortSignal: attempt,
-        modelSettings: llmModelSettings(350),
+        modelSettings: llmModelSettings(250),
         ...(provider.providerOptions ? { providerOptions: provider.providerOptions } : {}),
         structuredOutput: {
           schema: z.object({

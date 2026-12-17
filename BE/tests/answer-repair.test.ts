@@ -675,3 +675,57 @@ test("broad overview/form queries allow documented scope caveats without falsely
     ["claim_0:unresolved_source_gap"],
   );
 });
+
+test("groundAnswer preserves sampled multi-page order for dominant calendar docs and escalates partial/insufficient when LLM_HARD_MODEL is set", async () => {
+  const pages: Evidence[] = [
+    { ...evidence[0], id: "S2", chunkId: "p2", documentId: "cal", revisionId: "cal-r1", title: "Khung kế hoạch học tập năm học 2026–2027", page: 2, pageEnd: 2, section: "HK I", text: "Học kỳ I bắt đầu từ 07/09/2026.", score: 0.9 },
+    { ...evidence[0], id: "S3", chunkId: "p3", documentId: "cal", revisionId: "cal-r1", title: "Khung kế hoạch học tập năm học 2026–2027", page: 3, pageEnd: 3, section: "HK II", text: "Học kỳ II bắt đầu từ 01/02/2027.", score: 0.85 },
+    { ...evidence[0], id: "S4", chunkId: "p4", documentId: "cal", revisionId: "cal-r1", title: "Khung kế hoạch học tập năm học 2026–2027", page: 4, pageEnd: 4, section: "Học kỳ hè", text: "Học kỳ hè bắt đầu từ 05/07/2027.", score: 0.8 },
+    { ...evidence[0], id: "S1", chunkId: "p1", documentId: "cal", revisionId: "cal-r1", title: "Khung kế hoạch học tập năm học 2026–2027", page: 1, pageEnd: 1, section: "khung ke hoach hoc tap nam hoc", text: "Quyết định ban hành khung kế hoạch học tập năm học 2026–2027.", score: 0.7 },
+  ];
+  const capturedOrder: number[][] = [];
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const messages = JSON.parse(raw).messages;
+    const user = messages.findLast((m: { role: string }) => m.role === "user");
+    const body = JSON.parse(typeof user.content === "string" ? user.content : user.content[0].text);
+    if (body.EVIDENCE) capturedOrder.push(body.EVIDENCE.map((e: { page: number }) => e.page));
+    const out = body.ALL_EVIDENCE
+      ? { complete: true, followUpSafe: true, requirements: [], checks: [{ index: 0, supported: true, reason: "ok" }] }
+      : { status: "answered", claims: [{ text: "Học kỳ I bắt đầu từ 07/09/2026.", evidence: [{ sourceId: "S2", quote: "Học kỳ I bắt đầu từ 07/09/2026." }] }], followUp: "" };
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ id: "ord", object: "chat.completion", created: 1, model: "m", choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(out) }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error("No test port");
+  const oldUrl = process.env.SAVEGATE_BASE_URL;
+  const oldKey = process.env.SAVEGATE_API_KEY;
+  process.env.SAVEGATE_API_KEY = "qc-local-fixture";
+  process.env.SAVEGATE_BASE_URL = `http://127.0.0.1:${addr.port}/v1`;
+  try {
+    const ans = await groundAnswer("Khung kế hoạch học tập năm học 2026–2027", [], pages);
+    assert.equal(ans.status, "answered");
+    assert.deepEqual(capturedOrder[0], [2, 3, 4, 1]);
+  } finally {
+    if (oldUrl === undefined) delete process.env.SAVEGATE_BASE_URL; else process.env.SAVEGATE_BASE_URL = oldUrl;
+    if (oldKey === undefined) delete process.env.SAVEGATE_API_KEY; else process.env.SAVEGATE_API_KEY = oldKey;
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+
+  const oldHard = process.env.LLM_HARD_MODEL;
+  process.env.LLM_HARD_MODEL = "qwen/qwen3.8-max";
+  try {
+    await withProvider([{ status: "insufficient", claims: [], followUp: "Chưa rõ" }, draft(100), verdict(true)], async (calls) => {
+      const recovered = await groundAnswer("Mức thử nghiệm bao nhiêu?", [], evidence);
+      assert.equal(calls(), 3);
+      assert.equal(recovered.status, "answered");
+      assert.match(recovered.content, /100/);
+    });
+  } finally {
+    if (oldHard === undefined) delete process.env.LLM_HARD_MODEL; else process.env.LLM_HARD_MODEL = oldHard;
+  }
+});

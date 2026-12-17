@@ -1,7 +1,7 @@
 // Mục đích file: Kiểm thử: Thứ tự nhà cung cấp AI và trường hợp thiếu khóa cấu hình.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { academicModel, groundedAnswerTimeoutMs, groundedDraftBudget, groundedDraftTimeoutMs, modelDeadline, remainingModelTime, withAcademicProvider } from "../../BE/rag/model";
+import { academicModel, chatTurnTimeoutMs, groundedAnswerTimeoutMs, groundedDraftBudget, groundedDraftTimeoutMs, modelDeadline, remainingModelTime, withAcademicProvider } from "../../BE/rag/model";
 
 test("ChatGPT plan uses only the loopback bridge and rejects hosted mode", (t) => {
   const original = process.env;
@@ -213,4 +213,33 @@ test("conservation mode routes fast stages away from LLM_PRIMARY_MODEL and caps 
   }, reasoningProviders);
   assert.equal(result, "draft-ok");
   assert.ok(primaryBudgetSeen > 0 && primaryBudgetSeen <= 5_000, `expected capped primary stepMs <= 5000, got ${primaryBudgetSeen}`);
+});
+
+test("hard role prepends LLM_HARD_MODEL ahead of free primary and chat turn timeout keeps fallback headroom", (t) => {
+  const original = process.env;
+  t.after(() => { process.env = original; });
+  process.env = {
+    ...original,
+    LLM_PROVIDER: "xkiro",
+    LLM_API_KEY: "test-xkiro",
+    LLM_PRIMARY_MODEL: "qwen/qwen3.8-max:free",
+    LLM_FAST_MODEL: "qwen/qwen3.8-omni-flash:free",
+    LLM_FALLBACK_MODEL: "qwen/qwen3.7-max:free",
+    LLM_SECONDARY_FALLBACK_MODEL: "deepseek/deepseek-v4.1-flash",
+    LLM_HARD_MODEL: "qwen/qwen3.8-max",
+    LLM_CONSERVE_PAID_KEYS: "true",
+    GEMINI_API_KEY: "test-gemini",
+  };
+
+  assert.ok(chatTurnTimeoutMs >= 120_000);
+  assert.ok(groundedAnswerTimeoutMs >= 90_000);
+  assert.equal(groundedDraftBudget(groundedAnswerTimeoutMs), 60_000);
+
+  const hard = academicModel("hard");
+  assert.equal(hard[0].id, "xkiro-hard");
+  assert.equal(hard[0].model.id, "custom/qwen/qwen3.8-max");
+  assert.equal(hard[1].model.id, "custom/qwen/qwen3.8-max:free");
+  assert.equal(hard[2].model.id, "custom/qwen/qwen3.7-max:free");
+  assert.equal(hard[3].model.id, "custom/deepseek/deepseek-v4.1-flash");
+  assert.equal(hard[4].id, "gemini");
 });

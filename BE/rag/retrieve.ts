@@ -618,7 +618,11 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     .slice(0, 6);
   const titleBoostByRevision = new Map(titleScored.map((item) => [item.revision, item.boost]));
   const titleMatchedIds = titleScored.map((item) => item.revision);
-  const strictNoise = new Set(["thay", "co", "ong", "ba", "anh", "chi", "ban", "giang", "vien", "cua", "cho", "xin", "hoi", "biet", "thu", "tuc", "quy", "trinh", "cach", "dtu", "truong"]);
+  const strictNoise = new Set([
+    "thay", "co", "ong", "ba", "anh", "chi", "ban", "giang", "vien", "cua", "cho", "xin", "hoi", "biet",
+    "thu", "tuc", "quy", "trinh", "cach", "dtu", "truong",
+    "theo", "trong", "neu", "khoang", "tai", "lieu", "nam",
+  ]);
   const rawDirectTerms = searchTerms(normalizeText(question));
   const filteredDirectTerms = rawDirectTerms.filter((t) => !strictNoise.has(t));
   const directTerms = filteredDirectTerms.length >= 2 ? filteredDirectTerms : rawDirectTerms;
@@ -694,8 +698,8 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   const seedRevisions = [...new Set([...named.map((s) => s.revision), ...titleMatchedIds.slice(0, 2)])];
   const namedChunks = await Promise.all(seedRevisions.map((revision) =>
     rows<ChunkRow>(
-      `${select} AND c.revision_id=? ORDER BY CASE WHEN c.page<=? AND c.page_end>=? THEN 0 WHEN c.section=? OR c.section LIKE ? THEN 1 ELSE 2 END,c.page,c.rowid LIMIT 5`,
-      revision, requestedPage, requestedPage, sectionHint, article ? `Điều ${article}.%` : "",
+      `${select} AND c.revision_id=? ORDER BY CASE WHEN c.page<=? AND c.page_end>=? THEN 0 WHEN c.section=? OR c.section LIKE ? OR c.section LIKE ? OR c.section LIKE ? THEN 1 ELSE 2 END,c.page,c.rowid LIMIT 5`,
+      revision, requestedPage, requestedPage, sectionHint, article ? `Điều ${article}.%` : "", article ? `Điều ${article}:%` : "", article ? `Điều ${article} %` : "",
     ),
   ));
   for (const chunks of namedChunks) {
@@ -794,10 +798,20 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     });
   }
   // Nếu người dùng nêu số điều, ưu tiên đoạn thuộc đúng điều đó trong tập đã tìm được.
+  const gradeLetters = [...new Set([...normalizeText(question).matchAll(/\bdiem\s+([a-f])(?:\s*(?:,|va|&|hoac)\s*([a-f]))*\b/g)]
+    .flatMap(m => [...m[0].matchAll(/\b([a-f])\b/g)].map(g => g[1])))];
   if (article) {
-    for (const candidate of candidates)
-      if (new RegExp(`^dieu ${article}\\.`).test(normalize(candidate.section)))
+    const articleRegex = new RegExp(`^dieu ${article}(?:[.: ]|$)`);
+    for (const candidate of candidates) {
+      if (articleRegex.test(normalizeText(candidate.section))) {
         candidate.score += 0.15;
+        if (gradeLetters.length) {
+          const bodyNorm = normalizeText(candidate.text);
+          const gradeHits = gradeLetters.filter(g => new RegExp(`(?:^|[\\s|:(/])${g}(?:[\\s|:)/]|$)`).test(bodyNorm)).length;
+          candidate.score += gradeHits * 0.02;
+        }
+      }
+    }
   }
   // Re-rank the shortlist by continuous cosine similarity. Exact table/article matches
   // keep their larger boosts; a low semantic score cannot erase lexical evidence.
@@ -878,6 +892,45 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   }
   const articleByAnchor = (item: Evidence) => article || (concurrentStudy && concurrentStudyHeading.test(normalize(item.section))
     ? normalize(item.section).match(/^dieu (\d+)\./)?.[1] : undefined);
+  const needsScopeContext = Boolean(article) && /\b(?:pham vi|ap dung|doi tuong|hieu luc)\b/.test(normalizeText(question));
+  const scopeAnchor = needsScopeContext
+    ? chosen.find((item) => articleByAnchor(item) === article) ?? chosen[0]
+    : undefined;
+  if (scopeAnchor) {
+    const scopeRows = await timeChatStage("search", "article_scope_sql", () => rows<ChunkRow>(
+      `${select} AND c.revision_id=?
+       AND (c.page<=2 OR c.search_text LIKE '%pham vi dieu chinh%' OR c.search_text LIKE '%doi tuong ap dung%' OR c.search_text LIKE '%hieu luc thi hanh%' OR c.search_text LIKE '%khoa tuyen sinh%')
+       ORDER BY CASE WHEN c.page<=2 THEN 0 ELSE 1 END,c.page,c.rowid LIMIT 4`,
+      scopeAnchor.revisionId,
+    ));
+    const scopeItems: Evidence[] = [];
+    for (const c of scopeRows) {
+      if (chosen.some((item) => item.chunkId === c.id || (item.revisionId === c.revision_id && item.page === c.page))) continue;
+      scopeItems.push({
+        id: "",
+        chunkId: c.id,
+        documentId: c.document_id,
+        revisionId: c.revision_id,
+        title: c.title,
+        version: c.version,
+        page: c.page,
+        pageEnd: c.page_end,
+        section: c.section,
+        text: c.text,
+        scope: scopeAnchor.scope,
+        ...(c.source_url ? { url: c.source_url } : {}),
+        mime: c.mime,
+        namedDocument: scopeAnchor.namedDocument,
+        score: Math.max(0.01, scopeAnchor.score - 0.005),
+        ...validity(c),
+      });
+    }
+    if (scopeItems.length) {
+      const insertAt = Math.min(3, chosen.filter((item) => item.revisionId === scopeAnchor.revisionId).length || 1);
+      chosen.splice(insertAt, 0, ...scopeItems.slice(0, 2));
+      if (chosen.length > 12) chosen.length = 12;
+    }
+  }
   const parents = await timeChatStage("search", "parent_pages_sql", () => documentPages(
     chosen.filter(item => !isTableExcerpt(item.text)).map(item => ({
       revisionId: item.revisionId, first: articleByAnchor(item) ? Math.max(1, item.page - 1) : item.page,
@@ -885,19 +938,25 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     })),
   ));
   const top = chosen[0];
-  const dominantRevision = top && !tuitionQuestion(question) && !requestedPage && !article && namedFacets.length <= 1
-    && (namedRevisions.has(top.revisionId) || (titleBoostByRevision.get(top.revisionId) ?? 0) >= 0.045)
-    && sorted.slice(0, 5).filter((item) => item.revisionId === top.revisionId).length >= 3
-    ? top.revisionId
+  const dominantAnchor = !tuitionQuestion(question) && !requestedPage && !article && namedFacets.length <= 1
+    ? chosen.find((item) => namedRevisions.has(item.revisionId))
+      ?? (top && (titleBoostByRevision.get(top.revisionId) ?? 0) >= 0.045 ? top : undefined)
     : undefined;
-  if (dominantRevision) {
+  const dominantRevision = dominantAnchor && (
+    namedRevisions.has(dominantAnchor.revisionId)
+    || (titleBoostByRevision.get(dominantAnchor.revisionId) ?? 0) >= 0.06
+    || sorted.slice(0, 5).filter((item) => item.revisionId === dominantAnchor.revisionId).length >= 2
+  )
+    ? dominantAnchor.revisionId
+    : undefined;
+  if (dominantRevision && dominantAnchor) {
     const docChunks = await timeChatStage("search", "dominant_doc_chunks", () => rows<ChunkRow>(
       `${select} AND c.revision_id=? ORDER BY c.page, c.rowid LIMIT 250`,
       dominantRevision,
     ));
-    const titleNorm = normalizeText(top.title);
+    const titleNorm = normalizeText(dominantAnchor.title);
     const bodyOnlyTerms = directTerms.filter((t) => !titleNorm.includes(t) && t.length >= 3);
-    const narrowRowMatches = bodyOnlyTerms.length && isTableExcerpt(top.text)
+    const narrowRowMatches = bodyOnlyTerms.length && isTableExcerpt(dominantAnchor.text)
       ? docChunks.filter((chunk) => {
           const textNorm = normalizeText(chunk.text);
           return bodyOnlyTerms.every((t) => textNorm.includes(t));
@@ -916,11 +975,11 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         pageEnd,
         section: c.section,
         text,
-        scope: top.scope,
+        scope: dominantAnchor.scope,
         ...(c.source_url ? { url: c.source_url } : {}),
         mime: c.mime,
-        namedDocument: top.namedDocument,
-        score: Math.max(0.01, top.score - scoreOffset),
+        namedDocument: dominantAnchor.namedDocument,
+        score: Math.max(0.01, dominantAnchor.score - scoreOffset),
         ...validity(c),
       });
       // Group consecutive short table/list rows within the same page & section so 50-65 chunk
@@ -950,17 +1009,27 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       } else {
         pickedIndexes.add(0);
         pickedIndexes.add(groups.length - 1);
+        const seenPages = new Set<number>([groups[0].lead.page, groups[groups.length - 1].lead.page]);
+        const pageFirstGroup = new Map<number, number>();
+        groups.forEach((g, idx) => {
+          if (!pageFirstGroup.has(g.lead.page)) pageFirstGroup.set(g.lead.page, idx);
+        });
+        if (pageFirstGroup.size > 1) {
+          const pagesList = [...pageFirstGroup.keys()].sort((a, b) => a - b);
+          for (const p of pagesList) {
+            if (pickedIndexes.size >= 10) break;
+            if (!seenPages.has(p)) {
+              seenPages.add(p);
+              pickedIndexes.add(pageFirstGroup.get(p)!);
+            }
+          }
+        }
         const seenSections = new Set<string>();
-        const seenPages = new Set<number>();
-        const markerRegex = /\b(?:hoc ky|hk\s*(?:i{1,3}|[123]|he)|phu luc|ghi chu)\b/;
-        for (let i = 0; i < groups.length; i++) {
+        for (let i = 0; i < groups.length && pickedIndexes.size < 10; i++) {
           const sec = normalizeText(groups[i].lead.section).trim();
-          const bodyHead = normalizeText(groups[i].text.slice(0, 180));
-          const hasMarker = markerRegex.test(sec) || markerRegex.test(bodyHead);
-          if ((sec && !seenSections.has(sec)) || (groups[i].lead.page > 1 && !seenPages.has(groups[i].lead.page) && hasMarker)) {
-            if (sec) seenSections.add(sec);
-            seenPages.add(groups[i].lead.page);
-            if (pickedIndexes.size < 9) pickedIndexes.add(i);
+          if (sec && !seenSections.has(sec)) {
+            seenSections.add(sec);
+            pickedIndexes.add(i);
           }
         }
         const targetCount = 12;

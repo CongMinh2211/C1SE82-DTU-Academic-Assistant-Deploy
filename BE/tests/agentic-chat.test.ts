@@ -29,7 +29,7 @@ publish("obsolete", "Chuyên đề hổ phách K37 có 90 buổi.", "2021-12-31"
 const turns: Turn[] = [{role:"user",content:"Mình đang học chuyên đề hổ phách chương trình Polaris, khóa K37."}];
 for (let i=0; i<7; i++) turns.push({role:"user",content:"Ghi chú số " + i}, {role:"assistant",content:"Đã ghi nhận."});
 turns.push({role:"user",content:"Khóa tiếp theo của mình là K38."});
-type Payload = {purpose?:string; question?:string; missingEvidence?:string; memory?:unknown; history?:unknown; EVIDENCE?:{id:string;text:string}[]; ALL_EVIDENCE?:unknown; claims?:unknown[]};
+type Payload = {purpose?:string; question?:string; sourceLanguage?:string; missingEvidence?:string; memory?:unknown; history?:unknown; EVIDENCE?:{id:string;text:string}[]; ALL_EVIDENCE?:unknown; claims?:unknown[]};
 let planCalls = 0, correctiveCalls = 0, remembered = false, verifiedExample = false;
 const server = createServer(async (req,res) => {
   let raw = "";
@@ -47,9 +47,11 @@ const server = createServer(async (req,res) => {
   } else if (input.ALL_EVIDENCE) {
     const example = input.purpose === "illustrative_example";
     if (example) verifiedExample = true;
-    out = {complete:true,followUpSafe:true,requirements:example ? [{requirement:"Apply the cited rule to a hypothetical example.",addressed:true}] : [],checks:input.claims?.map((_,index)=>({index,supported:true,reason:"Matches the fixture."}))};
+    out = {complete:true,followUpSafe:true,requirements:[{requirement: example ? "Apply the cited rule to a hypothetical example." : "Address the cited facts.", addressed:true}],checks:input.claims?.map((_,index)=>({index,supported:true,reason:"Matches the fixture."}))};
   } else if (input.EVIDENCE) {
     out = {status:"answered",claims:input.EVIDENCE.map(e=>({text:e.text,evidence:[{sourceId:e.id,quote:e.text.slice(0,600)}]})),followUp:""};
+  } else if (input.sourceLanguage) {
+    out = { vi: input.question?.includes("CMU-SE 403") ? "Môn CMU-SE 403 học về gì?" : "Thủ tục hoãn thi nộp ở đâu?" };
   } else if (input.question === "Học phí xem ở đâu?") {
     planCalls++;
     out = {mode:"lookup",relation:"new",tool:"documents",reply:"",
@@ -302,4 +304,14 @@ test("compound procedural+source follow-ups and elliptical program/late switches
   const compound = await answerQuestion("Nộp đơn hoãn thi ở đâu và theo văn bản nguồn nào?", compoundHistory, false, AbortSignal.timeout(15000), true);
   assert.notEqual(compound.reason, "prior_answer_sources");
   assert.equal(compound.status, "answered");
+});
+
+test("multilingual queries translate to Vietnamese for fast-paths and retrieval while preserving target language", async () => {
+  const koCourse = await answerQuestion("CMU-SE 403 과목은 무엇을 배우나요?", [], false, AbortSignal.timeout(15000));
+  assert.equal(koCourse.status, "answered");
+  assert.equal(koCourse.reason, "course_catalog");
+  assert.match(koCourse.citations[0]?.section ?? "", /CMU-SE 403/);
+
+  const zhDefer = await answerQuestion("缓考申请在哪里提交？", [], false, AbortSignal.timeout(15000), true);
+  assert.equal(zhDefer.status, "answered");
 });

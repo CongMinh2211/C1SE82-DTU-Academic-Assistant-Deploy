@@ -439,3 +439,80 @@ test("LLM_CONSERVE_PAID_KEYS suppresses paid-backup hedging even when LLM_FAST_H
   assert.equal(failover, "gemini-failover");
   assert.equal(geminiCalls, 1);
 });
+
+test("academicModel('hard') escalates to LLM_HARD_MODEL and free-model failures fail over across all 4+ candidates without shared cooldown", async (t) => {
+  const old = process.env;
+  t.after(() => { process.env = old; });
+  process.env = {
+    NODE_ENV: "test",
+    LLM_PROVIDER: "xkiro",
+    LLM_API_KEY: "test",
+    LLM_PRIMARY_MODEL: "qwen/qwen3.8-max:free",
+    LLM_FAST_MODEL: "qwen/qwen3.8-omni-flash:free",
+    LLM_FALLBACK_MODEL: "qwen/qwen3.7-max:free",
+    LLM_SECONDARY_FALLBACK_MODEL: "deepseek/deepseek-v4.1-flash",
+    LLM_HARD_MODEL: "qwen/qwen3.8-max",
+    LLM_CONSERVE_PAID_KEYS: "true",
+    GEMINI_API_KEY: "test",
+  };
+  resetProviderHealthForTests();
+
+  const hard = academicModel("hard");
+  assert.deepEqual(hard.map(p => p.id), ["xkiro-hard", "xkiro", "xkiro-fallback-1", "xkiro-fallback-2", "gemini"]);
+  assert.equal(hard[0].model.id, "custom/qwen/qwen3.8-max");
+  assert.equal(hard[0].fetchOptions?.reasoning_effort, "low");
+  assert.equal(hard[1].model.id, "custom/qwen/qwen3.8-max:free");
+  assert.equal(hard[1].fetchOptions?.reasoning_effort, "low");
+
+  const reasoning = academicModel("reasoning");
+  assert.deepEqual(reasoning.map(p => p.id), ["xkiro", "xkiro-fallback-1", "xkiro-fallback-2", "gemini"]);
+  assert.equal(reasoning[0].model.id, "custom/qwen/qwen3.8-max:free");
+
+  const fast = academicModel("fast");
+  assert.equal(fast[0].model.id, "custom/qwen/qwen3.8-omni-flash:free");
+  assert.equal(fast[0].fetchOptions?.reasoning_effort, "low");
+
+  // When LLM_HARD_MODEL is unset or matches LLM_PRIMARY_MODEL, "hard" falls back to "reasoning".
+  process.env.LLM_HARD_MODEL = "qwen/qwen3.8-max:free";
+  assert.deepEqual(academicModel("hard").map(p => p.id), ["xkiro", "xkiro-fallback-1", "xkiro-fallback-2", "gemini"]);
+  delete process.env.LLM_HARD_MODEL;
+  assert.deepEqual(academicModel("hard").map(p => p.id), ["xkiro", "xkiro-fallback-1", "xkiro-fallback-2", "gemini"]);
+
+  // Empty output (undefined), 404, 429, and 503 fail over through all 4 providers to Gemini,
+  // and a 404 on xkiro cools down ONLY xkiro (not xkiro-fallback-1 / xkiro-fallback-2).
+  const calls1: string[] = [];
+  const res1 = await withAcademicProvider("ai", "grounded_draft", modelDeadline(12_000), async (provider) => {
+    calls1.push(provider.id);
+    if (provider.id === "xkiro") throw Object.assign(new Error("not found"), { statusCode: 404 });
+    if (provider.id === "xkiro-fallback-1") return undefined;
+    if (provider.id === "xkiro-fallback-2") throw Object.assign(new Error("rate limit"), { statusCode: 429 });
+    return "gemini-recovered";
+  }, reasoning);
+  assert.equal(res1, "gemini-recovered");
+  assert.deepEqual(calls1, ["xkiro", "xkiro-fallback-1", "xkiro-fallback-2", "gemini"]);
+
+  // Next call skips cooled-down xkiro (404) but still tries xkiro-fallback-1 before Gemini.
+  const calls2: string[] = [];
+  const res2 = await withAcademicProvider("ai", "grounded_draft", modelDeadline(12_000), async (provider) => {
+    calls2.push(provider.id);
+    if (provider.id === "xkiro-fallback-1") return "fallback-1-healthy";
+    return "unexpected";
+  }, reasoning);
+  assert.equal(res2, "fallback-1-healthy");
+  assert.deepEqual(calls2, ["xkiro-fallback-1"]);
+
+  // If both primary and backup hang silently, backup still reserves time for reserve.
+  resetProviderHealthForTests();
+  const hangCalls: string[] = [];
+  const resHang = await withAcademicProvider("ai", "plan", modelDeadline(12_000), async (provider, signal) => {
+    hangCalls.push(provider.id);
+    if (provider.id === "xkiro" || provider.id === "xkiro-fallback-1") {
+      return await new Promise<string>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    }
+    return `saved-by-${provider.id}`;
+  }, reasoning);
+  assert.equal(resHang, "saved-by-xkiro-fallback-2");
+  assert.deepEqual(hangCalls, ["xkiro", "xkiro-fallback-1", "xkiro-fallback-2"]);
+});

@@ -134,3 +134,58 @@ test("a short sourced Vietnamese reply about a defense room skips the translator
   assert.equal(alreadyInLanguage(sourceReplay, "vi"), true);
   assert.deepEqual(await translateAnswer(sourceReplay, "vi"), { text: sourceReplay, translated: false });
 });
+
+test("preservesReferences tolerates dash/thousand/decimal formatting variants across KO/ZH/HI/EN", () => {
+  assert.equal(preservesReferences("Học phí năm học 2026–2027 là 18.160.000 đồng [1]", "2026-2027학년도 등록금은 18,160,000동입니다 [1]"), true);
+  assert.equal(preservesReferences("Giỏi từ 3,34–3,67 trên thang 4,00 [1]", "우수(Giỏi)는 4.0 만점 기준 3.34~3.67입니다 [1]"), true);
+  assert.equal(preservesReferences("Học phí 2026–2027 là 18.160.000 đồng [1]", "2026-2027 Tuition is 19,160,000 VND [1]"), false);
+  assert.equal(preservesReferences("Xem tại https://duytan.edu.vn [1]", "请查看 https://duytan.edu.vn。[1]"), true);
+  assert.equal(preservesReferences("Xem tại https://duytan.edu.vn [1]", "See https://duytan.edu.vn. [1]"), true);
+});
+
+test("alreadyInLanguage accepts English answers citing Vietnamese document titles while rejecting untranslated Vietnamese", () => {
+  assert.equal(
+    alreadyInLanguage("Please check Thông tư 56/2026/TT-BGDĐT and Đơn đề nghị hoãn thi và thi ghép học phần for details. [1]", "en"),
+    true,
+  );
+  assert.equal(
+    alreadyInLanguage("According to Quy định 3197 về đào tạo theo tín chỉ, students must register on myDTU before the deadline. [1]", "en"),
+    true,
+  );
+  assert.equal(alreadyInLanguage("Xin chào! Hello", "en"), false);
+  assert.equal(alreadyInLanguage("Theo Quy định 3197, sinh viên phải đăng ký học phần trước hạn. [1]", "en"), false);
+});
+
+test("translateQueryToVietnamese translates KO/ZH/HI/EN queries with a provider and returns null when offline", async () => {
+  const { translateQueryToVietnamese } = await import("../rag/translate-answer");
+  const { createServer } = await import("node:http");
+  const oldKey = process.env.SAVEGATE_API_KEY;
+  const oldUrl = process.env.SAVEGATE_BASE_URL;
+  delete process.env.SAVEGATE_API_KEY;
+  for (const key of ["OPENAI_API_KEY", "GEMINI_API_KEY", "XKIRO_API_KEY"]) delete process.env[key];
+  assert.equal(await translateQueryToVietnamese("K30 102(CMU) 등록금 얼마인가요?", "ko"), null);
+
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const msg = JSON.parse(raw).messages.at(-1).content;
+    const parsed = JSON.parse(typeof msg === "string" ? msg : msg[0].text);
+    const out = { vi: `Học phí K30 mã 102(CMU) năm học 2026-2027 (${parsed.sourceLanguage})` };
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ id: "tq", object: "chat.completion", created: 1, model: "m", choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(out) }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error("No port");
+  process.env.SAVEGATE_API_KEY = "fixture";
+  process.env.SAVEGATE_BASE_URL = `http://127.0.0.1:${addr.port}/v1`;
+  try {
+    const vi = await translateQueryToVietnamese("2026-2027 K30 102(CMU) 등록금 얼마인가요?", "ko");
+    assert.match(vi ?? "", /K30.*102\(CMU\).*2026-2027/);
+  } finally {
+    if (oldKey === undefined) delete process.env.SAVEGATE_API_KEY; else process.env.SAVEGATE_API_KEY = oldKey;
+    if (oldUrl === undefined) delete process.env.SAVEGATE_BASE_URL; else process.env.SAVEGATE_BASE_URL = oldUrl;
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
