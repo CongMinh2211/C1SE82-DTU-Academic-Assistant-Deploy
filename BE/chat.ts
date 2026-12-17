@@ -109,12 +109,13 @@ export async function chat(request: Request) {
     const processing = "FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.role='assistant' AND m.status='processing' AND m.created_at>?";
     if (await row(`SELECT m.id ${processing} AND c.id=? LIMIT 1`, cutoff, conversationId))
       throw new HttpError(409, "Hội thoại này đang xử lý một câu hỏi. Bạn có thể mở hội thoại mới để hỏi việc khác.");
+    const maxConcurrent = Math.max(8, Number(process.env.CHAT_MAX_CONCURRENT) || 24);
     if (
       ((
         await row<{
           n: number;
         }>(`SELECT count(*) n ${processing}`, cutoff)
-      )?.n || 0) >= 8
+      )?.n || 0) >= maxConcurrent
     )
       throw new HttpError(
         429,

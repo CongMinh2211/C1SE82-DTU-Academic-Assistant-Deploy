@@ -63,7 +63,16 @@ export function usableForQuestion(row: {issued_on?: string | null; effective_fro
   // requested historical period; treat it as unknown rather than compare strings.
   if (validateSourceValidity({ issuedOn: row.issued_on, effectiveFrom: row.effective_from, effectiveUntil: row.effective_until })) return true;
   const periods = [...question.matchAll(/\b(20\d{2})(?:\s*[-–/]\s*(20\d{2}))?\b/g)];
-  if (!periods.length) return currentlyUsable(row);
+  if (!periods.length) {
+    if (currentlyUsable(row)) return true;
+    // Cho phép tra cứu thông báo/lịch học đã ban hành có mốc áp dụng trong tương lai gần (tối đa 90 ngày tới).
+    const today = vietnamToday();
+    if (row.effective_from && row.effective_from > today && (!row.issued_on || row.issued_on <= today) && (!row.effective_until || row.effective_until >= today)) {
+      const diffDays = (Date.parse(`${row.effective_from}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
+      if (diffDays <= 90) return true;
+    }
+    return false;
+  }
   return periods.some(([, first, last]) => {
     const start = first + "-01-01", end = (last || first) + "-12-31";
     return !(row.issued_on && row.issued_on > end || row.effective_from && row.effective_from > end || row.effective_until && row.effective_until < start);
