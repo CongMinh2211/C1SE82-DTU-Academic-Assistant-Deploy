@@ -6,13 +6,20 @@ import { load } from "cheerio";
 import { normalize, type SourcePage } from "./parser";
 import type { Answer } from "./answer";
 
-export type LecturerProfile = { name: string; url: string; email?: string; phone?: string; degree?: string };
+export type LecturerProfile = { name: string; url: string; email?: string; phone?: string; degree?: string; position?: string };
 export function directoryProfiles(text: string): LecturerProfile[] {
   return text.split(/(?=Họ tên:)/).flatMap(block => {
     const name = block.match(/^Họ tên:\s*([^\r\n]+)/)?.[1]?.trim();
     const url = block.match(/Nguồn gốc:\s*(https:\/\/is\.duytan\.edu\.vn\/international-school\/\d+-[a-z0-9-]+)(?=\s|$)/)?.[1];
     if (!name || !url) return [];
-    return [{ name, url, email: block.match(/Email:\s*([^\s]+@[^\s]+)/)?.[1], phone: block.match(/Điện thoại theo nguồn:\s*([^\r\n]+)/)?.[1]?.trim(), degree: block.match(/Học hàm\/học vị:\s*([^\r\n]+)/)?.[1]?.trim() }];
+    return [{
+      name,
+      url,
+      email: block.match(/Email:\s*([^\s]+@[^\s]+)/)?.[1],
+      phone: block.match(/Điện thoại theo nguồn:\s*([^\r\n]+)/)?.[1]?.trim(),
+      degree: block.match(/Học hàm\/học vị:\s*([^\r\n]+)/)?.[1]?.trim(),
+      position: block.match(/(?:Chức vụ|Vị trí làm việc):\s*([^\r\n]+)/i)?.[1]?.trim(),
+    }];
   });
 }
 export function findLecturer(question: string, profiles: LecturerProfile[]) {
@@ -71,7 +78,35 @@ export function verifiedProfilePage(expected: LecturerProfile, html: string) {
   const email = field(/Email\s*:/i).match(/[^\s<>]+@[^\s<>]+/)?.[0];
   const phone = field(/Số\s*Điện\s*thoại\s*:/i).match(/[+(\d][\d .()+-]{6,24}/)?.[0]?.trim();
   const degree = field(/Học hàm\s*\/\s*Học vị\s*:/i) || undefined;
-  return { ...expected, email, phone, degree, text };
+  const position = field(/Chức\s*vụ\s*:/i) || field(/Vị\s*trí\s*(?:Làm\s*việc|công\s*tác)\s*:/i) || undefined;
+  return { ...expected, email, phone, degree, position, text };
+}
+
+function buildLecturerDetails(
+  q: string,
+  profile: LecturerProfile,
+  sourceKind: "saved" | "live",
+): string[] {
+  const asksEmail = /\b(email|mail)\b/.test(q);
+  const asksPhone = /\b(sdt|dien thoai|phone)\b/.test(q);
+  const asksPosition = /\b(chuc vu|vi tri|vai tro|lam gi|phu trach|truong khoa|truong chuong trinh|position|role|title)\b/.test(q);
+  const asksDegree = /\b(trinh do|hoc ham|hoc vi|bang cap|tien si|thac si|degree|qualification)\b/.test(q);
+  const anySpecific = asksEmail || asksPhone || asksPosition || asksDegree;
+  const missingPrefix = sourceKind === "saved" ? "Danh bạ chưa ghi" : "Hồ sơ chưa công bố";
+  if (!anySpecific) {
+    return [
+      profile.position && `Chức vụ: ${profile.position}`,
+      profile.degree && `Học hàm/học vị: ${profile.degree}`,
+      profile.email && `Email: ${profile.email}`,
+      profile.phone && `Điện thoại: ${profile.phone}`,
+    ].filter((x): x is string => Boolean(x));
+  }
+  const out: string[] = [];
+  if (asksPosition) out.push(`Chức vụ: ${profile.position || `${missingPrefix} chức vụ.`}`);
+  if (asksDegree) out.push(`Học hàm/học vị: ${profile.degree || `${missingPrefix} học hàm/học vị.`}`);
+  if (asksEmail) out.push(`Email: ${profile.email || `${missingPrefix} email.`}`);
+  if (asksPhone) out.push(`Điện thoại: ${profile.phone || `${missingPrefix} số điện thoại.`}`);
+  return out;
 }
 export async function lecturerProfileAnswer(question: string, web: boolean, signal?: AbortSignal): Promise<Answer | null> {
   const q = normalize(question);
@@ -100,11 +135,7 @@ export async function lecturerProfileAnswer(question: string, web: boolean, sign
   // Dùng đúng đường dẫn hồ sơ lưu trong danh bạ đã công bố khi không thể truy cập web.
   // Đây là bản đối chiếu cũ, không giả vờ rằng hồ sơ vừa được xác minh trực tuyến.
   const savedAnswer = (): Answer => {
-    const asksEmail = /\b(email|mail)\b/.test(q);
-    const asksPhone = /\b(sdt|dien thoai|phone)\b/.test(q);
-    const details = asksEmail ? [`Email: ${selected.email || "Danh bạ chưa ghi email."}`]
-      : asksPhone ? [`Điện thoại: ${selected.phone || "Danh bạ chưa ghi số điện thoại."}`]
-      : [selected.degree && `Học hàm/học vị: ${selected.degree}`, selected.email && `Email: ${selected.email}`, selected.phone && `Điện thoại: ${selected.phone}`].filter(Boolean);
+    const details = buildLecturerDetails(q, selected, "saved");
     const quote = [selected.name, ...details].join("\n");
     return { status: "answered", reason: "saved_lecturer_profile", webStatus: "not_needed", retrieval: [],
       content: `Trong danh bạ Khoa Đào tạo Quốc tế: ${selected.name}\n${details.join("\n")} [1]\n\nThông tin lấy từ danh bạ đã lưu; bạn nên mở hồ sơ gốc để kiểm tra cập nhật.\nHồ sơ giảng viên: ${selected.url}`,
@@ -117,9 +148,8 @@ export async function lecturerProfileAnswer(question: string, web: boolean, sign
     if (!page.mime.includes("text/html") || page.url !== selected.url) return savedAnswer();
     const profile = verifiedProfilePage(selected, page.bytes.toString("utf8"));
     if (!profile) return savedAnswer();
-    const asksEmail = /\b(email|mail)\b/.test(q), asksPhone = /\b(sdt|dien thoai|phone)\b/.test(q);
     // Chỉ trả trường có trong trang vừa đọc; thiếu liên hệ thì nói rõ thay vì dùng số ở footer khoa.
-    const details = asksEmail ? [`Email: ${profile.email || "Hồ sơ chưa công bố email."}`] : asksPhone ? [`Điện thoại: ${profile.phone || "Hồ sơ chưa công bố số điện thoại."}`] : [profile.degree && `Học hàm/học vị: ${profile.degree}`, profile.email && `Email: ${profile.email}`, profile.phone && `Điện thoại: ${profile.phone}`].filter(Boolean);
+    const details = buildLecturerDetails(q, profile, "live");
     return { status:"answered", reason:"official_lecturer_profile", webStatus:"used", retrieval:[], content:`${profile.name}\n${details.join("\n")} [1]\n\nXem hồ sơ giảng viên: ${profile.url}`, citations:[{id:"1",chunkId:`web:${profile.url}`,documentId:"web",revisionId:"web",title:`Hồ sơ giảng viên - ${profile.name}`,version:1,page:1,pageEnd:1,section:profile.name,quote:profile.text,scope:"Thông tin liên hệ công khai trên hồ sơ Khoa Đào tạo Quốc tế; đối chiếu khi cần.",url:profile.url,retrievedAt:new Date().toISOString(),sourceTier:"official",discoveredBy:"provided_link"}] };
   } catch {
     // Trang không tải được: giữ nguồn từ danh bạ đã công bố và ghi rõ chưa đối chiếu mới.

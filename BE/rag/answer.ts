@@ -90,7 +90,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
   const sourceContentQuery = /\b(?:co neu|co ghi|co de cap|does\b.{0,80}\b(?:mention|state|specify))\b/.test(qNorm);
   const asksSpecificDetail = /\b(?:bao nhieu|may gio|ngay nao|hom nao|khi nao|bao gio|luc nao|han (?:nop|chot|cuoi)|muc (?:phi|thu|phat|hoc phi)|le phi|hoc phi|phong nao|dia chi|lien he|sdt|so dien thoai|email|dat hay khong|duoc khong|co duoc|how much|how many|when|what date|deadline|fee|where)\b/.test(qNorm);
   const broadOverviewOrProcedureQuery = Boolean(qNorm) && !asksSpecificDetail && (
-    /\b(?:nhu the nao|nhu nao|the nao|ra sao|gom (?:nhung )?gi|co (?:nhung )?gi|noi dung(?: chinh)?|tong quan|khung ke hoach|quy trinh|thu tuc|huong dan|mau don|bieu mau|overview|procedure|process|how (?:does|do|to))\b/.test(qNorm) ||
+    /\b(?:nhu the nao|nhu nao|the nao|ra sao|gom (?:nhung )?gi|co (?:nhung )?gi|noi dung(?: chinh)?|thong tin(?: chinh)?(?: nao)?|quy dinh (?:nhung |cac )?thong tin|tong quan|khung ke hoach|quy trinh|thu tuc|huong dan|mau don|bieu mau|overview|procedure|process|how (?:does|do|to))\b/.test(qNorm) ||
     procedureRequest(question)
   );
   const gapPhraseRe = /\b(?:(?:khong|chua) (?:neu|de cap|ghi ro|quy dinh ro|cong bo)|chua (?:xac minh|xac nhan|xac dinh|co thong tin|tim thay)|(?:does not|doesn't) (?:state|specify|mention)|not (?:specified|stated|verified)|could not (?:find|verify|confirm))\b/;
@@ -1713,18 +1713,23 @@ export async function groundAnswer(
     // Only server-assigned citation numbers belong in the displayed prose.
     // Some providers repeat internal IDs despite the structured output schema.
     const validIds = new Map(selectedEvidence.map((source) => [source.id.toLowerCase(), source.id]));
+    const internalIdPattern = new RegExp(
+      `\\[(?:(?:S|W|E|P|R|J|F|C|Q|T|D)\\d+${selectedEvidence.length ? "|" + selectedEvidence.map((s) => s.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") : ""})\\]`,
+      "gi",
+    );
     const clean = (value: Draft | undefined) => {
       if (value) {
         if (illustrative && value.status === "answered") value.followUp = "";
         if (value.status === "partial" && value.followUp) {
           value.followUp = value.followUp
-            .replace(/\[(?:[SWEPR])?\d+\]/gi, "")
+            .replace(internalIdPattern, "")
+            .replace(/\[(?:[SWEPRJFCQTD])?\d+\]/gi, "")
             .replace(/ +/g, " ")
             .trim();
         }
         for (const claim of value.claims) {
           claim.text = claim.text
-            .replace(/\[(?:S|W|E|P|R)\d+\]/gi, "")
+            .replace(internalIdPattern, "")
             .replace(/\bhttp:\/\/([a-z0-9.-]*duytan\.edu\.vn\b)/gi, "https://$1")
             .replace(/\b(?:ALL_)?EVIDENCE\b/g, "tài liệu nguồn")
             .replace(/ +/g, " ")

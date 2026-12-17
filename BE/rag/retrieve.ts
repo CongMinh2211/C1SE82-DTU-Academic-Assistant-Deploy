@@ -234,6 +234,8 @@ export function expand(question: string) {
     [/\b(?:nghi tet|tet nguyen dan|lich nghi|nghi le|nghi he|holidays?|lunar new year|academic calendar)\b/g, "khung ke hoach hoc tap tet nguyen dan nghi le"],
     [/\b(?:xoa diem f|hoc lai|cai thien diem|diem f)\b/g, "hoc lai cai thien diem quy dinh 3197 tinh diem lan hoc cuoi cung"],
     [/\b(?:mien thi|mien khao sat|ielts|toeic|vstep|mos|ic3|chuan dau ra)\b/g, "mien khao sat chuan dau ra ngoai ngu tin hoc ke hoach tot nghiep"],
+    [/\b(?:xep loai (?:bang )?tot nghiep|ha (?:mot )?(?:bac|muc) xep loai)\b/g, "quy che dao tao quy dinh 3197 thong tu 56 xep loai tot nghiep ha muc"],
+    [/\b(?:chuyen truong|chuyen nganh)\b/g, "don xin chuyen truong chuyen nganh mau 7.1 mau 7.2 quy che dao tao"],
   ];
   return (
     text +
@@ -991,7 +993,9 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         }).length
       : 0;
     const isNarrowRowLookup = narrowRowMatches > 0 && narrowRowMatches <= 4;
-    if (docChunks.length >= 12 && !isNarrowRowLookup) {
+    // Không chạy lấy mẫu toàn văn khi tài liệu lớn bị cắt bởi LIMIT 250 (VD: QĐ 4508 có 1.442 đoạn, TT 56 có 372 đoạn),
+    // tránh vứt bỏ các đoạn khớp từ khóa thực sự nằm ở trang sau (như quy định ngoại trú hay xếp loại tốt nghiệp).
+    if (docChunks.length >= 12 && docChunks.length < 250 && !isNarrowRowLookup) {
       const toEvidence = (c: ChunkRow, text = c.text, pageEnd = c.page_end, scoreOffset = 0): Evidence => ({
         id: "",
         chunkId: c.id,
@@ -1094,12 +1098,19 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         : orderedPicked;
       const sampled = skeletonOrder.map((idx, rank) =>
         toEvidence(groups[idx].lead, groups[idx].text, groups[idx].pageEnd, rank * 0.0001));
+      const directDominant = withPageContext(
+        chosen.filter((item) => item.revisionId === dominantRevision).slice(0, 4),
+        parents,
+        articleByAnchor,
+      );
+      const seenSampleKeys = new Set(directDominant.map((c) => `${c.revisionId}:${c.page}:${c.section}`));
+      const dedupSampled = sampled.filter((c) => !seenSampleKeys.has(`${c.revisionId}:${c.page}:${c.section}`));
       const others = withPageContext(
         chosen.filter((item) => item.revisionId !== dominantRevision).slice(0, 4),
         parents,
         articleByAnchor,
       );
-      return [...sampled, ...others].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+      return [...directDominant, ...dedupSampled, ...others].map((c, i) => ({ ...c, id: `S${i + 1}` }));
     }
   }
   const joinedTable = top && isTableExcerpt(top.text) && !tuitionQuestion(question) && !requestedPage
