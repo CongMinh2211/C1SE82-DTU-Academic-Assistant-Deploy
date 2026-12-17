@@ -189,3 +189,16 @@ test("translateQueryToVietnamese translates KO/ZH/HI/EN queries with a provider 
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });
+
+test("resolveChatTargetLanguage detects non-Vietnamese user prompts even when savedPreference is default vi", async () => {
+  const { resolveChatTargetLanguage } = await import("../rag/translate-answer");
+  assert.equal(resolveChatTargetLanguage(undefined, "vi", "What is the tuition fee for Software Engineering CMU K29?"), "en");
+  assert.equal(resolveChatTargetLanguage(undefined, "vi", "DTU 등록 학비는 얼마인가요? 소프트웨어 공학 K30"), "ko");
+  assert.equal(resolveChatTargetLanguage(undefined, "vi", "在 DTU 如何选课？"), "zh");
+  assert.equal(resolveChatTargetLanguage(undefined, "vi", "DTU का पुस्तकालय कहाँ है?"), "hi");
+  assert.equal(resolveChatTargetLanguage(undefined, "vi", "dk lam kltn can gi"), "vi");
+  assert.equal(resolveChatTargetLanguage(undefined, "vi", "Học phí K30 bao nhiêu?"), "vi");
+  assert.equal(resolveChatTargetLanguage(undefined, "vi", "Answer in Vietnamese: What is the tuition fee?"), "vi");
+  assert.equal(resolveChatTargetLanguage("vi", "en", "What is the tuition fee for Software Engineering CMU K29?"), "vi");
+  assert.equal(resolveChatTargetLanguage(undefined, "ko", "Học phí K30 bao nhiêu?"), "ko");
+});

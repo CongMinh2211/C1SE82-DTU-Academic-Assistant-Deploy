@@ -4,6 +4,7 @@ import { Mastra } from "@mastra/core/mastra";
 import { z } from "zod";
 import { academicModel, llmModelSettings, modelDeadline, withAcademicProvider } from "./model";
 import { isEnglish } from "./dialogue";
+import { normalize } from "./parser";
 import { recordModelUsage } from "./chat-timing";
 export type AnswerLanguage = "auto" | "vi" | "en" | "hi" | "ko" | "zh";
 const labels = {vi:"Vietnamese",en:"English",hi:"Hindi",ko:"Korean",zh:"Simplified Chinese"} as const;
@@ -37,6 +38,21 @@ export function answerLanguageForQuestion(configured: AnswerLanguage, question: 
   if (/\p{Script=Han}/u.test(question)) return "zh";
   if (/[\u0900-\u097f]/u.test(question)) return "hi";
   return isEnglish(question) ? "en" : "vi";
+}
+export function resolveChatTargetLanguage(
+  explicitLanguage: AnswerLanguage | undefined,
+  savedPreference: AnswerLanguage | undefined,
+  question: string,
+): Exclude<AnswerLanguage, "auto"> {
+  if (explicitLanguage !== undefined) return answerLanguageForQuestion(explicitLanguage, question);
+  if (savedPreference && savedPreference !== "auto" && savedPreference !== "vi") {
+    return answerLanguageForQuestion(savedPreference, question);
+  }
+  const detected = answerLanguageForQuestion("auto", question);
+  if (detected !== "vi" && !/\b(?:tieng viet|vietnamese|bang tieng viet)\b/i.test(normalize(question))) {
+    return detected;
+  }
+  return "vi";
 }
 // Mọi số, URL và mã trích dẫn phải được giữ nguyên để tránh dịch sai học phí, ngày hay nguồn.
 export function preservesReferences(original: string, translated: string): boolean {

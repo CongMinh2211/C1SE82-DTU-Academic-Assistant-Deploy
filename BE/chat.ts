@@ -163,9 +163,9 @@ export async function chat(request: Request) {
     try {
       // Dừng xử lý nếu người dùng hủy yêu cầu hoặc vượt thời gian cho phép.
       const runSignal = deadline;
-      const { translateAnswer, answerLanguageForQuestion } = await import("./rag/translate-answer");
+      const { translateAnswer, resolveChatTargetLanguage } = await import("./rag/translate-answer");
       const preference = input.answerLanguage ? undefined : await row<{answer_language: import("./rag/translate-answer").AnswerLanguage}>("SELECT answer_language FROM user_language_preferences WHERE user_id=?", user.id);
-      const targetLanguage = answerLanguageForQuestion(input.answerLanguage || preference?.answer_language || "auto", input.question);
+      const targetLanguage = resolveChatTargetLanguage(input.answerLanguage, preference?.answer_language, input.question);
       resolvedTargetLanguage = targetLanguage;
       const { answerQuestion } = await import("./rag/answer");
       const rawAnswer = await answerQuestion(

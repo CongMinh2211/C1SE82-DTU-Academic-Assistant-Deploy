@@ -7,6 +7,7 @@ import path from "node:path";
 const DEFAULT_BASE_URL =
   process.env.QA_BASE_URL || "https://app.dtu-academic-assistant.ap.vn";
 const DEFAULT_OUT = "test-results/qa-live-suite.json";
+const QA_AUTH_CACHE_PATH = "test-results/.qa-auth.json";
 
 function printHelp() {
   console.log(`DTU Academic Assistant — Black-Box QA & 111-Source Audit Harness
@@ -181,6 +182,68 @@ function resolveCookie(direct, envName) {
   return "";
 }
 
+async function readQaAuthCache(baseUrl) {
+  try {
+    const raw = JSON.parse(await readFile(QA_AUTH_CACHE_PATH, "utf8"));
+    if (raw && typeof raw === "object") {
+      if (raw.byOrigin && typeof raw.byOrigin[baseUrl] === "object") {
+        return raw.byOrigin[baseUrl];
+      }
+      if (typeof raw.email === "string" && typeof raw.password === "string") {
+        if (!raw.baseUrl || raw.baseUrl === baseUrl) return raw;
+      }
+    }
+  } catch {
+    // Missing or unreadable cache; fall back to fresh sign-up.
+  }
+  return null;
+}
+
+async function writeQaAuthCache(baseUrl, entry) {
+  let root = { byOrigin: {} };
+  try {
+    const existing = JSON.parse(await readFile(QA_AUTH_CACHE_PATH, "utf8"));
+    if (existing && typeof existing === "object") {
+      if (existing.byOrigin && typeof existing.byOrigin === "object") {
+        root = existing;
+      } else if (existing.email && existing.password) {
+        root = {
+          byOrigin: {
+            [existing.baseUrl || baseUrl]: {
+              email: existing.email,
+              password: existing.password,
+              ...(existing.cookie ? { cookie: existing.cookie } : {}),
+            },
+          },
+        };
+      }
+    }
+  } catch {
+    // Start a fresh cache file.
+  }
+  root.byOrigin[baseUrl] = {
+    email: entry.email,
+    password: entry.password,
+    ...(entry.cookie ? { cookie: entry.cookie } : {}),
+  };
+  await mkdir(path.dirname(QA_AUTH_CACHE_PATH), { recursive: true });
+  await writeFile(QA_AUTH_CACHE_PATH, JSON.stringify(root, null, 2), {
+    mode: 0o600,
+  });
+}
+
+function jarFromCookieHeader(cookieHeader) {
+  const jar = new Map();
+  for (const part of String(cookieHeader || "").split(";")) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const name = part.slice(0, eq).trim();
+    const value = part.slice(eq + 1).trim();
+    if (name && value) jar.set(name, value);
+  }
+  return jar;
+}
+
 class HttpClient {
   constructor(baseUrl, timeoutMs) {
     this.baseUrl = baseUrl;
@@ -238,7 +301,45 @@ class HttpClient {
     return { status: response.status, payload, response, contentType };
   }
 
-  async createEphemeralStudentJar() {
+  async createEphemeralStudentJar({ forceFresh = false } = {}) {
+    if (!forceFresh) {
+      const cached = await readQaAuthCache(this.baseUrl);
+      if (cached) {
+        if (cached.cookie) {
+          const cachedJar = jarFromCookieHeader(cached.cookie);
+          if (cachedJar.size > 0) {
+            const me = await this.request("/api/app/me", {
+              jar: cachedJar,
+              timeoutMs: 15000,
+            });
+            if (me.status === 200) return cachedJar;
+          }
+        }
+        if (cached.email && cached.password) {
+          const loginJar = new Map();
+          const signIn = await this.request("/api/auth/sign-in/email", {
+            method: "POST",
+            body: { email: cached.email, password: cached.password },
+            jar: loginJar,
+          });
+          if (signIn.status === 200 && loginJar.size > 0) {
+            const me = await this.request("/api/app/me", {
+              jar: loginJar,
+              timeoutMs: 15000,
+            });
+            if (me.status === 200) {
+              await writeQaAuthCache(this.baseUrl, {
+                email: cached.email,
+                password: cached.password,
+                cookie: this.serializeJar(loginJar),
+              });
+              return loginJar;
+            }
+          }
+        }
+      }
+    }
+
     const jar = new Map();
     const creds = {
       email: `qa-live-${randomUUID().slice(0, 12)}@example.test`,
@@ -265,6 +366,11 @@ class HttpClient {
         `Ephemeral student sign-in failed with HTTP ${signIn.status}`,
       );
     }
+    await writeQaAuthCache(this.baseUrl, {
+      email: creds.email,
+      password: creds.password,
+      cookie: this.serializeJar(jar),
+    });
     return jar;
   }
 
@@ -1057,10 +1163,10 @@ function buildSourceQuestion(doc, section) {
 }
 
 async function runSingleTurn(client, getAuthOpt, opts, turn) {
-  const authOpt = await getAuthOpt();
+  let authOpt = await getAuthOpt();
   const requestId = randomUUID();
   const started = Date.now();
-  const res = await client.request("/api/app/chat", {
+  let res = await client.request("/api/app/chat", {
     ...authOpt,
     method: "POST",
     body: {
@@ -1072,6 +1178,20 @@ async function runSingleTurn(client, getAuthOpt, opts, turn) {
       background: opts.mode === "sse",
     },
   });
+  if (res.status === 429 && !turn.conversationId) {
+    authOpt = await getAuthOpt({ forceFresh: true });
+    res = await client.request("/api/app/chat", {
+      ...authOpt,
+      method: "POST",
+      body: {
+        question: turn.question,
+        requestId,
+        useWeb: Boolean(turn.useWeb),
+        documentOnly: Boolean(turn.documentOnly),
+        background: opts.mode === "sse",
+      },
+    });
+  }
   if (res.status !== 200) {
     throw new Error(`POST /api/app/chat failed with HTTP ${res.status}`);
   }
@@ -1470,11 +1590,13 @@ async function main() {
 
   let studentJar = null;
   let jarTurnCount = 0;
-  const getAuthOpt = async () => {
+  const getAuthOpt = async ({ forceFresh = false } = {}) => {
     if (explicitCookie) return { cookie: explicitCookie };
     if (adminCookie) return { cookie: adminCookie };
-    if (!studentJar || jarTurnCount >= 35) {
-      studentJar = await client.createEphemeralStudentJar();
+    if (forceFresh || !studentJar || jarTurnCount >= 35) {
+      studentJar = await client.createEphemeralStudentJar({
+        forceFresh: forceFresh || jarTurnCount >= 35,
+      });
       jarTurnCount = 0;
     }
     jarTurnCount += 1;
