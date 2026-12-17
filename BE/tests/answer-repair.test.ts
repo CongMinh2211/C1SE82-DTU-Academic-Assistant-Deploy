@@ -674,6 +674,29 @@ test("broad overview/form queries allow documented scope caveats without falsely
     draftValidationIssues(deflectingDraft, [formSource], "Thủ tục hoãn thi và thi ghép học phần như thế nào?"),
     ["claim_0:unresolved_source_gap"],
   );
+
+  const campusEnumDraft = {
+    status: "answered" as const,
+    claims: [
+      {
+        text: "Đại học Duy Tân có các cơ sở tại 254 Nguyễn Văn Linh, 03 Quang Trung và 120 Hoàng Minh Thảo.",
+        evidence: [{ sourceId: "S1", quote: formSource.text }],
+      },
+      {
+        text: "Tài liệu hiện có không nêu chi tiết phòng ban tại từng cơ sở.",
+        evidence: [{ sourceId: "S1", quote: formSource.text }],
+      },
+    ],
+    followUp: "",
+  };
+  assert.deepEqual(
+    draftValidationIssues(campusEnumDraft, [formSource], "Đại học Duy Tân có những cơ sở đào tạo nào và địa chỉ ở đâu?"),
+    [],
+  );
+  assert.deepEqual(
+    draftValidationIssues(campusEnumDraft, [formSource], "Địa chỉ phòng khám ở đâu?"),
+    ["claim_1:unresolved_source_gap"],
+  );
 });
 
 test("groundAnswer preserves sampled multi-page order for dominant calendar docs and escalates partial/insufficient when LLM_HARD_MODEL is set", async () => {

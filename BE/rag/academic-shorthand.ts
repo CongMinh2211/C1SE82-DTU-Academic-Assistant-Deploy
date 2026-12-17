@@ -10,5 +10,6 @@ export function expandAcademicShorthand(question: string) {
     .replace(/(^|[^\p{L}\p{N}])nvqs(?![\p{L}\p{N}])/giu, "$1nvqs nghĩa vụ quân sự")
     .replace(/(^|[^\p{L}\p{N}])(?<!nghĩa vụ |nghia vu )(?:quân sự|quan su)(?![\p{L}\p{N}])/giu, "$1quân sự giáo dục quốc phòng – an ninh")
     .replace(/\bcapstone(?=[12]\b)/gi, "Capstone ")
+    .replace(/(^|[^\p{L}\p{N}])cvht(?![\p{L}\p{N}])/giu, "$1cố vấn học tập")
     .replace(/\bpk(?=\s+(?:điểm|diem|bài thi|bai thi|kthp)\b)/giu, "phúc khảo");
 }

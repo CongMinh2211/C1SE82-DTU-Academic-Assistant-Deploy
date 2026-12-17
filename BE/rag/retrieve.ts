@@ -220,7 +220,7 @@ export function expand(question: string) {
     [/\b(?:conduct|training)\b/g, "ren luyen"],
     [/\b(?:rules|regulations|policy)\b/g, "noi quy quy dinh quy che"],
     [/\b(?:classroom|laboratory|lab)\b/g, "lop hoc phong hoc phong may"],
-    [/\b(?:advisor|adviser)\b/g, "co van hoc tap"],
+    [/\b(?:advisor|adviser|co van hoc tap|cvht)\b/g, "co van hoc tap cvht"],
     // Đồng nghĩa thực tế cho hướng dẫn myDTU, Sakai, Zoom và thủ tục sinh viên (tránh chèn từ chung như "sinh vien" hay "tin chi").
     [/\bmic(?:ro)?\b/g, "micro am thanh loa"],
     [/\b(?:dien thoai|smartphone|mobile|ios|android|ung dung|app)\b/g, "dien thoai di dong ung dung mobile"],
@@ -1036,15 +1036,15 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         }
         groups.push({ lead: chunk, pageEnd: chunk.page_end, text: chunk.text });
       }
-      const groupRelevance = groups.map((g) => webRelevance(g.text + " " + g.lead.section, question));
+      const groupRelevance = groups.map((g) => webRelevance(g.text + " " + g.lead.section, query));
       const topRelevantIndexes = groupRelevance
         .map((rel, idx) => ({ rel, idx }))
         .filter((item) => item.rel > 0)
         .sort((a, b) => b.rel - a.rel || a.idx - b.idx)
-        .slice(0, 4)
+        .slice(0, 5)
         .map((item) => item.idx);
       const pickedIndexes = new Set<number>(topRelevantIndexes);
-      // Nếu đã chọn trang p-1 và p+1 (hoặc một trang trọng tâm của quy chế), kéo thêm trang kế cận để không đứt điều khoản nối trang (VD: trang 29–30–31).
+      // Nếu đã chọn một trang trọng tâm của quy chế, kéo thêm trang kế cận để không đứt điều khoản nối trang (VD: trang 29–30–31 hoặc nhiệm vụ CVHT).
       for (const idx of [...topRelevantIndexes]) {
         const p = groups[idx]?.lead.page;
         if (typeof p === "number") {
@@ -1064,11 +1064,24 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         });
         if (pageFirstGroup.size > 1) {
           const pagesList = [...pageFirstGroup.keys()].sort((a, b) => a - b);
-          for (const p of pagesList) {
-            if (pickedIndexes.size >= 10) break;
-            if (!seenPages.has(p)) {
-              seenPages.add(p);
-              pickedIndexes.add(pageFirstGroup.get(p)!);
+          const remainingPageSlots = Math.max(0, 10 - pickedIndexes.size);
+          if (pagesList.length <= 10 || remainingPageSlots <= 1) {
+            for (const p of pagesList) {
+              if (pickedIndexes.size >= 10) break;
+              if (!seenPages.has(p)) {
+                seenPages.add(p);
+                pickedIndexes.add(pageFirstGroup.get(p)!);
+              }
+            }
+          } else {
+            // Lấy mẫu đều toàn bộ số trang thay vì chỉ gom các trang mở đầu 1..4 làm sót các chương giữa (VD: trang 6–9).
+            for (let slot = 0; slot < remainingPageSlots && pickedIndexes.size < 10; slot++) {
+              const pageIdx = Math.round(((slot + 1) * (pagesList.length - 1)) / (remainingPageSlots + 1));
+              const p = pagesList[pageIdx];
+              if (p !== undefined && !seenPages.has(p)) {
+                seenPages.add(p);
+                pickedIndexes.add(pageFirstGroup.get(p)!);
+              }
             }
           }
         }
