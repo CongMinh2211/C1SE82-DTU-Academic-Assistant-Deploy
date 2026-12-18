@@ -451,10 +451,23 @@ export async function withAcademicProvider<T>(
       return withAcademicProvider(stage, step, phase, run, providers.slice(1), stepTimeoutMs);
     }
   }
-  const retryAt = (provider: AcademicProvider) => Math.max(
-    providerHealth.get(providerKey(provider))?.retryAt ?? 0,
-    providerHealth.get(stageKey(stage, provider))?.retryAt ?? 0,
-  );
+  const retryAt = (provider: AcademicProvider) => {
+    let until = Math.max(
+      providerHealth.get(providerKey(provider))?.retryAt ?? 0,
+      providerHealth.get(stageKey(stage, provider))?.retryAt ?? 0,
+    );
+    // If xkiro-hard targets the exact same model.id as a recently degraded xkiro-pool-* slot,
+    // inherit its cooldown so repair escalations don't immediately re-hit a failing upstream model.
+    if (provider.id === "xkiro-hard") {
+      const modelSuffix = "|" + provider.model.url + "|" + provider.model.id;
+      for (const [key, entry] of providerHealth.entries()) {
+        if (key.startsWith("xkiro-pool-") && (key.endsWith(modelSuffix) || key.endsWith(`${modelSuffix}|${stage}`))) {
+          until = Math.max(until, entry.retryAt);
+        }
+      }
+    }
+    return until;
+  };
   const ready = providers.filter(provider => retryAt(provider) <= Date.now());
   const isSlowDemoted = (provider: AcademicProvider) => (providerSlowness.get(stageKey(stage, provider))?.demotedUntil ?? 0) > Date.now();
   const orderedReady = ready.slice().sort((a, b) => Number(isSlowDemoted(a)) - Number(isSlowDemoted(b)));

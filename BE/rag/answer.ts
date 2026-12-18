@@ -1444,16 +1444,25 @@ async function resolveAnswer(
         const asksFormArtifact = /\b(?:mau don|bieu mau|don xin|don de nghi|chu ky|truong thong tin|dien (?:thong tin|don))\b/.test(qNormFollow);
         const asksDistinctArtifact = asksFormArtifact || /\b(?:ho so|giay to|nop o dau|le phi|hoc phi|han nop|lich thi|danh sach|so dien thoai|sdt|email|lien he|form|template|signature|fee|deadline|contact)\b/.test(qNormFollow);
         const isFormTitle = (title: string) => /\b(?:mau don|bieu mau|don de nghi|don xin)\b/.test(normalize(title));
+        const formTopicWords = qNormFollow.split(/\s+/).filter(t => t.length >= 2 && !/^(?:mau|don|bieu|can|nhung|thong|tin|va|chu|ky|gi|cua|dtu|sinh|vien|lam|thu|tuc|de|nghi|xin|ket|qua|hoc|tap)$/.test(t));
+        const formTopicOverlap = (title: string) => {
+          const tNorm = normalize(title);
+          return formTopicWords.reduce((sum, w) => sum + (tNorm.includes(w) ? 1 : 0), 0);
+        };
         const freshHasDistinctDoc = fresh.some(item => !validRevIds.has(item.revisionId));
-        // Khi sinh viên cập nhật điều kiện mới (VD: "em hết khóa rồi", "còn trên điện thoại?") hoặc hỏi tiếp về mẫu đơn/biểu mẫu/thủ tục nộp thuộc tài liệu khác, ưu tiên trọn bộ bằng chứng mẫu đơn/nguồn mới trước quy chế của lượt trước.
+        // Khi sinh viên cập nhật điều kiện mới (VD: "em hết khóa rồi", "còn trên điện thoại?") hoặc hỏi tiếp về mẫu đơn/biểu mẫu/thủ tục nộp thuộc tài liệu khác, ưu tiên trọn bộ bằng chứng mẫu đơn khớp đúng chủ đề trước quy chế của lượt trước.
         if ((planned?.relation === "update" || (asksDistinctArtifact && (freshHasDistinctDoc || asksFormArtifact))) && (fresh.length || asksFormArtifact)) {
           const allCandidates = [...fresh, ...valid];
           if (asksFormArtifact) {
-            const formItems = allCandidates.filter(item => isFormTitle(item.title));
-            const nonFormFresh = fresh.filter(item => !isFormTitle(item.title));
+            const allFormItems = allCandidates.filter(item => isFormTitle(item.title));
+            const topicMatchedForms = formTopicWords.length
+              ? allFormItems.filter(item => formTopicOverlap(item.title) > 0)
+              : allFormItems;
+            const formItems = (topicMatchedForms.length ? topicMatchedForms : allFormItems)
+              .sort((a, b) => formTopicOverlap(b.title) - formTopicOverlap(a.title) || b.score - a.score);
             const nonFormValid = valid.filter(item => !isFormTitle(item.title));
             if (formItems.length) {
-              return [...formItems.slice(0, 6), ...nonFormFresh.slice(0, 3), ...nonFormValid.slice(0, 3), ...formItems.slice(6), ...nonFormFresh.slice(3), ...nonFormValid.slice(3)];
+              return [...formItems.slice(0, 6), ...nonFormValid.slice(0, 2)];
             }
           }
           const freshDistinct = fresh.filter(item => !validRevIds.has(item.revisionId));
@@ -2487,6 +2496,7 @@ export async function groundAnswer(
       if (
         checked.object &&
         (!checked.object.complete || checked.object.requirements?.some(r => !r.addressed)) &&
+        !checks.some(c => !c.supported) &&
         (await tryContinuationRetry(
           attempt,
           draft,
