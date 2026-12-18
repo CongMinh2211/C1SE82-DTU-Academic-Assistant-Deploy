@@ -1237,6 +1237,8 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       const queryNorm = normalizeText(query);
       const priorityHeadings = [
         "nghi hoc tam thoi",
+        "bao luu ket qua",
+        "bao luu",
         "canh bao ket qua hoc tap",
         "buoc thoi hoc",
         "xu ly ket qua hoc tap",
@@ -1401,8 +1403,12 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       const dominantIsBroadRegulation = /\b(?:thong tu|bo giao duc|quy che dao tao trinh do dai hoc|quy dinh 3197)\b/.test(titleNorm);
       const wantsFormOrInternal = /\b(?:mau don|don de nghi|don xin|bieu mau|chuyen nganh|chuyen truong|bao luu|nghi hoc tam thoi|phuc khao|xem lai bai thi|cham lai|hoan thi|thi ghep|thu tuc|canh bao|buoc thoi hoc|xu ly ket qua|ngoai tru|khai bao|cong tac sinh vien|bhyt|bao hiem y te)\b/.test(normalizeText(question))
         || dominantIsBroadRegulation;
+      const isSpecificFormOrNoticeTitle = (title: string) =>
+        /\b(?:mau don|don de nghi|don xin|bieu mau|quyet dinh 300|xu ly ket qua hoc tap|canh bao|buoc thoi hoc|bao luu|chuyen nganh|chuyen truong|xem xet lai bai thi|phuc khao|bao hiem y te|bhyt|ngoai tru|khai bao)\b/.test(normalizeText(title));
       const priorityCandidates = wantsFormOrInternal
-        ? others.filter((c) => /\b(?:quy dinh 3197|quyet dinh 300|thong tu 56|quy dinh cong tac sinh vien|bao hiem y te|bhyt|xu ly ket qua hoc tap|canh bao|buoc thoi hoc|mau don|don de nghi|don xin|bao luu|nghi hoc tam thoi|chuyen nganh|chuyen truong|xem xet lai bai thi|phuc khao|khao thi)\b/.test(normalizeText(c.title)))
+        ? others
+            .filter((c) => /\b(?:quy dinh 3197|quyet dinh 300|thong tu 56|quy dinh cong tac sinh vien|bao hiem y te|bhyt|xu ly ket qua hoc tap|canh bao|buoc thoi hoc|mau don|don de nghi|don xin|bao luu|nghi hoc tam thoi|chuyen nganh|chuyen truong|xem xet lai bai thi|phuc khao|khao thi)\b/.test(normalizeText(c.title)))
+            .sort((a, b) => Number(isSpecificFormOrNoticeTitle(b.title)) - Number(isSpecificFormOrNoticeTitle(a.title)))
         : [];
       const priorityOthers: Evidence[] = [];
       const seenPriorityRevs = new Set<string>();
