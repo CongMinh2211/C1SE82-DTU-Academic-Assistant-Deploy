@@ -115,12 +115,15 @@ export function alreadyInLanguage(text: string, target: AnswerLanguage): boolean
     return deva >= 4 && vietnamese <= Math.max(10, Math.floor(deva * 0.45));
   }
   if (target === "vi") return vietnamese >= 3 && /(?<![\p{L}\p{M}])(?:bạn|của|được|không|theo|học|trường|thông|có|và|bảo vệ|phòng thi|hội đồng|ví dụ|nguồn|mình|đã|trong|câu|trả lời|hướng dẫn|trang|sinh viên|đăng ký|quy định|tài liệu)(?![\p{L}\p{M}])/iu.test(sample);
-  const sampleNoTitles = sample.replace(
-    /(?:Thông tư|Quyết định|Quy định|Thông báo|Đơn đề nghị|Phiếu|Sổ tay|Hướng dẫn|Kế hoạch|Danh sách|Biểu mẫu)(?:\s+(?!and\b|or\b|for\b|with\b|on\b|at\b|in\b|by\b|to\b|from\b|before\b|after\b|under\b|per\b|is\b|are\b|must\b|will\b|can\b|should\b|please\b|check\b|students?\b|details?\b)[^\s,.;:!?()]+){1,16}/giu,
-    " ",
-  );
+  const sampleNoTitles = sample
+    .replace(
+      /(?:Thông tư|Quyết định|Quy định|Thông báo|Đơn đề nghị|Phiếu|Sổ tay|Hướng dẫn|Kế hoạch|Danh sách|Biểu mẫu|Khoa|Trường|Viện|Ban|Trung tâm)(?:\s+(?!and\b|or\b|for\b|with\b|on\b|at\b|in\b|by\b|to\b|from\b|before\b|after\b|under\b|per\b|is\b|are\b|must\b|will\b|can\b|should\b|please\b|check\b|students?\b|details?\b)[^\s,.;:!?()]+){1,16}/giu,
+      " ",
+    )
+    // Bỏ qua tên riêng tiếng Việt viết hoa (VD: Nguyễn Đức Mận, Lưu Thị Thu Hương) khi kiểm tra câu trả lời tiếng Anh.
+    .replace(/\b\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+){1,4}\b/gu, " ");
   const nonTitleVietnamese = (sampleNoTitles.match(/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi) || []).length;
-  const englishWords = (sampleNoTitles.match(/\b(?:the|your|you|and|or|please|according|information|details|available|cannot|have|has|had|where|when|if|hello|student|students|course|courses|credits?|required|must|should|would|will|can|may|with|for|from|by|on|at|of|as|to|in|into|under|per|before|after|between|during|this|that|these|those|not|no|only|also|other|each|all|any|more|sources?|used|reply|page|is|are|be|been|check|verify|register|registration|submit|submitted|apply|applicable|note|deadline|regulation|regulations|program|programme|semester|academic|year|tuition|fee|fees|schedule|procedure|exam|grade|grades|report|form|forms|cohort|major|university|official|notice|document|documents|minimum|maximum|complete|completed|confirmed|verified|missing|based|following|see|use|using|send|sent)\b/gi) || []).length;
+  const englishWords = (sampleNoTitles.match(/\b(?:the|your|you|and|or|please|according|information|details|available|cannot|have|has|had|where|when|if|hello|student|students|course|courses|credits?|required|must|should|would|will|can|may|with|for|from|by|on|at|of|as|to|in|into|under|per|before|after|between|during|this|that|these|those|not|no|only|also|other|each|all|any|more|sources?|used|reply|page|is|are|be|been|check|verify|register|registration|submit|submitted|apply|applicable|note|deadline|regulation|regulations|program|programme|semester|academic|year|tuition|fee|fees|schedule|procedure|exam|grade|grades|report|form|forms|cohort|major|university|official|notice|document|documents|minimum|maximum|complete|completed|confirmed|verified|missing|based|following|see|use|using|send|sent|faculty|members?|listed|directory|profiles?|school|dean|lecturer|lecturers)\b/gi) || []).length;
   return (englishWords >= 2 && nonTitleVietnamese <= Math.floor(englishWords * 0.6)) || (englishWords === 1 && vietnamese === 0);
 }
 
