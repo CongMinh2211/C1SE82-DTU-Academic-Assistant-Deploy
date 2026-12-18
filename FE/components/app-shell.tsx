@@ -54,6 +54,8 @@ export function AppShell({
       <ShellSidebar
         sidebar={sidebar}
         menuOpen={menuOpen}
+        collapsed={collapsed}
+        toggleCollapsed={toggleCollapsed}
         admin={admin}
         active={active}
         nav={nav}

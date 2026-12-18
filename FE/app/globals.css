@@ -2,15 +2,56 @@
 @import "bootstrap/dist/css/bootstrap-utilities.min.css" layer(bootstrap);
 
 /* Thu gọn thanh điều hướng trên desktop, giữ nguyên menu dạng ngăn kéo trên điện thoại. */
-.application-bar .desktop-menu { display: none; }
+.application-bar .desktop-menu,
+.sidebar .sidebar-collapse-btn { display: none; }
 @media (min-width: 901px) {
   .application-bar .desktop-menu { display: inline-flex; flex-shrink: 0; }
+  .sidebar { transition: width 180ms ease, padding 180ms ease; }
+  .sidebar .sidebar-collapse-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 14px;
+    margin-bottom: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle, #e2e8f0);
+    background: var(--surface-subtle, #f8fafc);
+    color: var(--text-muted, #475569);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+  .sidebar .sidebar-collapse-btn:hover {
+    background: var(--surface-hover, #eff6ff);
+    color: var(--brand-primary, #1d4ed8);
+    border-color: rgba(37, 99, 235, 0.25);
+  }
+  .sidebar .sidebar-collapse-btn:focus-visible {
+    outline: 2px solid var(--brand-primary, #2563eb);
+    outline-offset: 2px;
+  }
   .app-shell.sidebar-collapsed { grid-template-columns: 72px minmax(0, 1fr); }
   .sidebar-collapsed .sidebar { width: 72px; padding: 12px 8px; }
   .sidebar-collapsed .brand, .sidebar-collapsed .side-help,
   .sidebar-collapsed .nav-item > span:not(.icon-wrap),
-  .sidebar-collapsed .side-profile > span:last-child { display: none; }
-  .sidebar-collapsed .nav-item, .sidebar-collapsed .side-profile { justify-content: center; padding-left: 0; padding-right: 0; }
+  .sidebar-collapsed .side-profile > span:last-child,
+  .sidebar-collapsed .sidebar-collapse-label { display: none; }
+  .sidebar-collapsed .nav-item,
+  .sidebar-collapsed .side-profile,
+  .sidebar-collapsed .sidebar-collapse-btn { justify-content: center; padding-left: 0; padding-right: 0; }
+  html[data-theme="dark"] .sidebar .sidebar-collapse-btn {
+    background: rgba(30, 41, 59, 0.72);
+    border-color: rgba(148, 163, 184, 0.22);
+    color: #cbd5e1;
+  }
+  html[data-theme="dark"] .sidebar .sidebar-collapse-btn:hover {
+    background: rgba(59, 130, 246, 0.16);
+    border-color: rgba(96, 165, 250, 0.45);
+    color: #93c5fd;
+  }
 }
 
 /* Live application states extend the original Figma foundations. */
