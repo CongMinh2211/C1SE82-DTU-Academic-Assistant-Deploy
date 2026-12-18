@@ -1693,7 +1693,7 @@ export async function groundAnswer(
   const abortSignal = modelDeadline(groundedAnswerTimeoutMs, signal);
   const validationErrors: string[] = [];
   try {
-    const draftProviders = academicModel(illustrative ? "fast" : "reasoning");
+    const draftProviders = academicModel((illustrative || followUp === "explanation") ? "fast" : "reasoning");
     const hardProviders = () => {
       try {
         return academicModel("hard" as Parameters<typeof academicModel>[0]);
