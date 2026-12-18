@@ -177,7 +177,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
     procedureRequest(question)
   );
   const gapPhraseRe = /\b(?:(?:khong|chua) (?:neu|de cap|ghi ro|quy dinh ro|cong bo)|chua (?:xac minh|xac nhan|xac dinh|co thong tin|tim thay)|(?:does not|doesn't) (?:state|specify|mention)|not (?:specified|stated|verified)|could not (?:find|verify|confirm))\b/;
-  const validityDisclaimerRe = /\b(?:chua xac minh(?: day du)? thoi han hieu luc|thoi han hieu luc|hieu luc(?: hien hanh| cua tai lieu)?|khong khang dinh dang co hieu luc|can doi chieu(?: them)?|validity period|effective period)\b/;
+  const validityDisclaimerRe = /\b(?:chua xac minh(?: day du)? thoi han hieu luc|thoi han hieu luc|hieu luc(?: hien hanh| cua tai lieu)?|khong khang dinh dang co hieu luc|can doi chieu(?: them)?|ap dung cho (?:dot|ky|nam hoc)|(?:cho|voi) cac (?:dot|ky|nam hoc|khoa) (?:sau|khac|moi|tiep theo)|dot thang \d+|hoc ky hien tai|nam hoc hien tai|thong bao moi nhat|lich su giang day|phan cong giang day|validity period|effective period|current (?:semester|round|academic year)|subsequent (?:rounds?|semesters?|years?)|historical (?:record|data))\b/;
   const isDeflectingGap = (claimNorm: string) => {
     const substantive = claimNorm
       .split(/[.;]+/)

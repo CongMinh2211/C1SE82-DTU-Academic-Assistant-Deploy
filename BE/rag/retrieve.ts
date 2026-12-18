@@ -1161,12 +1161,34 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   const isTuitionPolicyOrNotice = /\b(?:nop|dong|chuyen khoan|so tai khoan|mien giam|hoan tra|hoa don|quyet dinh \d+|thong bao)\b/.test(normalizeText(question));
   const isComparisonQuestion = /\b(?:khac|so sanh|phan biet|khac nhau|khac biet|versus|compare|difference|different)\b/.test(normalizeText(question));
   const distinctChosenRevisions = new Set(chosen.map((item) => item.revisionId)).size;
+  const isFormSpecificQuestion = /\b(?:mau don|bieu mau|don de nghi|don xin|chu ky|truong thong tin|dien (?:thong tin|don))\b/.test(normalizeText(question))
+    && !/\b(?:3197|thong tu 56|quy che dao tao|quy dinh \d+)\b/.test(normalizeText(question));
+  const isFormDocTitle = (title: string) => /\b(?:mau don|bieu mau|don de nghi|don xin)\b/.test(normalizeText(title));
+  const questionCoreTerms = searchTerms(question).filter((t) => t.length >= 2 && !/^(?:mau|don|bieu|can|nhung|thong|tin|va|chu|ky|gi|cua|dtu|sinh|vien|lam|thu|tuc)$/.test(t));
+  const titleCoreOverlap = (title: string) => {
+    const tNorm = normalizeText(title);
+    return questionCoreTerms.reduce((sum, term) => sum + (tNorm.includes(term) ? 1 : 0), 0);
+  };
+  const matchingFormAnchor = isFormSpecificQuestion
+    ? chosen
+        .filter((item) => isFormDocTitle(item.title))
+        .sort((a, b) => titleCoreOverlap(b.title) - titleCoreOverlap(a.title) || b.score - a.score)[0]
+    : undefined;
+  if (matchingFormAnchor) {
+    const matchingForms = chosen
+      .filter((item) => isFormDocTitle(item.title))
+      .sort((a, b) => titleCoreOverlap(b.title) - titleCoreOverlap(a.title) || b.score - a.score);
+    const nonForms = chosen.filter((item) => !isFormDocTitle(item.title));
+    chosen.splice(0, chosen.length, ...matchingForms, ...nonForms);
+  }
   const dominantAnchor = !(tuitionQuestion(question) && !isTuitionPolicyOrNotice) && !requestedPage && !article && namedFacets.length <= 1 && !exactCourseCodes.length && !(isComparisonQuestion && distinctChosenRevisions >= 2)
-    ? chosen.find((item) => namedRevisions.has(item.revisionId))
+    ? matchingFormAnchor
+      ?? chosen.find((item) => namedRevisions.has(item.revisionId))
       ?? (top && (titleBoostByRevision.get(top.revisionId) ?? 0) >= 0.045 ? top : undefined)
     : undefined;
   const dominantRevision = dominantAnchor && (
-    namedRevisions.has(dominantAnchor.revisionId)
+    Boolean(matchingFormAnchor)
+    || namedRevisions.has(dominantAnchor.revisionId)
     || (titleBoostByRevision.get(dominantAnchor.revisionId) ?? 0) >= 0.06
     || sorted.slice(0, 5).filter((item) => item.revisionId === dominantAnchor.revisionId).length >= 2
   )
@@ -1408,7 +1430,11 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       const priorityCandidates = wantsFormOrInternal
         ? others
             .filter((c) => /\b(?:quy dinh 3197|quyet dinh 300|thong tu 56|quy dinh cong tac sinh vien|bao hiem y te|bhyt|xu ly ket qua hoc tap|canh bao|buoc thoi hoc|mau don|don de nghi|don xin|bao luu|nghi hoc tam thoi|chuyen nganh|chuyen truong|xem xet lai bai thi|phuc khao|khao thi)\b/.test(normalizeText(c.title)))
-            .sort((a, b) => Number(isSpecificFormOrNoticeTitle(b.title)) - Number(isSpecificFormOrNoticeTitle(a.title)))
+            .sort((a, b) =>
+              Number(isSpecificFormOrNoticeTitle(b.title)) - Number(isSpecificFormOrNoticeTitle(a.title))
+              || titleCoreOverlap(b.title) - titleCoreOverlap(a.title)
+              || b.score - a.score,
+            )
         : [];
       const priorityOthers: Evidence[] = [];
       const seenPriorityRevs = new Set<string>();
