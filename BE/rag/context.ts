@@ -161,6 +161,12 @@ function majorName(text: string): string | undefined {
   if (introduced && !/^(?:mã|code|nào|gì|gi|bao nhiêu)$/i.test(introduced.trim())) return introduced.trim();
   const short = cleaned.replace(/^(?:còn|vậy còn|thế còn|vậy|còn về|what about|and)\s+/i, "").replace(/\s+(?:thì sao|bao nhiêu|thế nào|nữa|ạ|nhé|vậy|please)$/i, "").trim();
   if (/^(?:digital marketing|marketing|công nghệ thông tin|công nghệ phần mềm|an toàn thông tin|khoa học máy tính|kế toán|kiểm toán|quản trị kinh doanh|software engineering|computer science|cybersecurity)$/i.test(short)) return short;
+  const qNorm = normalize(cleaned);
+  if (/\bcnpm\b/.test(qNorm)) return "Công nghệ phần mềm";
+  if (/\bcntt\b/.test(qNorm)) return "Công nghệ thông tin";
+  if (/\battt\b/.test(qNorm)) return "An toàn thông tin";
+  if (/\bkhmt\b/.test(qNorm)) return "Khoa học máy tính";
+  if (/\bqtkd\b/.test(qNorm)) return "Quản trị kinh doanh";
   return undefined;
 }
 

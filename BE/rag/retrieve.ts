@@ -515,6 +515,20 @@ export function scoreTitleMatch(question: string, title: string): number {
     // Không ưu tiên tài liệu ghi rõ đợt tháng/năm khác với đợt người dùng hỏi (VD: hỏi tháng 9/2026 không boost tháng 12/2026).
     if (!monthYearMatch) return 0;
   }
+  // Khớp chính xác tên đơn vị trong các tài liệu danh bạ nhân sự (VD: "Tra cứu nhân sự – Khoa Y", "Khoa Dược", "Trường Kinh tế & Kinh doanh"),
+  // tránh bị rơi từ ngắn 1 ký tự ("y") hoặc stopword ("duoc") hay khác biệt "&" vs "và".
+  const unitDirMatch = tNorm.match(/^(?:tra cuu nhan su|danh sach giang vien[^-–:]*|danh ba giang vien|faculty directory)\s*[-–:]\s*(.+)$/);
+  if (unitDirMatch && /\b(?:nhan su|giang vien|can bo|lanh dao|truong khoa|bo mon|danh ba|faculty|staff|lecturer|professor|nhung ai)\b/.test(qNorm)) {
+    const unitNorm = unitDirMatch[1].replace(/\s*&\s*/g, " va ").replace(/[^a-z0-9]+/g, " ").trim();
+    const qClean = qNorm.replace(/\s*&\s*/g, " va ").replace(/[^a-z0-9]+/g, " ").trim();
+    if (unitNorm.length >= 5) {
+      const escapedUnit = unitNorm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(?:^| )${escapedUnit}(?:$| )`).test(qClean)) return 0.15;
+      const shortUnit = unitNorm.replace(/\bva\b/g, "").replace(/\s+/g, " ").trim();
+      const shortQ = qClean.replace(/\bva\b/g, "").replace(/\s+/g, " ").trim();
+      if (shortUnit.length >= 6 && new RegExp(`(?:^| )${shortUnit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$| )`).test(shortQ)) return 0.14;
+    }
+  }
   const qTokens = new Set(
     qNorm.split(/[^a-z0-9]+/).filter((token) => (token.length >= 3 || /^k\d{2}$/.test(token)) && !titleStopWords.has(token)),
   );
