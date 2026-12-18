@@ -1435,13 +1435,25 @@ async function resolveAnswer(
       if (valid.length) {
         const seen = new Set(valid.map(item => item.chunkId));
         const fresh = filtered.filter(item => !seen.has(item.chunkId));
-        // Khi sinh viên cập nhật điều kiện mới (VD: "em hết khóa rồi", "còn trên điện thoại?"), ưu tiên bằng chứng mới tìm được trước nguồn cũ.
-        if (planned?.relation === "update" && fresh.length) {
-          return [...fresh.slice(0, 4), ...valid.slice(0, 2), ...fresh.slice(4), ...valid.slice(2)];
+        const validRevIds = new Set(valid.map(item => item.revisionId));
+        const qNormFollow = normalize(question);
+        const asksDistinctArtifact = /\b(?:mau don|bieu mau|don xin|don de nghi|chu ky|truong thong tin|dien thong tin|ho so|giay to|nop o dau|le phi|hoc phi|han nop|lich thi|danh sach|so dien thoai|sdt|email|lien he|form|template|signature|fee|deadline|contact)\b/.test(qNormFollow);
+        const freshHasDistinctDoc = fresh.some(item => !validRevIds.has(item.revisionId));
+        // Khi sinh viên cập nhật điều kiện mới (VD: "em hết khóa rồi", "còn trên điện thoại?") hoặc hỏi tiếp về mẫu đơn/biểu mẫu/thủ tục nộp thuộc tài liệu khác, ưu tiên bằng chứng mới tìm được trước nguồn cũ.
+        if ((planned?.relation === "update" || (asksDistinctArtifact && freshHasDistinctDoc)) && fresh.length) {
+          const freshDistinct = fresh.filter(item => !validRevIds.has(item.revisionId));
+          const freshSame = fresh.filter(item => validRevIds.has(item.revisionId));
+          const freshLead = asksDistinctArtifact && freshDistinct.length ? [...freshDistinct, ...freshSame] : fresh;
+          return [...freshLead.slice(0, 4), ...valid.slice(0, 4), ...freshLead.slice(4), ...valid.slice(4)];
         }
         // A continuation may ask about a later step, not the first two cited
-        // pages. Keep the preceding answer's verified evidence together before
-        // unrelated fresh hits; grounding still checks each claim separately.
+        // pages. Keep the preceding answer's verified evidence together while
+        // still leaving room for distinct newly matched documents.
+        if (freshHasDistinctDoc) {
+          const freshDistinct = fresh.filter(item => !validRevIds.has(item.revisionId));
+          const freshSame = fresh.filter(item => validRevIds.has(item.revisionId));
+          return [...valid.slice(0, 5), ...freshDistinct.slice(0, 3), ...valid.slice(5, 8), ...freshSame, ...freshDistinct.slice(3), ...valid.slice(8)];
+        }
         return [...valid.slice(0, 8), ...fresh, ...valid.slice(8)];
       }
     }
@@ -2438,7 +2450,7 @@ export async function groundAnswer(
           name: "Evidence verifier",
           model: [provider],
           errorProcessorDefaults: false,
-          instructions: illustrative ? exampleVerification : verificationInstructions + " Scope metadata is not page text and cannot prove a claim: each cited passage must contain the claim. For claims with URLs (citedUrls), confirm both the cited link (url) and the cited passage (citedExcerpts) support the stated resource and facts. Check adjacent evidence for material exceptions affecting the user's programme and reject omissions. When the answer gives verified cited rules/procedures for the core question and adds an explicit boundary note stating that the cited sources do not specify an extra exception or secondary detail asked by the user (e.g., 'có ngoại lệ gì không?' or an unstated document deadline), treat that honest boundary note as supported and complete as long as no cited passage actually contains the exception or detail being disclaimed. For a requested procedure, generic preparation, deadlines and warnings do not replace actionable interface steps. For an end-to-end procedure, if the same workflow's evidence identifies where or how to verify successful completion, list that as a separate requirement and mark it unaddressed unless the answer says where to check and what indicates success. Submission alone is not the success check. Do not require a success indicator not established by the evidence. Do not mark an answer incomplete for unasked side details (such as an unmentioned deadline or fee when not asked) or when a cited DTU regulation/form explicitly states its faculty or cohort scope. When the user's question already names a programme/group (e.g., 'ngành Kỹ thuật phần mềm CMU') and the cited passage states the rule for that programme/group (e.g., 'Các ngành thuộc chương trình CMU'), accept applying that programme's rule without requiring the passage to separately list every major inside that programme.",
+          instructions: illustrative ? exampleVerification : verificationInstructions + " Scope metadata is not page text and cannot prove a claim: each cited passage must contain the claim. For claims with URLs (citedUrls), confirm both the cited link (url) and the cited passage (citedExcerpts) support the stated resource and facts. Check adjacent evidence for material exceptions affecting the user's programme and reject omissions. When the answer gives verified cited rules/procedures for the core question and adds an explicit boundary note stating that the cited sources do not specify an extra exception or secondary detail asked by the user (e.g., 'có ngoại lệ gì không?' or an unstated document deadline), or adds an honest scope/time-period boundary note (e.g., that a cited lecturer/course record reflects historical data and does not confirm current-semester assignment, or that current-year validity should be confirmed), treat that honest boundary note as supported and complete as long as no cited passage actually contradicts it or contains the disclaimed detail. For a requested procedure, generic preparation, deadlines and warnings do not replace actionable interface steps. For an end-to-end procedure, if the same workflow's evidence identifies where or how to verify successful completion, list that as a separate requirement and mark it unaddressed unless the answer says where to check and what indicates success. Submission alone is not the success check. Do not require a success indicator not established by the evidence. Do not mark an answer incomplete for unasked side details (such as an unmentioned deadline or fee when not asked) or when a cited DTU regulation/form explicitly states its faculty or cohort scope. When the user's question already names a programme/group (e.g., 'ngành Kỹ thuật phần mềm CMU') and the cited passage states the rule for that programme/group (e.g., 'Các ngành thuộc chương trình CMU'), accept applying that programme's rule without requiring the passage to separately list every major inside that programme.",
         });
         const mastra = new Mastra({ agents: { verifier }, logger: false });
         const result = await mastra.getAgent("verifier").generate(verificationInput, {
