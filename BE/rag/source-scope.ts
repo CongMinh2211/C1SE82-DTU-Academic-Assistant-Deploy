@@ -188,43 +188,66 @@ export function describeMissingScope(
   };
 }
 
+function hasVietnameseDiacritics(value: string): boolean {
+  return /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(value);
+}
+
+function localizeScopeForReply(scope: string, language: ConcreteLanguage): string {
+  if (language === "vi") return scope;
+  const cleaned = scope
+    .replace(/\bchương trình tiên tiến\s*\/\s*quốc tế\b/giu, "")
+    .replace(/\bchương trình\s+(CMU|PSU|PNU|CSU|VJJ)\b/giu, "$1")
+    .replace(/\bhệ chuẩn\b/giu, "standard program")
+    .replace(/\bkhóa\s+(K\d{2}|20\d{2})\b/giu, "$1")
+    .replace(/\bnăm học\s+(20\d{2}[–-]20\d{2})\b/giu, "$1")
+    .replace(/\bhọc kỳ\s+(I{1,3}|[123])\b/giu, "Semester $1")
+    .replace(/\bngành\s+/giu, "")
+    .replace(/\s*·\s*/g, " · ")
+    .replace(/^(?:\s*·\s*)+|(?:\s*·\s*)+$/g, "")
+    .trim();
+  if (!cleaned || hasVietnameseDiacritics(cleaned)) return "";
+  return cleaned;
+}
+
 export function formatMissingScopeReply(details: MissingScopeDetails, language: ConcreteLanguage): string {
-  const scopeLabel = details.scope || details.missing;
-  const available = details.availableScopes.slice(0, 3).join("; ");
+  const scopeLabel = language === "vi"
+    ? (details.scope || details.missing)
+    : localizeScopeForReply(details.scope || "", language);
+  const available = language === "vi" ? details.availableScopes.slice(0, 3).join("; ") : "";
   if (language === "en" || language === "en-GB" || language === "en-AU") {
-    return available
-      ? `I could not find a published document for **${scopeLabel}** in the library (currently available: ${available}).`
-      : `I could not find a published document for **${scopeLabel}** in the library.`;
+    return scopeLabel
+      ? `I could not find a published document for **${scopeLabel}** in the library.`
+      : "I could not find a published document covering this request in the library.";
   }
   if (language === "ko") {
-    return available
-      ? `자료실에서 **${scopeLabel}** 범위에 해당하는 공개 문서를 찾지 못했습니다 (현재 있는 범위: ${available}).`
-      : `자료실에서 **${scopeLabel}** 범위에 해당하는 공개 문서를 찾지 못했습니다.`;
+    return scopeLabel
+      ? `자료실에서 **${scopeLabel}** 범위에 해당하는 공개 문서를 찾지 못했습니다.`
+      : "자료실에서 요청하신 내용에 해당하는 공개 문서를 찾지 못했습니다.";
   }
   if (language === "zh") {
-    return available
-      ? `在已发布的文档库中未找到适用于 **${scopeLabel}** 的资料（当前已有：${available}）。`
-      : `在已发布的文档库中未找到适用于 **${scopeLabel}** 的资料。`;
+    return scopeLabel
+      ? `在已发布的文档库中未找到适用于 **${scopeLabel}** 的资料。`
+      : "在已发布的文档库中未找到覆盖您所询问内容的资料。";
   }
   if (language === "hi") {
-    return available
-      ? `पुस्तकालय में **${scopeLabel}** के लिए कोई प्रकाशित दस्तावेज़ नहीं मिला (वर्तमान उपलब्ध: ${available})।`
-      : `पुस्तकालय में **${scopeLabel}** के लिए कोई प्रकाशित दस्तावेज़ नहीं मिला।`;
+    return scopeLabel
+      ? `पुस्तकालय में **${scopeLabel}** के लिए कोई प्रकाशित दस्तावेज़ नहीं मिला।`
+      : "पुस्तकालय में आपके प्रश्न के लिए पर्याप्त प्रकाशित दस्तावेज़ नहीं मिले।";
   }
   if (language === "th") {
-    return available
-      ? `ไม่พบเอกสารที่เผยแพร่แล้วสำหรับขอบเขต **${scopeLabel}** ในคลังข้อมูล (ที่มีอยู่ปัจจุบัน: ${available})`
-      : `ไม่พบเอกสารที่เผยแพร่แล้วสำหรับขอบเขต **${scopeLabel}** ในคลังข้อมูล`;
+    return scopeLabel
+      ? `ไม่พบเอกสารที่เผยแพร่แล้วสำหรับขอบเขต **${scopeLabel}** ในคลังข้อมูล`
+      : "ไม่พบเอกสารที่เผยแพร่แล้วที่เพียงพอสำหรับคำถามนี้ในคลังข้อมูล";
   }
   if (language === "ja") {
-    return available
-      ? `ライブラリ内で **${scopeLabel}** に該当する公開資料が見つかりませんでした（現在公開中: ${available}）。`
-      : `ライブラリ内で **${scopeLabel}** に該当する公開資料が見つかりませんでした。`;
+    return scopeLabel
+      ? `ライブラリ内で **${scopeLabel}** に該当する公開資料が見つかりませんでした。`
+      : "ライブラリ内でご質問に該当する公開資料が見つかりませんでした。";
   }
   if (language === "lo") {
-    return available
-      ? `ບໍ່ພົບເອກະສານທີ່ເຜີຍແຜ່ແລ້ວສຳລັບຂອບເຂດ **${scopeLabel}** ໃນຄັງຂໍ້ມູນ (ທີ່ມີຢູ່ໃນປັດຈຸບັນ: ${available}).`
-      : `ບໍ່ພົບເອກະສານທີ່ເຜີຍແຜ່ແລ້ວສຳລັບຂອບເຂດ **${scopeLabel}** ໃນຄັງຂໍ້ມູນ.`;
+    return scopeLabel
+      ? `ບໍ່ພົບເອກະສານທີ່ເຜີຍແຜ່ແລ້ວສຳລັບຂອບເຂດ **${scopeLabel}** ໃນຄັງຂໍ້ມູນ.`
+      : "ບໍ່ພົບເອກະສານທີ່ເຜີຍແຜ່ແລ້ວທີ່ພຽງພໍສຳລັບຄຳຖາມນີ້ໃນຄັງຂໍ້ມູນ.";
   }
   return available
     ? `Mình chưa tìm thấy tài liệu đã xuất bản cho phạm vi **${scopeLabel}** trong kho dữ liệu (hiện mới có: ${available}).`

@@ -173,7 +173,7 @@ export async function translateQueryToVietnamese(
   try {
     const providers = academicModel("fast");
     if (!providers.length) return null;
-    const abortSignal = modelDeadline(4500, signal);
+    const abortSignal = modelDeadline(9000, signal);
     const vi = await withAcademicProvider("ai", "translate_query", abortSignal, async (provider, attempt) => {
       const agent = new Agent({
         id: "query-to-vietnamese",

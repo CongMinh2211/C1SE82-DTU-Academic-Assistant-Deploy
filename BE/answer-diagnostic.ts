@@ -224,7 +224,7 @@ export function buildFailureDiagnosis(input: {
     }
     const base = baseStep(s.step);
     if (succeededBaseSteps.has(base)) return false;
-    if (hasDraftSuccess && (base === "plan" || base === "replan")) return false;
+    if (hasDraftSuccess && (base === "plan" || base === "replan" || base === "translate_query")) return false;
     return true;
   });
   const isModelCallError =
