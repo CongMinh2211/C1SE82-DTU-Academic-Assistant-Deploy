@@ -9,7 +9,7 @@ const directory = await mkdtemp(path.join(tmpdir(), "dtu-admin-review-"));
 process.env.APP_DATA_DIR = directory;
 delete process.env.DATABASE_URL;
 const { db, row } = await import("../../BE/db");
-const { reviewAnswer, adminAuditPage } = await import("../../BE/admin-audit");
+const { reviewAnswer, adminAuditPage, updateAuditTrace, deleteAuditTrace } = await import("../../BE/admin-audit");
 const connection = db();
 await connection
   .prepare(
@@ -88,6 +88,32 @@ test("diagnostics survive the conversation and filter the administrator's histor
   assert.deepEqual(matches.traces[0].diagnostic, diagnostic);
   assert.equal((await adminAuditPage(new URLSearchParams("view=questions&diagnostic=ai_unavailable"))).total, 0);
   assert.equal((await adminAuditPage(new URLSearchParams("view=questions&diagnostic=unclassified"))).total, 0);
+});
+
+test("admin can update and delete an audit history trace", async () => {
+  await connection
+    .prepare("INSERT INTO traces(id,user_id,conversation_id,question,status,created_at) VALUES (?,?,?,?,?,?)")
+    .run("trace-edit", "student", "conversation", "Câu hỏi cũ", "insufficient", "2026-01-02");
+  await connection
+    .prepare("INSERT INTO messages(id,conversation_id,role,content,status,trace_id,created_at,citations_json) VALUES (?,?,?,?,?,?,?,?)")
+    .run("answer-edit", "conversation", "assistant", "Câu trả lời cũ", "insufficient", "trace-edit", "2026-01-02", "[]");
+
+  const updated = await updateAuditTrace("trace-edit", "admin", {
+    question: "Câu hỏi đã sửa",
+    status: "answered",
+    answer: "Câu trả lời đã cập nhật",
+  });
+  assert.equal(updated.ok, true);
+  assert.equal(updated.question, "Câu hỏi đã sửa");
+  assert.equal(updated.status, "answered");
+
+  const reviewed = await reviewAnswer("trace-edit", "admin");
+  assert.equal(reviewed.answer, "Câu trả lời đã cập nhật");
+  assert.equal(reviewed.status, "answered");
+
+  const deleted = await deleteAuditTrace("trace-edit", "admin");
+  assert.equal(deleted.ok, true);
+  await assert.rejects(reviewAnswer("trace-edit", "admin"), /Không tìm thấy/);
 });
 
 test("ẩn cả câu hỏi và câu trả lời khi hội thoại đã xóa", async () => {

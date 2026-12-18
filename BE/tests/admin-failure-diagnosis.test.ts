@@ -325,6 +325,31 @@ test("chat-timing preserves retrievalDiagnostics and reviewFailed on failed answ
   assert.deepEqual(diagnosis?.fetchedPages, [{ title: "Quy chế đào tạo", pages: [4, 5] }]);
 });
 
+test("recovered plan timeout and aborted hedge backup do not falsely trigger model_call_error", async () => {
+  const diagnosis = buildFailureDiagnosis({
+    status: "insufficient",
+    rawReason: "invalid_evidence;web:not_needed;coverage:none;validation:claim_2:missing_source",
+    latencyMs: 42000,
+    quality: {
+      spans: [
+        { stage: "ai", step: "plan:xkiro", ms: 10002, failed: true, error: "timeout" },
+        { stage: "ai", step: "plan:gemini", ms: 3500, failed: true, error: "timeout" },
+        { stage: "search", step: "indexed_documents", ms: 300, failed: false },
+        { stage: "ai", step: "grounded_draft:xkiro", ms: 18000, failed: false },
+        { stage: "ai", step: "grounded_draft:xkiro-fallback-1", ms: 3800, failed: true, error: "aborted" },
+      ],
+      validationErrors: ["claim_2:missing_source"],
+      retrievalDiagnostics: {
+        queryCount: 1,
+        matchedPublished: [{ title: "Mô tả môn học CMU", page: 1, score: 0.12 }],
+        filteredReasons: {},
+        unpublishedMatches: [],
+      },
+    },
+  });
+  assert.equal(diagnosis?.cause, "sufficient_sources_wrong_draft");
+});
+
 test("history-audit.tsx renders 'Vì sao câu này thất bại?' section and failure details", async () => {
   const source = await readFile(path.join(process.cwd(), "FE/features/audit/history-audit.tsx"), "utf8");
   assert.match(source, /Vì sao câu này thất bại\?/);

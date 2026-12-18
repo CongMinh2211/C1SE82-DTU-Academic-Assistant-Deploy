@@ -1,5 +1,5 @@
 // Mục đích file: Đọc và phân trang nhật ký thao tác quản trị để theo dõi thay đổi hệ thống.
-import { rows, row, audit } from "./db";
+import { db, rows, row, audit } from "./db";
 import { HttpError } from "./http";
 import { diagnosticKinds, type AnswerDiagnosticKind } from "@/lib/answer-diagnostic";
 import type { ChatQualityTrace } from "@/lib/chat-quality";
@@ -71,6 +71,73 @@ export async function reviewAnswer(traceId: string, actorId: string) {
     citations: JSON.parse(result.citations_json || "[]"),
     diagnostic: traceDiagnostic(result.reason).diagnostic,
   };
+}
+
+const editableTraceStatuses = new Set([
+  "answered",
+  "insufficient",
+  "clarification",
+  "conversation",
+  "error",
+]);
+
+export async function updateAuditTrace(
+  traceId: string,
+  actorId: string,
+  input: { question?: string; status?: string; answer?: string },
+) {
+  const existing = await row<{ id: string; question: string; status: string }>(
+    "SELECT t.id, t.question, t.status FROM traces t JOIN conversations c ON c.id=t.conversation_id WHERE t.id=? AND c.deleted_at IS NULL",
+    traceId,
+  );
+  if (!existing) throw new HttpError(404, "Không tìm thấy mục lịch sử hỏi đáp.");
+  if (input.status !== undefined && !editableTraceStatuses.has(input.status)) {
+    throw new HttpError(400, "Trạng thái hỏi đáp không hợp lệ.");
+  }
+  const nextQuestion = input.question !== undefined ? input.question.trim() : existing.question;
+  if (!nextQuestion) throw new HttpError(400, "Câu hỏi không được để trống.");
+  const nextStatus = input.status ?? existing.status;
+  const changedFields: string[] = [];
+  if (input.question !== undefined && nextQuestion !== existing.question) changedFields.push("question");
+  if (input.status !== undefined && nextStatus !== existing.status) changedFields.push("status");
+  if (input.answer !== undefined) changedFields.push("answer");
+
+  await db().transaction(async () => {
+    if (input.question !== undefined || input.status !== undefined) {
+      await db()
+        .prepare("UPDATE traces SET question=?, status=? WHERE id=?")
+        .run(nextQuestion, nextStatus, traceId);
+    }
+    if (input.answer !== undefined || input.status !== undefined) {
+      const assistantMessage = await row<{ id: string; content: string; status: string }>(
+        "SELECT id, content, status FROM messages WHERE trace_id=? AND role='assistant' LIMIT 1",
+        traceId,
+      );
+      if (assistantMessage) {
+        await db()
+          .prepare("UPDATE messages SET content=?, status=? WHERE id=?")
+          .run(
+            input.answer !== undefined ? input.answer : assistantMessage.content,
+            input.status ?? assistantMessage.status,
+            assistantMessage.id,
+          );
+      }
+    }
+    await audit(actorId, "question.updated", traceId, { fields: changedFields });
+  })();
+
+  return { ok: true, id: traceId, question: nextQuestion, status: nextStatus };
+}
+
+export async function deleteAuditTrace(traceId: string, actorId: string) {
+  const existing = await row<{ id: string }>("SELECT id FROM traces WHERE id=?", traceId);
+  if (!existing) throw new HttpError(404, "Không tìm thấy mục lịch sử hỏi đáp.");
+  await db().transaction(async () => {
+    await db().prepare("DELETE FROM messages WHERE trace_id=?").run(traceId);
+    await db().prepare("DELETE FROM traces WHERE id=?").run(traceId);
+    await audit(actorId, "question.deleted", traceId);
+  })();
+  return { ok: true };
 }
 export async function adminAuditPage(params: URLSearchParams) {
   // Chỉ cho phép hai dạng nhật ký và kiểm tra giới hạn trang, từ khóa, trạng thái.

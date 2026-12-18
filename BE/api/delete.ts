@@ -8,6 +8,7 @@ import {
 } from "@/server/conversations";
 import { revokeConversationShare } from "@/server/share";
 import { syncFaqReviewQueue } from "@/server/faq-review";
+import { deleteAuditTrace } from "@/server/admin-audit";
 
 function parts(request: Request) {
   return new URL(request.url).pathname.slice("/api/app/".length).split("/");
@@ -53,6 +54,9 @@ export const deleteResource = async (request: Request) => {
     await db().prepare("DELETE FROM faqs WHERE id=?").run(path[2]);
     await audit(user.id, "faq.deleted", path[2]);
     return { ok: true };
+  }
+  if (path[0] === "admin" && path[1] === "audit" && path[2] && !path[3]) {
+    return deleteAuditTrace(path[2], user.id);
   }
   throw new HttpError(404, "Không tìm thấy thao tác.");
 };

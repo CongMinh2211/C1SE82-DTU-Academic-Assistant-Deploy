@@ -1099,7 +1099,9 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   }
   const top = chosen[0];
   const isTuitionPolicyOrNotice = /\b(?:nop|dong|chuyen khoan|so tai khoan|mien giam|hoan tra|hoa don|quyet dinh \d+|thong bao)\b/.test(normalizeText(question));
-  const dominantAnchor = !(tuitionQuestion(question) && !isTuitionPolicyOrNotice) && !requestedPage && !article && namedFacets.length <= 1
+  const isComparisonQuestion = /\b(?:khac|so sanh|phan biet|khac nhau|khac biet|versus|compare|difference|different)\b/.test(normalizeText(question));
+  const distinctChosenRevisions = new Set(chosen.map((item) => item.revisionId)).size;
+  const dominantAnchor = !(tuitionQuestion(question) && !isTuitionPolicyOrNotice) && !requestedPage && !article && namedFacets.length <= 1 && !(isComparisonQuestion && distinctChosenRevisions >= 2)
     ? chosen.find((item) => namedRevisions.has(item.revisionId))
       ?? (top && (titleBoostByRevision.get(top.revisionId) ?? 0) >= 0.045 ? top : undefined)
     : undefined;

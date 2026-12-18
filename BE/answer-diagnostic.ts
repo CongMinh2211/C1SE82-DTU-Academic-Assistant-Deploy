@@ -211,9 +211,22 @@ export function buildFailureDiagnosis(input: {
     : (parsed.review?.failed ?? []);
 
   const matchedDocs = retrievedDocuments.length;
-  const failedModelStep = steps.find(
-    (s) => s.failed && (s.stage === "ai" || (s.stage === "verify" && s.step !== "citation_contract" && s.step !== "indexed_schedule_rows")),
+  const baseStep = (step: string) => step.split(":")[0] || step;
+  const succeededBaseSteps = new Set(
+    steps.filter((s) => !s.failed).map((s) => baseStep(s.step)),
   );
+  const hasDraftSuccess =
+    succeededBaseSteps.has("grounded_draft") || succeededBaseSteps.has("grounded_draft_hard");
+  const failedModelStep = steps.find((s) => {
+    if (!s.failed || s.error === "aborted") return false;
+    if (s.stage !== "ai" && !(s.stage === "verify" && s.step !== "citation_contract" && s.step !== "indexed_schedule_rows")) {
+      return false;
+    }
+    const base = baseStep(s.step);
+    if (succeededBaseSteps.has(base)) return false;
+    if (hasDraftSuccess && (base === "plan" || base === "replan")) return false;
+    return true;
+  });
   const isModelCallError =
     input.status === "error" ||
     /^(?:provider_unavailable|chat_timeout|retrieval_or_provider_failure|interrupted|cancelled)\b/.test(parsed.baseReason) ||

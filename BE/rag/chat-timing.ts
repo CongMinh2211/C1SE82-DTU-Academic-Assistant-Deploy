@@ -158,10 +158,25 @@ export function getRetrievalDiagnostics(): RetrievalDiagnostics | undefined {
 
 export function qualitySnapshot(timing: Timing, result?: { citations: number; verified: boolean }): ChatQualityTrace {
   const reason = timing.reason || "";
-  const failedSteps = timing.spans.filter(span => span.failed);
+  const baseStep = (step: string) => step.split(":")[0] || step;
+  const succeededBaseSteps = new Set(
+    timing.spans.filter(span => !span.failed).map(span => baseStep(span.step)),
+  );
+  const hasDraftSuccess =
+    succeededBaseSteps.has("grounded_draft") || succeededBaseSteps.has("grounded_draft_hard");
+  const unrecoveredModelFailures = timing.spans.filter(span => {
+    if (!span.failed || span.error === "aborted") return false;
+    if (span.stage !== "ai" && !(span.stage === "verify" && span.step !== "citation_contract" && span.step !== "indexed_schedule_rows")) {
+      return false;
+    }
+    const base = baseStep(span.step);
+    if (succeededBaseSteps.has(base)) return false;
+    if (hasDraftSuccess && (base === "plan" || base === "replan")) return false;
+    return true;
+  });
   const hasProviderFailure =
     /provider|chat_timeout|retrieval_or_provider_failure|interrupted/.test(reason) ||
-    failedSteps.some(span => /^(?:timeout|aborted|invalid_output|http_429|http_5\d\d|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT)$/.test(span.error ?? ""));
+    unrecoveredModelFailures.some(span => /^(?:timeout|invalid_output|http_429|http_5\d\d|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT)$/.test(span.error ?? ""));
   const hasVerificationFailure =
     /grounding|unverified|invalid_evidence|invalid_document_citation/.test(reason) ||
     Boolean(timing.reviewFailed?.length) ||

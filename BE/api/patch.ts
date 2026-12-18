@@ -3,6 +3,7 @@ import { saveNotificationPreferences } from "@/server/notifications";
 import { z } from "zod";
 import { HttpError, session, sameOrigin, jsonBody } from "@/server/http";
 import { changeConversation } from "@/server/conversations";
+import { updateAuditTrace } from "@/server/admin-audit";
 import { validateSourceValidity } from "@/server/rag/source-validity";
 import { syncFaqReviewQueue } from "@/server/faq-review";
 import { db, now, row, audit } from "@/server/db";
@@ -37,6 +38,24 @@ export const patchResource = async (request: Request) => {
   if (path[0] === "notification-preferences" && !path[1]) {
     const input = await jsonBody(request, z.object({ feedback_email: z.boolean() }).strict());
     return saveNotificationPreferences(user.id, input.feedback_email);
+  }
+  if (path[0] === "admin" && path[1] === "audit" && path[2] && !path[3]) {
+    await session(request.headers, true);
+    const input = await jsonBody(
+      request,
+      z
+        .object({
+          question: z.string().trim().min(1).max(3000).optional(),
+          status: z.enum(["answered", "insufficient", "clarification", "conversation", "error"]).optional(),
+          answer: z.string().trim().max(12000).optional(),
+        })
+        .strict()
+        .refine(
+          (value) => value.question !== undefined || value.status !== undefined || value.answer !== undefined,
+          "Cần nhập ít nhất một nội dung để cập nhật.",
+        ),
+    );
+    return updateAuditTrace(path[2], user.id, input);
   }
   if (path[0] === "admin" && path[1] === "revisions" && path[2] && path[3] === "validity") {
     // Chỉ quản trị viên được thay đổi metadata; không sửa nội dung hay tự duyệt phiên bản.
