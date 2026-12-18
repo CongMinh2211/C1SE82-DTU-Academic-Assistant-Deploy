@@ -152,8 +152,11 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
           const hostLower = parsed.hostname.toLowerCase();
           const pathClean = parsed.pathname.replace(/\/+$/, "");
           const bareHostPath = pathClean ? `${hostLower}${pathClean.toLowerCase()}` : hostLower;
-          return cited.some((source) => {
-            if (!source) return false;
+          const citedRevisions = new Set(cited.map((s) => s?.revisionId).filter(Boolean));
+          const urlPool = cited.filter((s): s is Evidence => Boolean(s)).concat(
+            evidence.filter((s) => s.revisionId && citedRevisions.has(s.revisionId) && !cited.includes(s)),
+          );
+          return urlPool.some((source) => {
             if (source.url && publicWebUrl(source.url).href === href) return true;
             for (const embedded of source.text.match(/https?:\/\/[^\s<>"']+/g) || []) {
               const cleaned = embedded.replace(/[),.;!?]+$/, "").replace(/^http:\/\//i, "https://");
