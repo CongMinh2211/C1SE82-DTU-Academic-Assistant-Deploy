@@ -11,6 +11,7 @@ import {
 import { isEnglish } from "./dialogue";
 import { citationFromEvidence } from "./citations";
 import { retrieveCuratedSources } from "./curated-sources";
+import { tuitionFollowUp } from "./context";
 import type { Turn } from "./dialogue";
 import type { Answer } from "./answer";
 
@@ -541,16 +542,20 @@ export function maximumTuitionScope(question: string, history: Turn[], today: st
     .replace(/\s+/g, " ");
   const direct = currentTuitionScope("Học phí " + cleaned, today);
   const priorCodes = questionMajorCodes(previous);
-  const priorScope = tuitionQuestion(previous) && priorCodes.length <= 1
-    ? currentTuitionScope(previous.replace(/\b\d{3}(?:\s*\([a-z]+\))?(?!\d)/gi, " "), today)
+  const carriedHistory = !tuitionQuestion(previous) ? tuitionFollowUp("còn học phí thì sao", history) : null;
+  const priorSourceText = tuitionQuestion(previous) ? previous : (carriedHistory ?? "");
+  const effectivePriorCodes = questionMajorCodes(priorSourceText);
+  const priorScope = priorSourceText && effectivePriorCodes.length <= 1
+    ? currentTuitionScope(priorSourceText.replace(/\b\d{3}(?:\s*\([a-z]+\))?(?!\d)/gi, " "), today)
     : null;
   if (!direct) return null;
   const hasNewMajor = !!(direct.detail || direct.programme || codes.length);
-  const code = codes[0] ?? (hasNewMajor || !priorScope ? undefined : priorCodes[0]);
+  const code = codes[0] ?? (hasNewMajor || !priorScope ? undefined : (priorCodes[0] ?? effectivePriorCodes[0]));
   const scope = {
     ...direct,
     cohort: direct.cohort ?? priorScope?.cohort,
     programme: hasNewMajor ? direct.programme : priorScope?.programme,
+    standardOnly: Boolean(hasNewMajor ? direct.standardOnly : priorScope?.standardOnly),
     detail: code ? "" : hasNewMajor ? direct.detail : priorScope?.detail ?? "",
     code,
   };

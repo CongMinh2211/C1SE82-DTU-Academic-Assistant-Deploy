@@ -113,11 +113,15 @@ export function conversationSummary(question: string, history: Turn[]): { conten
   const clean = (text: string) => text.replace(/\[\d+\]/g, "").trim();
   const exchanges = new Map<string, { question: string; answer: Turn }>();
   let current: string | undefined;
+  const isSourceLookupTurn = (text: string) => {
+    const key = normalize(text).replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
+    return /^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo |dan |lay tu )?)?(?:(?:link )?nguon|link|trich dan|duong dan)(?: do| nay| vua roi| tren)?(?: (?:o )?trang (?:nao|may|bao nhieu)| o dau| dau| nao| nay| do| vay| a| ban| nhe| giup minh| giup em| giup toi)*$|^(?:lay tu |thong tin nay tu )?(?:nguon|tai lieu) nao(?: vay| a| ban)?$/.test(key);
+  };
   for (const turn of history) {
     if (turn.role === "user") {
-      current = chatOverview(turn.content) || previousAnswerIntent(turn.content) ? undefined : turn.content;
+      current = chatOverview(turn.content) || previousAnswerIntent(turn.content) || isSourceLookupTurn(turn.content) ? undefined : turn.content;
     } else if (current && ((!["insufficient", "error", "clarification", "processing"].includes(turn.status ?? "") || hasSubstantiveCitedReply(turn))) &&
-        !/^(?:Tóm tắt nội dung|Giải thích đoạn chat|Mình đang gặp lỗi|Mình chưa kịp|Mình chưa xác minh|Mình tìm được các đoạn nguồn|Dịch vụ AI tạm thời)/i.test(turn.content)) {
+        !/^(?:Tóm tắt nội dung|Giải thích đoạn chat|Câu trả lời đó không sử dụng tài liệu|Nguồn (?:mình |tôi )?(?:đã dùng|sử dụng)|Mình đang gặp lỗi|Mình chưa kịp|Mình chưa xác minh|Mình tìm được các đoạn nguồn|Dịch vụ AI tạm thời)/i.test(turn.content)) {
       const key = normalize(current).replace(/[?!.,]+/g, " ").trim();
       exchanges.delete(key);
       exchanges.set(key, { question: current, answer: turn });

@@ -234,7 +234,7 @@ export async function writeStudySupport(
     knownCaseDetails: knownEmailCase(question, history),
   });
   // Writing is a text task. Avoid a second generation just to turn prose into JSON.
-  const text = await withAcademicProvider("ai", "study_draft", modelDeadline(15500, signal), async (provider, attempt) => {
+  const text = await withAcademicProvider("ai", "study_draft", modelDeadline(18000, signal), async (provider, attempt) => {
     const response = await fetch(provider.model.url.replace(/\/$/, "") + "/chat/completions", {
       method: "POST", signal: attempt,
       headers: { authorization: "Bearer " + provider.model.apiKey, "content-type": "application/json" },
@@ -248,7 +248,7 @@ export async function writeStudySupport(
     const draft = result.choices?.[0]?.message?.content;
     if (typeof draft === "string" && draft.trim() && draft.length < 6500)
       return draft.trim();
-  }, academicModel("reasoning"));
+  }, academicModel("fast"));
   return fillKnownEmailContext(text, question, history);
 }
 

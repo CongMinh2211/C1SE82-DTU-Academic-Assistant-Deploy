@@ -95,7 +95,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
   const asksSpecificDetail = asksStrictFact || (!broadEnumerationQuery && /\b(?:dia chi|where)\b/.test(qNorm));
   const broadOverviewOrProcedureQuery = Boolean(qNorm) && !asksSpecificDetail && (
     broadEnumerationQuery ||
-    /\b(?:nhu the nao|nhu nao|the nao|ra sao|gom (?:nhung )?gi|co (?:nhung )?gi|noi dung(?: chinh)?|thong tin(?: chinh)?(?: nao)?|quy dinh (?:nhung |cac )?(?:dieu|noi dung|thong tin)|nhung dieu gi|tong quan|khung ke hoach|quy trinh|thu tuc|huong dan|mau don|bieu mau|overview|procedure|process|how (?:does|do|to))\b/.test(qNorm) ||
+    /\b(?:nhu the nao|nhu nao|the nao|ra sao|gom (?:nhung )?gi|co (?:nhung )?gi|noi dung(?: chinh)?|thong tin(?: chinh)?(?: nao)?|quy dinh (?:nhung |cac )?(?:dieu|noi dung|thong tin)|nhung dieu gi|tong quan|khung ke hoach|quy trinh|thu tuc|huong dan|mau don|bieu mau|can nop (?:giay to|ho so) gi|nop (?:don |ho so )?o dau|co ngoai le|overview|procedure|process|how (?:does|do|to))\b/.test(qNorm) ||
     /(?:방법|어떻게|무엇|절차|怎么|如何|流程|步骤|哪些|कैसे|प्रक्रिया)/.test(question) ||
     procedureRequest(question)
   );
@@ -1687,7 +1687,7 @@ export async function groundAnswer(
     ...(compactContext && Object.keys(compactContext).length ? { inferredContext: compactContext } : {}),
     ...(presentation ? { presentation } : {}),
     ...(history.length || fullMemory?.activeContext ? { memory: fullMemory } : {}),
-    clarificationPolicy: "Lead directly with the supported result, reason, and material exceptions. Keep claims concise and grouped (prefer <= 8 focused claims). Scope metadata is context, not proof: cite the page containing each fact. Prioritize ordered UI steps for procedures; separate old guides. Honor latest user updates; ask one question only when essential.",
+    clarificationPolicy: "Lead directly with the supported result, reason, and material exceptions. When EVIDENCE clearly answers the core rule or procedure but does not mention an extra exception or secondary detail asked by the user (e.g., 'có ngoại lệ gì không?' or an unstated medical-certificate deadline), return status='answered' with the verified cited claims and add one concise boundary note stating what the source does not specify instead of returning 'partial' or withholding the verified answer. Keep claims concise and grouped (prefer <= 8 focused claims). Scope metadata is context, not proof: cite the page containing each fact. Prioritize ordered UI steps for procedures; separate old guides. Honor latest user updates; ask one question only when essential.",
     EVIDENCE: modelEvidence,
   });
   const abortSignal = modelDeadline(groundedAnswerTimeoutMs, signal);
