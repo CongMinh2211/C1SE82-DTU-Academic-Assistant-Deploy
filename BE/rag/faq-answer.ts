@@ -41,7 +41,8 @@ export function faqScopeKey(value: string) {
   const scope = faqQuestionKey(value).replace(/\b(?:hoc ky|hk)\s*(iii|ii|i|[123])\b/g,
     (_, term: string) => "hk" + ({ i: "1", ii: "2", iii: "3" }[term] ?? term))
     .replace(/\bk\s+(\d{2})\b/g, "k$1");
-  const tokens = [...new Set(scope.match(/\b(?:k\d{2}|hk[123]|\d+|cmu|psu|pnu|troy|keuka|bachelor)\b/g) ?? [])].sort();
+  const courseCodes = [...scope.matchAll(/\b(?:cmu\s+)?([a-z]{2,4})\s+(\d{3})\b/g)].map((m) => `${m[1]}-${m[2]}`);
+  const tokens = [...new Set([...(scope.match(/\b(?:k\d{2}|hk[123]|\d+|cmu|psu|pnu|troy|keuka|bachelor)\b/g) ?? []), ...courseCodes])].sort();
   if (/\bbao ve\b/.test(scope)) tokens.push("defense");
   if (/\bcong nhan tot nghiep\b/.test(scope)) tokens.push("recognition");
   return tokens.join(" ");

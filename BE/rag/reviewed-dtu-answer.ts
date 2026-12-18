@@ -592,7 +592,8 @@ export function reviewedDtuAnswer(question: string, today = universityDate(), st
     });
     return answer;
   }
-  if (/^(?:(?:do an )?capstone 2 (?:nganh |chuong trinh )?(?:he thong thong tin quan ly|htttql|mis)|cmu is 451)(?: la gi| can gi| bao nhieu tin chi)?$/.test(key)) {
+  if ((/^(?:(?:hoc phan |do an )?capstone 2 (?:nganh |chuong trinh )?(?:he thong thong tin quan ly|htttql|mis)|cmu is 451)(?: la gi| co noi dung gi| can gi| bao nhieu tin chi)?$/.test(key)
+    || (/\bcmu\s+is\s+451\b/.test(key) && !/\b(?:lich bao ve|hoi dong|phong|nhom)\b/.test(key)))) {
     return fromOfficialSource(
       ...courseReference(courseSources.informationSystems2),
       "Trong chương trình Hệ thống Thông tin Quản lý chuẩn CMU, Capstone 2 là học phần CMU-IS 451, gồm 3 tín chỉ. Học phần tiên quyết là Capstone 1 (CMU-IS 450). Nhóm thực hiện một dự án thực tế qua các bước phân tích yêu cầu, thiết kế, triển khai và đánh giá giải pháp.",
