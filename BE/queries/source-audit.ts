@@ -102,5 +102,6 @@ export async function auditSources(page: number) {
   const reports = [];
   for (let offset = 0; offset < sources.length; offset += 3)
     reports.push(...await Promise.all(sources.slice(offset, offset + 3).map(check)));
-  return { total, page, limit, reports };
+  const vectorCoverage = page === 1 ? await auditVectorCoverage().catch(() => undefined) : undefined;
+  return { total, page, limit, reports, ...(vectorCoverage ? { vectorCoverage } : {}) };
 }

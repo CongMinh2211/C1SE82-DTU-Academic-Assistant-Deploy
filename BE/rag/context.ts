@@ -176,7 +176,7 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
       .replace(/\bk\s*\d{2}\b/g, " ")
       .replace(/\b\d{3}(?:\s*\(\s*(?:cmu|psu|pnu|csu|vjj|hp)\s*\))?\b/g, " ")
       .replace(/\b(?:digital marketing|marketing|cong nghe thong tin|cong nghe phan mem|an toan thong tin|khoa hoc may tinh|ke toan|kiem toan|quan tri kinh doanh|he thong thong tin quan ly|software engineering|computer science|cybersecurity)\b/g, " ")
-      .replace(/\b(?:con|vay|the|thi|sao|nhu|bao|nhieu|khong|ko|k|phai|chu|nhung|ma|nham|quay|lai|tro|cau|dau|truoc|so|voi|hay|va|cua|khoa|nganh|chuyen|ma|code|nam|hoc|ky|ki|tin|chi|chuong|trinh|chuan|he|thuong|dai|tra|tien|tien|quoc|te|cmu|psu|pnu|csu|vjj|hp|tre|muon|qua|han|nop|dong|moi|nhat|hien|nay|tai|la|o|a|nhe|nha|giup|toi|minh|em|ban|cho|hoi|biet|them|xem|tra|cuu|muc|gia|phi|tinh|tong|what|about|how|much|and|for|the|in|instead|same|back|to|not|latest|current|year|major|cohort|please)\b/g, " ")
+      .replace(/\b(?:con|vay|the|thi|sao|nhu|bao|nhieu|khong|ko|k|phai|chu|nhung|ma|nham|quay|lai|tro|cau|dau|truoc|so|voi|hay|va|cua|khoa|nganh|chuyen|doi|sang|neu|ca|hai|do|ay|code|nam|hoc|ky|ki|tin|chi|chuong|trinh|chuan|he|thuong|dai|tra|tien|quoc|te|cmu|psu|pnu|csu|vjj|hp|tre|muon|qua|han|nop|dong|moi|nhat|hien|nay|tai|la|o|a|nhe|nha|giup|toi|minh|em|ban|cho|hoi|biet|them|xem|tra|cuu|muc|gia|phi|tinh|tong|what|about|how|much|and|for|the|in|instead|same|back|to|not|latest|current|year|major|cohort|please)\b/g, " ")
       .trim();
     const residual = stripped.split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
     if (residual.length >= 2) return null;

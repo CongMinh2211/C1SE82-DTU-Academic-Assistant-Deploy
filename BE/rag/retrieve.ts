@@ -237,6 +237,13 @@ export function expand(question: string) {
     [/\b(?:xep loai (?:bang )?tot nghiep|ha (?:mot )?(?:bac|muc) xep loai)\b/g, "quy che dao tao quy dinh 3197 thong tu 56 xep loai tot nghiep ha muc"],
     [/\b(?:chuyen truong|chuyen nganh)\b/g, "chuyen nganh chuyen truong chuyen chuong trinh quy dinh 3197 dao tao dai hoc don de nghi don xin mau don mau 7.1 mau 7.2"],
     [/\b(?:bao luu|tam dung hoc|nghi hoc tam thoi)\b/g, "bao luu nghi hoc tam thoi bao luu ket qua hoc tap quy dinh 3197 thong tu 56"],
+    [/\b(?:thoi hoc|nghi hoc han|hoc lai sau (?:bao luu|nghi)|quay lai hoc)\b/g, "thoi hoc xet hoc lai sau thoi gian nghi bao luu mau don"],
+    [/\b(?:bang diem|phu luc van bang|giay chung nhan tot nghiep|cap ban sao)\b/g, "don xin bang diem giay chung tot nghiep phu luc van bang"],
+    [/\b(?:sai diem|nham diem|sua diem|dieu chinh diem)\b/g, "don de nghi dieu chinh diem qua trinh"],
+    [/\b(?:vay von|tin dung sinh vien|ngan hang chinh sach)\b/g, "huong dan vay von tin dung sinh vien giay xac nhan"],
+    [/\b(?:hbkkht|hoc bong khuyen khich|xet hoc bong)\b/g, "hoc bong khuyen khich hoc tap"],
+    [/\b(?:e-?lib|thu vien|muon sach|gia han sach|tra sach)\b/g, "huong dan muon tra gia han sach thu vien elib"],
+    [/\b(?:song bang|hoc 2 nganh|hai chuong trinh|canh bao hoc vu|buoc thoi hoc)\b/g, "hoc cung luc hai chuong trinh canh bao ket qua hoc tap buoc thoi hoc quy dinh 3197"],
   ];
   return (
     text +

@@ -398,6 +398,8 @@ test("tuitionFollowUp never hijacks unrelated non-tuition follow-ups containing 
   ];
   // Legitimate tuition follow-ups continue working
   assert.match(tuitionFollowUp("K30 thì sao?", tuitionHistory) || "", /K30/);
+  assert.match(tuitionFollowUp("Đổi sang K30 thì sao?", tuitionHistory) || "", /K30/);
+  assert.match(tuitionFollowUp("Nếu cả hai khóa đó thì sao?", tuitionHistory) || "", /K29/);
   assert.match(tuitionFollowUp("Còn mã 102 hệ thường thì sao?", tuitionHistory) || "", /hệ chuẩn/);
   assert.match(tuitionFollowUp("Nhầm, mình hỏi hệ thường chứ không phải CMU", tuitionHistory) || "", /hệ chuẩn/);
   // Unrelated non-tuition follow-ups must NEVER be hijacked into structured_tuition
