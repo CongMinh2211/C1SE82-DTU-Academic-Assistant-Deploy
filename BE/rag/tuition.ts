@@ -314,7 +314,8 @@ export function currentTuitionScope(question: string, today: string) {
   const cleanedForDetail = cleaned.replace(/\b(?:he chuan|he thuong|dai tra|chuong trinh thuong|he)\b/g, " ");
   const rawDetailSource = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Devanagari}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}]/u.test(question) ? question : cleanedForDetail;
   const detail = feeWords(rawDetailSource)
-    .replace(/\b(?:hoc phi|tuition|fee|fees|cost|price|how|much|what|is|are|the|for|of|at|in|per|semester|credit|credits|program|programme|major|cohort|dtu|duy tan|university|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|nhi|nha|thi|duoc|khong|xin|nam|nhat|hai|ba|tu|sinh|vien|dai|hoc)\b/g, " ").replace(/\s+/g, " ").trim();
+    .replace(/\b20\d{2}\b/g, " ")
+    .replace(/\b(?:hoc phi|tuition|fee|fees|cost|price|how|much|what|is|are|the|for|of|at|in|per|semester|credit|credits|program|programme|major|cohort|dtu|duy tan|university|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|nhi|nha|thi|duoc|khong|xin|nam|nhat|hai|ba|tu|sinh|vien|dai|hoc|o|tai)\b/g, " ").replace(/\s+/g, " ").trim();
   return { period: referencePeriod, cohort: cohorts[0], programme, standardOnly, detail, code: undefined as string | undefined, claimedAmount };
 }
 

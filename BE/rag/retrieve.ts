@@ -155,7 +155,7 @@ function usable(row: Pick<ChunkRow, "issued_on" | "effective_from" | "effective_
 const select = `SELECT c.*,r.title_snapshot title,r.scope_snapshot scope,r.source_url,r.mime,r.version,r.issued_on,r.effective_from,r.effective_until,r.scope_key FROM chunks c JOIN documents d ON d.id=c.document_id JOIN revisions r ON r.id=c.revision_id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND d.active_revision=c.revision_id AND r.status='published'`;
 // Nhận diện câu hỏi về học phí, kể cả cách hỏi giá một tín chỉ.
 export function tuitionQuestion(question: string) {
-  if (/학비|등록금|学费|學費|फीस|ट्यूशन|शिक्षण\s*शुल्क/u.test(question)) return true;
+  if (/학비|등록금|学费|學費|फीस|ट्यूशन|शिक्षण\s*शुल्क|ค่าเทอม|ค่าเล่าเรียน|学費|授業料|ຄ່າຮຽນ|ຄ່າເທີມ/u.test(question)) return true;
   const text = normalize(question);
   return (
     /hoc phi|khoan phai tra|khoan phai nop|tuition|(?:credit|semester) fee|cost per credit/.test(text) ||
