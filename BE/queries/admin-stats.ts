@@ -48,7 +48,8 @@ export async function dashboardStats() {
     rows(
       "SELECT question,status,reason,created_at FROM traces ORDER BY created_at DESC LIMIT 8",
     ),
-    process.env.INDEXING_MODE === "vercel_queue"
+    process.env.INDEXING_MODE === "vercel_queue" ||
+    process.env.IN_PROCESS_INDEX_WORKER === "true"
       ? Promise.resolve(true)
       : row(
           "SELECT key FROM rate_limits WHERE key='worker:heartbeat' AND expires_at>?",

@@ -162,10 +162,10 @@ export function AdminDashboard() {
               </dd>
             </div>
           </dl>
-          {s?.webSearch.status === "degraded" && (
-            <p className="form-error">
-              Lần tìm web gần nhất bị gián đoạn; trợ lý đang dùng các nguồn còn
-              truy cập được.
+          {s?.webSearch.status === "degraded" && !s.webSearch.available && (
+            <p className="muted" style={{ marginTop: "0.75rem", marginBottom: "0.75rem" }}>
+              Tìm web mở rộng tạm gián đoạn; trợ lý vẫn đang tra cứu bình thường
+              từ kho tài liệu nội bộ và cổng DTU.
             </p>
           )}
           <ButtonLink href={routes.documents}>Quản lý tài liệu</ButtonLink>
