@@ -5684,3 +5684,28 @@ html[data-theme="dark"] .faq-insights-track { background: #1e293b; }
 html[data-theme="dark"] .faq-insights-track > span { background: #60a5fa; }
 .faq-insights-list details { margin-top: .4rem; }
 .faq-insights-list summary { cursor: pointer; }
+
+/* FAQ proposals: keep the review action aligned and the metadata readable. */
+.faq-proposals-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.faq-proposals-header h2 { margin: 0; }
+.faq-proposals-header p { margin: .4rem 0 0; color: #596b85; font-size: .9rem; }
+.faq-proposals-list { list-style: none; padding: 0; margin: 1.25rem 0 0; display: grid; gap: .65rem; }
+.faq-proposal { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.1rem; border: 1px solid #dce5f2; border-radius: .8rem; background: #f8faff; }
+.faq-proposal-content { min-width: 0; }
+.faq-proposal-content > strong { display: block; color: #172d51; line-height: 1.5; overflow-wrap: anywhere; }
+.faq-proposal-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .55rem; margin-top: .5rem; color: #526680; font-size: .8rem; }
+.faq-proposal-tag { padding: .2rem .55rem; border-radius: 999px; background: #e9f0ff; color: #3157a2; font-weight: 600; }
+.faq-proposal-tag-warning { background: #fff3dd; color: #80520e; }
+.faq-proposal > .btn { flex: 0 0 auto; }
+.faq-proposals-empty { margin: 1.25rem 0 0; color: #596b85; }
+html[data-theme="dark"] .faq-proposals-header p, html[data-theme="dark"] .faq-proposals-empty, html[data-theme="dark"] .faq-proposal-meta { color: #b5c5dd; }
+html[data-theme="dark"] .faq-proposal { background: #182640; border-color: #354866; }
+html[data-theme="dark"] .faq-proposal-content > strong { color: #f1f5ff; }
+html[data-theme="dark"] .faq-proposal-tag { background: #273c60; color: #c4d7ff; }
+html[data-theme="dark"] .faq-proposal-tag-warning { background: #574122; color: #ffdda0; }
+@media (max-width: 600px) {
+  .faq-proposals-header { align-items: stretch; }
+  .faq-proposals-header > .btn { width: 100%; }
+  .faq-proposal { align-items: stretch; flex-direction: column; }
+  .faq-proposal > .btn { width: 100%; justify-content: center; }
+}

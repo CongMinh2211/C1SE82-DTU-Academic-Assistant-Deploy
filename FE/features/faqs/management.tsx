@@ -105,24 +105,33 @@ export function FaqManagement() {
         }
       />
       <Card>
-        <div className="row">
-          <h2>Đề xuất FAQ · {insightDays} ngày gần đây</h2>
+        <div className="faq-proposals-header">
+          <div>
+            <h2>Đề xuất FAQ</h2>
+            <p>Câu hỏi được tổng hợp từ {insightDays} ngày gần đây. Kiểm tra nội dung và nguồn trước khi duyệt.</p>
+          </div>
           <Button variant="secondary" disabled={generating} onClick={generateProposals}>
             {generating ? "Đang đề xuất…" : "Tạo đề xuất FAQ"}
           </Button>
         </div>
         {proposalError && <p role="alert">{proposalError}</p>}
         <ResourceState {...proposals} retry={proposals.refresh} />
-        {proposals.data?.length === 0 && <p>Chưa có đề xuất chờ duyệt.</p>}
-        {proposals.data?.map(proposal => (
-          <div className="row" key={proposal.id}>
-            <div>
-              <strong>{proposal.question}</strong>
-              <p>{proposal.occurrences} hội thoại · {proposal.targetId ? "Cập nhật FAQ hiện có" : "FAQ mới"}{!proposal.source_chunk && " · Cần bổ sung nguồn"}</p>
-            </div>
-            <ButtonLink href={`${routes.faqEditor}?proposal=${proposal.id}`}>Xem và duyệt</ButtonLink>
-          </div>
-        ))}
+        {proposals.data?.length === 0 && <p className="faq-proposals-empty">Chưa có đề xuất chờ duyệt.</p>}
+        {!!proposals.data?.length && <ul className="faq-proposals-list">
+          {proposals.data.map(proposal => (
+            <li className="faq-proposal" key={proposal.id}>
+              <div className="faq-proposal-content">
+                <strong>{proposal.question}</strong>
+                <div className="faq-proposal-meta">
+                  <span>{proposal.occurrences} hội thoại</span>
+                  <span className="faq-proposal-tag">{proposal.targetId ? "Cập nhật FAQ hiện có" : "FAQ mới"}</span>
+                  {!proposal.source_chunk && <span className="faq-proposal-tag faq-proposal-tag-warning">Cần bổ sung nguồn</span>}
+                </div>
+              </div>
+              <ButtonLink href={`${routes.faqEditor}?proposal=${proposal.id}`}>Xem và duyệt</ButtonLink>
+            </li>
+          ))}
+        </ul>}
       </Card>
       <Card>
         <div className="row">
