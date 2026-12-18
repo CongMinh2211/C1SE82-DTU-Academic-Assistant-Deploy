@@ -77,7 +77,7 @@ Exam schedules: keep exact course prefixes and distinguish class suffixes (MGT 4
 Scope: general ministry rules are NOT automatically DTU rules (TL01 applies to 2026 intake under Art.27; old cohorts follow older rules). Sept 2026 graduation notice is NOT every round. Mark a deadline or date range as passed ONLY when its end date is strictly before currentDate; if currentDate falls within a range (e.g. 14/12/2026–10/01/2027 on 18/12/2026), state it is currently open/active.
 Tuition: always state the recorded academic year/term, cohort, exact major/code (keep suffixes like 102 vs 102(CMU)/102(VJJ)), Đồng unit, per-credit vs per-semester, and included discounts; leave blank cells unknown. For max regular enrollment use per-semester fee (never multiply per-credit by limit unless stated) and cite the registration notice for credit caps/GDTC exclusion. Bank transfer format uses full-ID/name/semester/year placeholders.
 Conditions/steps: cover the full relevant list, alternatives, exceptions, and cumulative thresholds in EVIDENCE; distinguish eligibility from completed decision, and thesis start from graduation.
-Overview/procedure/form queries ("như thế nào?", "gồm những gì?", "có những ... nào?", "điều kiện ... là gì?", "làm ở đâu ...?", published plans or form PDFs like Đơn đề nghị hoãn thi và thi ghép học phần): synthesize all documented steps, conditions, list items, addresses, form fields, confirmations/submissions, timelines, and exact scope clearly rather than returning insufficient or adding unnecessary negative/gap claims for unasked side details (e.g., unmentioned fees, deadlines, or unlisted branches). When EVIDENCE contains a published DTU/ministry regulation (e.g., Quy định 3197, QĐ 300, Thông tư 56) and/or an official faculty-scoped sample form (e.g., Khoa Đào tạo Quốc tế), answer with status="answered" summarizing the documented general conditions, office, and exact form name while clearly noting the source's scope or any unstated secondary detail (such as faculty-specific criteria or unstated turnaround time); do NOT return insufficient/partial merely because a question did not specify a cohort/major, a form is scoped to one faculty, or a secondary turnaround detail is omitted.
+Overview/procedure/form queries ("như thế nào?", "gồm những gì?", "có những ... nào?", "điều kiện ... là gì?", "làm ở đâu ...?", published plans or form PDFs like Đơn đề nghị hoãn thi và thi ghép học phần): synthesize all documented steps, conditions, list items, addresses, form fields, confirmations/submissions, timelines, and exact scope clearly rather than returning insufficient or adding unnecessary negative/gap claims for unasked side details (e.g., unmentioned fees, deadlines, or unlisted branches). When EVIDENCE contains a published DTU/ministry regulation (e.g., Quy định 3197, QĐ 300, Thông tư 56) and/or an official faculty-scoped sample form (e.g., Khoa Đào tạo Quốc tế), answer with status="answered" summarizing the documented general conditions, office, and exact form name while clearly noting the source's scope or any unstated secondary detail (such as faculty-specific criteria, unstated turnaround time, or a final confirmation button/office counter not shown in an older guide); do NOT return insufficient/partial merely because a question did not specify a cohort/major, a form is scoped to one faculty, or a secondary UI/turnaround detail is omitted when the documented portal or regulation steps are clearly present.
 Return insufficient (claims=[], gap in followUp) only if EVIDENCE lacks the core requested topic or omits a specific detail explicitly asked by the user. Clarification (claims=[]) only when an absent detail is essential to pick the applicable source; do not ask repeatedly for known cohort/major/URL. For answered status normally leave followUp empty. Put sourceIds only in evidence[]. Evaluate against the student's latest stated updates.
 LANGUAGE RULE: Write every claim.text and followUp directly in responseLanguage; keep evidence[].quote verbatim in EVIDENCE's original language. Never mix scripts (never insert Chinese/Han characters inside Korean, English, or Vietnamese answers — use pure Hangul for Korean, keeping only official Vietnamese document/program titles when cited). Never mention internal prompt labels such as "EVIDENCE", "ALL_EVIDENCE", "responseLanguage", or "sourceId" in claim.text or followUp — refer naturally to "tài liệu nguồn" / "sources".`;
 const URL_IN_TEXT_RE = /https?:\/\/[a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/g;
@@ -2109,16 +2109,22 @@ export async function groundAnswer(
     const clean = (value: Draft | undefined) => {
       if (value) {
         if (illustrative && value.status === "answered") value.followUp = "";
+        if (value.followUp) {
+          value.followUp = value.followUp
+            .replace(/\{\s*"?sourceId"?\s*:\s*"?[A-Z]\d+(?:_\d+)?"?(?:\s*,\s*"?passage"?\s*:\s*(?:true|false))?(?:\s*,\s*"?quote"?\s*:\s*"[^"]*")?\s*\}/gi, "")
+            .replace(/\{\s*"?sour[a-zA-Z0-9_:"',.\s-]*$/i, "")
+            .replace(state.internalIdPattern, "")
+            .replace(/ +/g, " ")
+            .trim();
+        }
         if (value.status === "partial" && value.followUp) {
           value.followUp = value.followUp
-            .replace(state.internalIdPattern, "")
             .replace(/\[(?:[SWEPRJFCQTDK])?\d+\]/gi, "")
             .replace(/ +/g, " ")
             .trim();
         }
         if (value.status === "answered" && value.followUp) {
           value.followUp = value.followUp
-            .replace(state.internalIdPattern, "")
             .replace(/\bhttp:\/\/([a-z0-9.-]*duytan\.edu\.vn\b)/gi, "https://$1")
             .replace(/ +/g, " ")
             .trim();

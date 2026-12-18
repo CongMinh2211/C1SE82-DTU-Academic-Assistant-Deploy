@@ -287,6 +287,7 @@ export function expand(question: string) {
     [/\b(?:e-?lib|thu vien|muon sach|gia han sach|tra sach)\b/g, "huong dan muon tra gia han sach thu vien elib"],
     [/\b(?:truc tuyen|online)\b/g, "truc tuyen online"],
     [/\b(?:phuc khao|xem lai bai thi|cham lai)\b/g, "phuc khao xem xet lai bai thi kthp trung tam khao thi quyet dinh 300 quy dinh 3197 don de nghi"],
+    [/\b(?:ngoai tru|khai bao ngoai tru|dang ky ngoai tru|tam tru)\b/g, "ngoai tru khai bao thong tin ngoai tru quy dinh cong tac sinh vien mydtu"],
     [/\b(?:song bang|hoc 2 nganh|hai chuong trinh|canh bao hoc vu|canh bao ket qua hoc tap|buoc thoi hoc|xu ly ket qua hoc tap)\b/g, "hoc cung luc hai chuong trinh canh bao ket qua hoc tap xu ly ket qua hoc tap buoc thoi hoc quy dinh 3197"],
   ];
   return (
@@ -1397,10 +1398,10 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       );
       // Khi tài liệu chính là quy chế Bộ/tổng quát hoặc người dùng hỏi mẫu đơn/cảnh báo học vụ, đưa biểu mẫu & thông báo chuyên biệt của DTU lên đầu cửa sổ chính để không bị cắt mất ngân sách ký tự.
       const dominantIsBroadRegulation = /\b(?:thong tu|bo giao duc|quy che dao tao trinh do dai hoc|quy dinh 3197)\b/.test(titleNorm);
-      const wantsFormOrInternal = /\b(?:mau don|don de nghi|don xin|bieu mau|chuyen nganh|chuyen truong|bao luu|nghi hoc tam thoi|phuc khao|xem lai bai thi|cham lai|hoan thi|thi ghep|thu tuc|canh bao|buoc thoi hoc|xu ly ket qua)\b/.test(normalizeText(question))
+      const wantsFormOrInternal = /\b(?:mau don|don de nghi|don xin|bieu mau|chuyen nganh|chuyen truong|bao luu|nghi hoc tam thoi|phuc khao|xem lai bai thi|cham lai|hoan thi|thi ghep|thu tuc|canh bao|buoc thoi hoc|xu ly ket qua|ngoai tru|khai bao|cong tac sinh vien)\b/.test(normalizeText(question))
         || dominantIsBroadRegulation;
       const priorityCandidates = wantsFormOrInternal
-        ? others.filter((c) => /\b(?:quy dinh 3197|quyet dinh 300|thong tu 56|xu ly ket qua hoc tap|canh bao|buoc thoi hoc|mau don|don de nghi|don xin|bao luu|nghi hoc tam thoi|chuyen nganh|chuyen truong|xem xet lai bai thi|phuc khao|khao thi)\b/.test(normalizeText(c.title)))
+        ? others.filter((c) => /\b(?:quy dinh 3197|quyet dinh 300|thong tu 56|quy dinh cong tac sinh vien|xu ly ket qua hoc tap|canh bao|buoc thoi hoc|mau don|don de nghi|don xin|bao luu|nghi hoc tam thoi|chuyen nganh|chuyen truong|xem xet lai bai thi|phuc khao|khao thi)\b/.test(normalizeText(c.title)))
         : [];
       const priorityOthers: Evidence[] = [];
       const seenPriorityRevs = new Set<string>();
