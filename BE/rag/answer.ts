@@ -96,7 +96,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
   const broadOverviewOrProcedureQuery = Boolean(qNorm) && !asksSpecificDetail && (
     broadEnumerationQuery ||
     Boolean(previousAnswerIntent(question)) ||
-    /\b(?:nhu the nao|nhu nao|the nao|ra sao|gom (?:nhung )?gi|co (?:nhung )?gi|noi dung(?: chinh)?|thong tin(?: chinh)?(?: nao)?|quy dinh (?:nhung |cac )?(?:dieu|noi dung|thong tin)|nhung dieu gi|dieu kien\b.*\bla gi|lam o dau|xin giay xac nhan|cap bang diem|tong quan|khung ke hoach|quy trinh|thu tuc|huong dan|mau don|bieu mau|can nop (?:giay to|ho so) gi|nop (?:don |ho so )?o dau|co ngoai le|overview|procedure|process|how (?:does|do|to))\b/.test(qNorm) ||
+    /\b(?:nhu the nao|nhu nao|the nao|ra sao|gom (?:nhung )?gi|co (?:nhung )?gi|noi dung(?: chinh)?|thong tin(?: chinh)?(?: nao)?|quy dinh (?:nhung |cac )?(?:dieu|noi dung|thong tin)|nhung dieu gi|dieu kien\b.*\b(?:la )?gi|can dieu kien|lam o dau|xin giay xac nhan|cap bang diem|tong quan|khung ke hoach|quy trinh|thu tuc|huong dan|mau don|bieu mau|can nop (?:giay to|ho so) gi|nop (?:don |ho so )?o dau|co ngoai le|overview|procedure|process|how (?:does|do|to))\b/.test(qNorm) ||
     /(?:방법|어떻게|무엇|절차|怎么|如何|流程|步骤|哪些|कैसे|प्रक्रिया|อย่างไร|ยังไง|ขั้นตอน|วิธี|อะไรบ้าง|どうやって|手順|とは|何ですか|ແນວໃດ|ຂັ້ນຕອນ|ວິທີ|ແມ່ນຫຍັງ)/.test(question) ||
     procedureRequest(question)
   );
