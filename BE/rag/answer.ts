@@ -1204,6 +1204,15 @@ async function resolveAnswer(
   ) {
     plan.mode = "lookup";
   }
+  // Khi người dùng bấm nút "Giải thích rõ hơn / Tôi chưa hiểu / Cho ví dụ" ngay sau một câu trả lời đã có nguồn,
+  // luôn giữ mode="lookup" để bám thẳng nguồn đã xác minh thay vì hỏi ngược "muốn giải thích câu nào?".
+  if (
+    previousAnswerIntent(question) &&
+    history.some(hasSubstantiveCitedReply) &&
+    plan.mode !== "lookup"
+  ) {
+    plan.mode = "lookup";
+  }
   // A planner can prematurely ask about scope even when its rewrite identifies
   // a searchable request. Give retrieval a chance to answer at a useful scope.
   if (plan.mode === "clarification") {
