@@ -61,6 +61,7 @@ export function chatOverview(question: string) {
   const explain = /^(?:(?:hay|giup|ban|vui long|please) )*(?:giai thich|explain)\b/.test(q);
   const compactSummary = /^(?:(?:hay|giup|ban|vui long|please) )*(?:tom tat|summari[sz]e|summary)(?: (?:lai|ngan gon|giup|cho|minh|toi|em|di|nhe|nha|a|voi|it|that|briefly)){0,5}$/.test(q);
   if (summary && (refersToChat || compactSummary)) return "summary";
+  if (previousAnswerIntent(question)) return null;
   return explain && refersToChat ? "explanation" : null;
 }
 
