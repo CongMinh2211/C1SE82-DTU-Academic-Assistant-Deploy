@@ -1718,7 +1718,7 @@ export async function groundAnswer(
     // Some providers repeat internal IDs despite the structured output schema.
     const validIds = new Map(selectedEvidence.map((source) => [source.id.toLowerCase(), source.id]));
     const internalIdPattern = new RegExp(
-      `\\[(?:(?:S|W|E|P|R|J|F|C|Q|T|D)\\d+${selectedEvidence.length ? "|" + selectedEvidence.map((s) => s.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") : ""})\\]`,
+      `(?:\\[|\\{\\s*|【\\s*)(?:(?:S|W|E|P|R|J|F|C|Q|T|D)\\d+${selectedEvidence.length ? "|" + selectedEvidence.map((s) => s.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") : ""})(?:\\]|\\s*\\}|\\s*】)`,
       "gi",
     );
     const clean = (value: Draft | undefined) => {
