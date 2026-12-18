@@ -6,7 +6,6 @@
 .sidebar .sidebar-collapse-btn { display: none; }
 @media (min-width: 901px) {
   .application-bar .desktop-menu { display: inline-flex; flex-shrink: 0; }
-  .sidebar { transition: width 180ms ease, padding 180ms ease; }
   .sidebar .sidebar-collapse-btn {
     display: flex;
     align-items: center;
@@ -33,8 +32,10 @@
     outline: 2px solid var(--brand-primary, #2563eb);
     outline-offset: 2px;
   }
+  .app-shell:not(.sidebar-collapsed) { grid-template-columns: 240px minmax(0, 1fr); }
+  .app-shell:not(.sidebar-collapsed) .sidebar { width: 240px; padding: 16px; }
   .app-shell.sidebar-collapsed { grid-template-columns: 72px minmax(0, 1fr); }
-  .sidebar-collapsed .sidebar { width: 72px; padding: 12px 8px; }
+  .app-shell.sidebar-collapsed .sidebar { width: 72px; padding: 12px 8px; }
   .sidebar-collapsed .brand, .sidebar-collapsed .side-help,
   .sidebar-collapsed .nav-item > span:not(.icon-wrap),
   .sidebar-collapsed .side-profile > span:last-child,
