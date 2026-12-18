@@ -2,7 +2,33 @@
 import { rows, row, audit } from "./db";
 import { HttpError } from "./http";
 import { diagnosticKinds, type AnswerDiagnosticKind } from "@/lib/answer-diagnostic";
+import type { ChatQualityTrace } from "@/lib/chat-quality";
 import { traceDiagnostic } from "./answer-diagnostic";
+
+function summarizeTraceQuality(raw: string | null | undefined) {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ChatQualityTrace>;
+    const spans = Array.isArray(parsed.spans) ? parsed.spans : [];
+    const usage = Array.isArray(parsed.usage) ? parsed.usage : [];
+    const sumStage = (stage: "search" | "ai" | "verify") =>
+      Math.round(spans.filter((s) => s.stage === stage).reduce((acc, s) => acc + (Number(s.ms) || 0), 0));
+    const inputTokens = usage.reduce((acc, u) => acc + (typeof u.inputTokens === "number" ? u.inputTokens : 0), 0);
+    const outputTokens = usage.reduce((acc, u) => acc + (typeof u.outputTokens === "number" ? u.outputTokens : 0), 0);
+    return {
+      searchMs: sumStage("search"),
+      aiMs: sumStage("ai"),
+      verifyMs: sumStage("verify"),
+      ...(parsed.suspectedStage ? { suspectedStage: parsed.suspectedStage } : {}),
+      ...(parsed.retrievalDiagnostics?.outcome ? { retrievalOutcome: parsed.retrievalDiagnostics.outcome } : {}),
+      matchedDocs: parsed.retrievalDiagnostics?.matchedPublished?.length ?? 0,
+      inputTokens,
+      outputTokens,
+    };
+  } catch {
+    return undefined;
+  }
+}
 export async function reviewAnswer(traceId: string, actorId: string) {
   // Không trả câu trả lời nếu hội thoại gốc đã được người dùng xóa.
   const result = await row<{
@@ -90,9 +116,9 @@ export async function adminAuditPage(params: URLSearchParams) {
     current = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
   const fields =
     view === "questions"
-      ? "id,question,status,model,latency_ms,reason,created_at"
+      ? "id,question,status,model,latency_ms,reason,quality_json,created_at"
       : "*,(SELECT name FROM user WHERE id=audit.actor_id) actor_name";
-  const records = await rows<{ reason?: string | null }>(
+  const records = await rows<{ reason?: string | null; quality_json?: string | null }>(
     `SELECT ${fields} FROM ${table}${where} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`,
     ...values,
     pageSize,
@@ -103,7 +129,13 @@ export async function adminAuditPage(params: URLSearchParams) {
     page: current,
     pageSize,
     total,
-    traces: view === "questions" ? records.map(({ reason, ...record }) => ({ ...record, ...traceDiagnostic(reason) })) : [],
+    traces: view === "questions"
+      ? records.map(({ reason, quality_json, ...record }) => ({
+          ...record,
+          ...traceDiagnostic(reason),
+          ...(summarizeTraceQuality(quality_json) ? { stageSummary: summarizeTraceQuality(quality_json) } : {}),
+        }))
+      : [],
     events: view === "events" ? records : [],
   };
 }

@@ -16,6 +16,17 @@ import {
   Select,
 } from "@/components/ui";
 
+type StageSummary = {
+  searchMs: number;
+  aiMs: number;
+  verifyMs: number;
+  suspectedStage?: string;
+  retrievalOutcome?: string;
+  matchedDocs?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+};
+
 type Trace = {
   id: string;
   question: string;
@@ -24,6 +35,7 @@ type Trace = {
   latency_ms: number;
   reason: string;
   diagnostic?: AnswerDiagnostic;
+  stageSummary?: StageSummary;
   created_at: string;
 };
 
@@ -277,6 +289,17 @@ export function HistoryAudit() {
                         <details className="trace-detail">
                           <summary>Chi tiết xử lý</summary>
                           <p>Model: {t.model || "—"}</p>
+                          {t.stageSummary && (
+                            <p>
+                              Tìm nguồn: {(t.stageSummary.searchMs / 1000).toFixed(2)}s · Gọi AI: {(t.stageSummary.aiMs / 1000).toFixed(2)}s · Kiểm chứng: {(t.stageSummary.verifyMs / 1000).toFixed(2)}s
+                              {(t.stageSummary.inputTokens || t.stageSummary.outputTokens)
+                                ? ` · Token: ${t.stageSummary.inputTokens ?? 0}/${t.stageSummary.outputTokens ?? 0}`
+                                : ""}
+                            </p>
+                          )}
+                          {t.stageSummary?.suspectedStage && (
+                            <p>Bước nghi lỗi: {t.stageSummary.suspectedStage}</p>
+                          )}
                           {t.diagnostic?.scope && <p>Phạm vi tra cứu · {t.diagnostic.scope}</p>}
                           {t.diagnostic?.missing && <p>{t.diagnostic.missing}</p>}
                           {(t.diagnostic?.kind === "source_missing" ||
