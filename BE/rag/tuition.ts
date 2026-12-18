@@ -299,11 +299,12 @@ export function currentTuitionScope(question: string, today: string) {
   if ((period && period !== referencePeriod) || (!period && /\b20\d{2}\b/.test(q))) return null;
   const claimedAmount = parseClaimedAmount(q);
   const cleaned = q
+    .replace(/\bcau hoi tiep theo\b.*$/i, " ")
     .replace(/\bhoc phi\s+dang ky(?:\s+nhap hoc)?\b/g, "hoc phi")
     .replace(/\bnam\s+(?=20\d{2}\s*[-–/]\s*20\d{2}\b)/g, "")
     .replace(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr|nghin|ngan|dong|vnd)\b(?:\s*(?:\/|mot|1|moi)?\s*(?:hoc ky|hoc ki|ky|ki|hk|tin chi))?/g, " ")
     .replace(/\b(?:dong|mat|ton)\s+bao nhieu(?: tien)?\b/g, " ")
-    .replace(/\b(?:2026\s*[-–/]\s*2027|chuyen nganh|nganh|chuong trinh|chuan|cua|dtu|duy tan|university|nam hoc nay|nam hoc|moi nhat|hien nay|hien tai|muc|moi hoc ky|moi ky|mot hoc ky|mot ky|hoc ky|hoc ki|moi tin chi|mot tin chi|theo tin chi|tung khoa|bao nhieu(?: tien)?|the nao|la|hay|khang dinh|xac nhan|giup|dung khong|phai khong|co phai|xin hoi|xin|vui long|lam on|cho biet|tan sinh vien|sinh vien|sv|dai hoc|nam thu (?:nhat|hai|ba|tu)|nam (?:nhat|hai|ba|tu|[1-4])|nhap hoc|trinh do|chinh quy|freshman|first year|undergraduate|students?|please|tell me)\b/g, " ");
+    .replace(/\b(?:tra cuu|doi sang|chuyen sang|thi sao|2026\s*[-–/]\s*2027|chuyen nganh|nganh|chuong trinh|chuan|cua|dtu|duy tan|university|nam hoc nay|nam hoc|moi nhat|hien nay|hien tai|muc|moi hoc ky|moi ky|mot hoc ky|mot ky|hoc ky|hoc ki|moi tin chi|mot tin chi|theo tin chi|tung khoa|bao nhieu(?: tien)?|the nao|la|hay|khang dinh|xac nhan|giup|dung khong|phai khong|co phai|xin hoi|xin|vui long|lam on|cho biet|tan sinh vien|sinh vien|sv|dai hoc|nam thu (?:nhat|hai|ba|tu)|nam (?:nhat|hai|ba|tu|[1-4])|nhap hoc|trinh do|chinh quy|freshman|first year|undergraduate|students?|please|tell me)\b/g, " ");
   if (/\b(?:han|nop|dong|mien|giam|hoc bong|hoan|bao luu|bao hiem|phat|tre|truoc|qua han|viet|soan|email|dang ky|co so|tinh|tong|web|website|tim tren|hoac|so sanh)\b/.test(cleaned)) return null;
   const cohorts = questionCohorts(question);
   if (cohorts.length > 1 || cohorts.some(k => !(k in official2026Tables))) return null;
