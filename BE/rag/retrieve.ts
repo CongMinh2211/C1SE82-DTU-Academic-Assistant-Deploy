@@ -991,7 +991,8 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     })),
   ));
   const top = chosen[0];
-  const dominantAnchor = !tuitionQuestion(question) && !requestedPage && !article && namedFacets.length <= 1
+  const isTuitionPolicyOrNotice = /\b(?:nop|dong|chuyen khoan|so tai khoan|mien giam|hoan tra|hoa don|quyet dinh \d+|thong bao)\b/.test(normalizeText(question));
+  const dominantAnchor = !(tuitionQuestion(question) && !isTuitionPolicyOrNotice) && !requestedPage && !article && namedFacets.length <= 1
     ? chosen.find((item) => namedRevisions.has(item.revisionId))
       ?? (top && (titleBoostByRevision.get(top.revisionId) ?? 0) >= 0.045 ? top : undefined)
     : undefined;
@@ -1017,8 +1018,8 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       : 0;
     const isNarrowRowLookup = narrowRowMatches > 0 && narrowRowMatches <= 4;
     // Không chạy lấy mẫu toàn văn khi tài liệu lớn bị cắt bởi LIMIT 250 (VD: QĐ 4508 có 1.442 đoạn, TT 56 có 372 đoạn),
-    // tránh vứt bỏ các đoạn khớp từ khóa thực sự nằm ở trang sau (như quy định ngoại trú hay xếp loại tốt nghiệp).
-    if (docChunks.length >= 12 && docChunks.length < 250 && !isNarrowRowLookup) {
+    // nhưng vẫn gom đủ các đoạn cho biểu mẫu/thông báo ngắn (3–11 đoạn, VD: Mẫu 7.1) để không mất khối chữ ký cuối trang.
+    if (docChunks.length >= 3 && docChunks.length < 250 && !isNarrowRowLookup) {
       const toEvidence = (c: ChunkRow, text = c.text, pageEnd = c.page_end, scoreOffset = 0): Evidence => ({
         id: "",
         chunkId: c.id,
