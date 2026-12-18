@@ -782,6 +782,38 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   const exactIdSearch = exactIds.length
     ? lexicalCandidates(exactIds, active, 25, "exact_id_sql")
     : Promise.resolve([]);
+  const courseCodeStopPrefix = new Set([
+    "DOT", "NAM", "KY", "HK", "SO", "QD", "TT", "TB", "CV", "KH", "PHONG", "TOA", "TANG", "TRANG", "DIEU", "KHOAN", "MUC", "MAU",
+  ]);
+  const exactCourseCodes = [...new Set(
+    [...question.toUpperCase().matchAll(/\b((?:(?:CMU|PSU|CSU|PNU|DTU)-)?[A-Z]{2,4})[\s-]+(\d{3})\b/g)]
+      .filter((m) => !courseCodeStopPrefix.has(m[1]))
+      .map((m) => `${m[1]} ${m[2]}`),
+  )].slice(0, 4);
+  const exactCourseSearch = exactCourseCodes.length
+    ? timeChatStage("search", "exact_course_code_sql", async () => {
+        const filter = active.map(() => "?").join(",");
+        return Promise.all(
+          exactCourseCodes.map((code) => {
+            const compact = code.replace(/\s+/g, "");
+            const hyphenated = code.replace(/\s+/g, "-");
+            return rows<{ id: string }>(
+              `SELECT c.id FROM chunks c
+               WHERE c.revision_id IN (${filter})
+                 AND (UPPER(c.text) LIKE ? OR UPPER(c.text) LIKE ? OR UPPER(c.text) LIKE ?)
+               ORDER BY CASE WHEN UPPER(c.text) LIKE ? OR UPPER(c.text) LIKE ? THEN 0 ELSE 1 END, LENGTH(c.text) DESC, c.page, c.rowid
+               LIMIT 6`,
+              ...active,
+              `%${code}%`,
+              `%${compact}%`,
+              `%${hyphenated}%`,
+              `%${code} -%`,
+              `%${code}:%`,
+            );
+          }),
+        );
+      })
+    : Promise.resolve([] as { id: string }[][]);
   const titleScopedSearch = titleMatchedIds.length
     ? lexicalCandidates(terms, titleMatchedIds, 25, "title_scoped_sql")
     : Promise.resolve([]);
@@ -808,13 +840,19 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
             filter: { revisionId: { $in: active } },
           }),
         ));
-  const [lexical, strictLexical, exactIdHits, titleScoped, semantic, scoped, policy] = await Promise.all([lexicalSearch, strictLexicalSearch, exactIdSearch, titleScopedSearch, semanticSearch.catch(() => []), scopedSearch, policySearch]);
+  const [lexical, strictLexical, exactIdHits, exactCourseHits, titleScoped, semantic, scoped, policy] = await Promise.all([lexicalSearch, strictLexicalSearch, exactIdSearch, exactCourseSearch, titleScopedSearch, semanticSearch.catch(() => []), scopedSearch, policySearch]);
   // Cộng điểm theo thứ hạng; các bộ tìm kiếm đóng góp độc lập vào cùng một chunk.
   const scores = new Map<string, number>();
   lexical.forEach((r, i) => scores.set(r.id, 1 / (40 + i)));
   strictLexical.forEach((r, i) => scores.set(r.id, (scores.get(r.id) || 0) + 1 / (30 + i)));
   const exactIdSet = new Set(exactIdHits.map((r) => r.id));
   exactIdHits.forEach((r, i) => scores.set(r.id, (scores.get(r.id) || 0) + 1 / (10 + i)));
+  for (const codeHits of exactCourseHits) {
+    codeHits.forEach((r, i) => {
+      exactIdSet.add(r.id);
+      scores.set(r.id, (scores.get(r.id) || 0) + 0.25 / (1 + i));
+    });
+  }
   titleScoped.forEach((r, i) => scores.set(r.id, (scores.get(r.id) || 0) + 1 / (45 + i)));
   // Chỉ cộng điểm cho kết quả vector đạt ngưỡng tối thiểu; điểm này không phải xác suất đúng.
   semantic.forEach((r, i) => {
@@ -1101,7 +1139,7 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   const isTuitionPolicyOrNotice = /\b(?:nop|dong|chuyen khoan|so tai khoan|mien giam|hoan tra|hoa don|quyet dinh \d+|thong bao)\b/.test(normalizeText(question));
   const isComparisonQuestion = /\b(?:khac|so sanh|phan biet|khac nhau|khac biet|versus|compare|difference|different)\b/.test(normalizeText(question));
   const distinctChosenRevisions = new Set(chosen.map((item) => item.revisionId)).size;
-  const dominantAnchor = !(tuitionQuestion(question) && !isTuitionPolicyOrNotice) && !requestedPage && !article && namedFacets.length <= 1 && !(isComparisonQuestion && distinctChosenRevisions >= 2)
+  const dominantAnchor = !(tuitionQuestion(question) && !isTuitionPolicyOrNotice) && !requestedPage && !article && namedFacets.length <= 1 && !exactCourseCodes.length && !(isComparisonQuestion && distinctChosenRevisions >= 2)
     ? chosen.find((item) => namedRevisions.has(item.revisionId))
       ?? (top && (titleBoostByRevision.get(top.revisionId) ?? 0) >= 0.045 ? top : undefined)
     : undefined;
@@ -1295,10 +1333,10 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         articleByAnchor,
       );
       // Khi tài liệu chính là quy chế Bộ/tổng quát hoặc người dùng hỏi mẫu đơn, xen các mẫu đơn/quy định nội bộ DTU vào cửa sổ chính để không bị cắt mất.
-      const wantsFormOrInternal = /\b(?:mau don|don de nghi|don xin|bieu mau|chuyen nganh|chuyen truong|bao luu)\b/.test(normalizeText(question))
-        || /\b(?:thong tu|bo giao duc|quy che dao tao trinh do dai hoc)\b/.test(titleNorm);
+      const wantsFormOrInternal = /\b(?:mau don|don de nghi|don xin|bieu mau|chuyen nganh|chuyen truong|bao luu|phuc khao|xem lai bai thi|cham lai|hoan thi|thi ghep|thu tuc)\b/.test(normalizeText(question))
+        || /\b(?:thong tu|bo giao duc|quy che dao tao trinh do dai hoc|quy dinh 3197)\b/.test(titleNorm);
       const priorityOthers = wantsFormOrInternal
-        ? others.filter((c) => /\b(?:quy dinh 3197|mau don|don de nghi|don xin|bao luu|chuyen nganh|chuyen truong)\b/.test(normalizeText(c.title))).slice(0, 2)
+        ? others.filter((c) => /\b(?:quy dinh 3197|quyet dinh 300|mau don|don de nghi|don xin|bao luu|chuyen nganh|chuyen truong|xem xet lai bai thi|phuc khao|khao thi)\b/.test(normalizeText(c.title))).slice(0, 3)
         : [];
       const priorityOtherKeys = new Set(priorityOthers.map((c) => `${c.revisionId}:${c.page}:${c.section}`));
       const remainingOthers = others.filter((c) => !priorityOtherKeys.has(`${c.revisionId}:${c.page}:${c.section}`));

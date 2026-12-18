@@ -165,7 +165,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
   const qNorm = normalize(question);
   const sourceContentQuery = /\b(?:co neu|co ghi|co de cap|does\b.{0,80}\b(?:mention|state|specify))\b/.test(qNorm);
   const policyConditionWhen = /\b(?:bi canh bao|buoc thoi hoc|canh bao hoc vu|bi dinh chi|duoc mien|duoc giam|duoc bao luu|bi ha bac)\b/.test(qNorm);
-  const broadEnumerationQuery = policyConditionWhen || /\b(?:co nhung|danh sach|nhiem vu|quyen han|trach nhiem|tieu chi|muc xep loai|cac co so|nhung co so)\b/.test(qNorm);
+  const broadEnumerationQuery = policyConditionWhen || /\b(?:co nhung|danh sach|nhiem vu|quyen han|trach nhiem|tieu chi|muc xep loai|cac co so|nhung co so|(?:nhung|cac)\s+(?:nganh|chuyen nganh|mon|hoc phan|chuong trinh|loai|truong hop|dieu kien)|dao tao\s+(?:nhung|cac))\b/.test(qNorm);
   const asksStrictFact = /\b(?:bao nhieu|may gio|ngay nao|hom nao|bao gio|luc nao|han (?:nop|chot|cuoi)|muc (?:phi|thu|phat|hoc phi)|le phi|hoc phi|phong nao|lien he|sdt|so dien thoai|email|dat hay khong|duoc khong|co duoc|how much|how many|what date|deadline|fee)\b/.test(qNorm)
     || (!policyConditionWhen && /\b(?:khi nao|when)\b/.test(qNorm));
   const asksSpecificDetail = asksStrictFact || (!broadEnumerationQuery && /\b(?:dia chi|where)\b/.test(qNorm));
