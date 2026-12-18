@@ -1985,11 +1985,11 @@ export async function groundAnswer(
       dominantDoc ||
       (hasTableOrCalendar && currentEvidence.length > 6)
     );
-    const maxChunks = illustrative ? 3 : expandedWindow ? 16 : 6;
-    const minChunks = illustrative ? 3 : isProcedure ? 10 : expandedWindow ? 8 : 4;
-    let remaining = illustrative ? 9_000 : expandedWindow ? 20_000 : 9_000;
+    const maxChunks = illustrative ? 6 : expandedWindow ? 16 : 6;
+    const minChunks = illustrative ? 4 : isProcedure ? 10 : expandedWindow ? 8 : 4;
+    let remaining = illustrative ? 14_000 : expandedWindow ? 20_000 : 9_000;
     const focusLimit = illustrative
-      ? 1300
+      ? 1800
       : isProcedure && currentEvidence.length > 1
         ? 4500
         : expandedWindow
@@ -2116,7 +2116,7 @@ export async function groundAnswer(
   const abortSignal = modelDeadline(groundedAnswerTimeoutMs, signal);
   const validationErrors: string[] = [];
   try {
-    const draftProviders = academicModel((illustrative || followUp === "explanation") ? "fast" : "reasoning");
+    const draftProviders = academicModel("reasoning");
     const hardProviders = () => {
       try {
         return academicModel("hard" as Parameters<typeof academicModel>[0]);
