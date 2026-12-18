@@ -278,7 +278,7 @@ export function expand(question: string) {
     [/\b(?:mien thi|mien khao sat|ielts|toeic|vstep|mos|ic3|chuan dau ra)\b/g, "mien khao sat chuan dau ra ngoai ngu tin hoc ke hoach tot nghiep"],
     [/\b(?:xep loai (?:bang )?tot nghiep|ha (?:mot )?(?:bac|muc) xep loai)\b/g, "quy che dao tao quy dinh 3197 thong tu 56 xep loai tot nghiep ha muc"],
     [/\b(?:chuyen truong|chuyen nganh)\b/g, "chuyen nganh chuyen truong chuyen chuong trinh quy dinh 3197 dao tao dai hoc don de nghi don xin mau don mau 7.1 mau 7.2"],
-    [/\b(?:bao luu|tam dung hoc|nghi hoc tam thoi)\b/g, "bao luu nghi hoc tam thoi bao luu ket qua hoc tap quy dinh 3197 thong tu 56"],
+    [/\b(?:bao luu|tam dung hoc|nghi hoc tam thoi)\b/g, "bao luu nghi hoc tam thoi bao luu ket qua hoc tap mau don de nghi bao luu quy dinh 3197 thong tu 56"],
     [/\b(?:thoi hoc|nghi hoc han|hoc lai sau (?:bao luu|nghi)|quay lai hoc)\b/g, "thoi hoc xet hoc lai sau thoi gian nghi bao luu mau don"],
     [/\b(?:bang diem|phu luc van bang|giay chung nhan tot nghiep|cap ban sao)\b/g, "don xin bang diem giay chung tot nghiep phu luc van bang"],
     [/\b(?:sai diem|nham diem|sua diem|dieu chinh diem)\b/g, "don de nghi dieu chinh diem qua trinh"],
@@ -287,7 +287,7 @@ export function expand(question: string) {
     [/\b(?:e-?lib|thu vien|muon sach|gia han sach|tra sach)\b/g, "huong dan muon tra gia han sach thu vien elib"],
     [/\b(?:truc tuyen|online)\b/g, "truc tuyen online"],
     [/\b(?:phuc khao|xem lai bai thi|cham lai)\b/g, "phuc khao xem xet lai bai thi kthp trung tam khao thi quyet dinh 300 quy dinh 3197 don de nghi"],
-    [/\b(?:song bang|hoc 2 nganh|hai chuong trinh|canh bao hoc vu|buoc thoi hoc)\b/g, "hoc cung luc hai chuong trinh canh bao ket qua hoc tap xu ly ket qua hoc tap buoc thoi hoc quy dinh 3197"],
+    [/\b(?:song bang|hoc 2 nganh|hai chuong trinh|canh bao hoc vu|canh bao ket qua hoc tap|buoc thoi hoc|xu ly ket qua hoc tap)\b/g, "hoc cung luc hai chuong trinh canh bao ket qua hoc tap xu ly ket qua hoc tap buoc thoi hoc quy dinh 3197"],
   ];
   return (
     text +
@@ -1328,33 +1328,50 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         articleByAnchor,
       );
       const others = withPageContext(
-        chosen.filter((item) => item.revisionId !== dominantRevision).slice(0, 4),
+        chosen.filter((item) => item.revisionId !== dominantRevision).slice(0, 6),
         parents,
         articleByAnchor,
       );
-      // Khi tài liệu chính là quy chế Bộ/tổng quát hoặc người dùng hỏi mẫu đơn, xen các mẫu đơn/quy định nội bộ DTU vào cửa sổ chính để không bị cắt mất.
-      const wantsFormOrInternal = /\b(?:mau don|don de nghi|don xin|bieu mau|chuyen nganh|chuyen truong|bao luu|phuc khao|xem lai bai thi|cham lai|hoan thi|thi ghep|thu tuc)\b/.test(normalizeText(question))
-        || /\b(?:thong tu|bo giao duc|quy che dao tao trinh do dai hoc|quy dinh 3197)\b/.test(titleNorm);
-      const priorityOthers = wantsFormOrInternal
-        ? others.filter((c) => /\b(?:quy dinh 3197|quyet dinh 300|mau don|don de nghi|don xin|bao luu|chuyen nganh|chuyen truong|xem xet lai bai thi|phuc khao|khao thi)\b/.test(normalizeText(c.title))).slice(0, 3)
+      // Khi tài liệu chính là quy chế Bộ/tổng quát hoặc người dùng hỏi mẫu đơn/cảnh báo học vụ, đưa biểu mẫu & thông báo chuyên biệt của DTU lên đầu cửa sổ chính để không bị cắt mất ngân sách ký tự.
+      const dominantIsBroadRegulation = /\b(?:thong tu|bo giao duc|quy che dao tao trinh do dai hoc|quy dinh 3197)\b/.test(titleNorm);
+      const wantsFormOrInternal = /\b(?:mau don|don de nghi|don xin|bieu mau|chuyen nganh|chuyen truong|bao luu|nghi hoc tam thoi|phuc khao|xem lai bai thi|cham lai|hoan thi|thi ghep|thu tuc|canh bao|buoc thoi hoc|xu ly ket qua)\b/.test(normalizeText(question))
+        || dominantIsBroadRegulation;
+      const priorityCandidates = wantsFormOrInternal
+        ? others.filter((c) => /\b(?:quy dinh 3197|quyet dinh 300|thong tu 56|xu ly ket qua hoc tap|canh bao|buoc thoi hoc|mau don|don de nghi|don xin|bao luu|nghi hoc tam thoi|chuyen nganh|chuyen truong|xem xet lai bai thi|phuc khao|khao thi)\b/.test(normalizeText(c.title)))
         : [];
+      const priorityOthers: Evidence[] = [];
+      const seenPriorityRevs = new Set<string>();
+      for (const item of priorityCandidates) {
+        if (!seenPriorityRevs.has(item.revisionId) && priorityOthers.length < 4) {
+          seenPriorityRevs.add(item.revisionId);
+          priorityOthers.push(item);
+        }
+      }
+      for (const item of priorityCandidates) {
+        if (!priorityOthers.includes(item) && priorityOthers.length < 4) priorityOthers.push(item);
+      }
       const priorityOtherKeys = new Set(priorityOthers.map((c) => `${c.revisionId}:${c.page}:${c.section}`));
       const remainingOthers = others.filter((c) => !priorityOtherKeys.has(`${c.revisionId}:${c.page}:${c.section}`));
       if (nonTitleTerms.length > 0) {
         const primarySampled = sampled.slice(0, 5);
         const restSampled = sampled.slice(5);
-        const seenPrimary = new Set([...primarySampled, ...priorityOthers].map((c) => `${c.revisionId}:${c.page}:${c.section}`));
+        const frontOrder = dominantIsBroadRegulation && priorityOthers.length
+          ? [...priorityOthers, ...primarySampled]
+          : [...primarySampled.slice(0, 2), ...priorityOthers, ...primarySampled.slice(2)];
+        const seenPrimary = new Set(frontOrder.map((c) => `${c.revisionId}:${c.page}:${c.section}`));
         const dedupDirect = directDominant.filter((c) => !seenPrimary.has(`${c.revisionId}:${c.page}:${c.section}`));
         const seenAll = new Set([...seenPrimary, ...dedupDirect.map((c) => `${c.revisionId}:${c.page}:${c.section}`)]);
         const dedupRest = restSampled.filter((c) => !seenAll.has(`${c.revisionId}:${c.page}:${c.section}`));
-        const finalResults = [...primarySampled, ...priorityOthers, ...dedupDirect, ...dedupRest, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+        const finalResults = [...frontOrder, ...dedupDirect, ...dedupRest, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
         collectFetchedPages(finalResults, fetchedMap);
         const scopes = [...new Set([...mismatchedScopeTitles, ...finalResults.filter((item) => !matchesExplicitDocumentScope(question, item.title)).map((item) => item.title)])].slice(0, 10);
         return { results: finalResults, fetchedPages: serializeFetchedPages(fetchedMap), availableScopes: scopes };
       }
       const seenSampleKeys = new Set(directDominant.map((c) => `${c.revisionId}:${c.page}:${c.section}`));
       const dedupSampled = sampled.filter((c) => !seenSampleKeys.has(`${c.revisionId}:${c.page}:${c.section}`));
-      const finalResults = [...directDominant, ...priorityOthers, ...dedupSampled, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+      const finalResults = dominantIsBroadRegulation && priorityOthers.length
+        ? [...priorityOthers, ...directDominant, ...dedupSampled, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }))
+        : [...directDominant, ...priorityOthers, ...dedupSampled, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
       collectFetchedPages(finalResults, fetchedMap);
       const scopes = [...new Set([...mismatchedScopeTitles, ...finalResults.filter((item) => !matchesExplicitDocumentScope(question, item.title)).map((item) => item.title)])].slice(0, 10);
       return { results: finalResults, fetchedPages: serializeFetchedPages(fetchedMap), availableScopes: scopes };
