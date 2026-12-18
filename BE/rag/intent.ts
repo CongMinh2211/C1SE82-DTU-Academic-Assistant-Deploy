@@ -156,7 +156,7 @@ export async function planRequest(
   targetLanguage?: Exclude<AnswerLanguage, "auto">,
 ) {
   const defaultPlannerMs = Number(process.env.AI_PLANNER_TIMEOUT_MS) || 15000;
-  const deadline = modelDeadline(missingEvidence ? Math.min(4500, defaultPlannerMs) : defaultPlannerMs, signal);
+  const deadline = modelDeadline(missingEvidence ? Math.min(8500, defaultPlannerMs) : defaultPlannerMs, signal);
   const providers = academicModel("fast");
   const configuration = providers.map(p => p.id + "|" + p.model.url + "|" + p.model.id).join(",");
   if (configuration === failedConfiguration && Date.now() < plannerUnavailableUntil) {

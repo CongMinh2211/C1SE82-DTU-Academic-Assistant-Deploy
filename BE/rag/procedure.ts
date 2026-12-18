@@ -248,7 +248,15 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
       revisionId: anchor.revisionId,
     }],
   });
-  const remaining = evidence.filter(item => item.revisionId !== anchor.revisionId || !used.has(item.page));
+  const isAttachmentStub = (item: Evidence) =>
+    item.mime !== "application/pdf"
+    && !item.chunkId.startsWith("curated:")
+    && /\.pdf\b|tep dinh kem|file dinh kem/i.test(normalize(item.text))
+    && !/\b(?:buoc\s*1|step\s*1|dang nhap|chon muc)\b/.test(normalize(item.text));
+  const remaining = evidence.filter(item =>
+    (item.revisionId !== anchor.revisionId || !used.has(item.page))
+    && !(expanded.length >= 2 && isAttachmentStub(item)),
+  );
   // Keep the companion before long trailing PDF pages can exhaust the model window.
   const companion = remaining.find(item => item.sourceTier === "official" && item.chunkId.startsWith("curated:"));
   return companion ? [...expanded.slice(0, 2), companion, ...expanded.slice(2), ...remaining.filter(item => item !== companion)] : [...expanded, ...remaining];
