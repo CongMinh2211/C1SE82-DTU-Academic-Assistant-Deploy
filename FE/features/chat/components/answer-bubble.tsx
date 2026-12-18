@@ -12,6 +12,7 @@ import { isGoogleMapsLink } from "@/lib/map-link";
 import { diagnosticLabel } from "@/lib/answer-diagnostic";
 import { Badge } from "@/components/ui";
 import { AnswerMarkdown } from "./answer-markdown";
+import { deduplicateMessageCitations } from "../source-list";
 
 export function AnswerBubble({
   message,
@@ -63,8 +64,12 @@ export function AnswerBubble({
     { key:"khoa tieng trung", name:"Khoa Tiếng Trung", phone:"0236 365 0403 (máy lẻ 621)", tel:"02363650403", url:"https://ktiengtrung.duytan.edu.vn/contact" },
   ].filter((item) => normalized.includes(item.key));
   const department = departments.length === 1 ? departments[0] : null;
-  // Tập ID cho phép xác định dấu [n] nào thực sự có nguồn trong câu trả lời.
-  const cited = new Set(message.citations.map((c) => c.id));
+  // Gom các trích dẫn trùng cùng tài liệu/đường dẫn thành 1 số duy nhất khi hiển thị.
+  const {
+    content: displayContent,
+    citations: uniqueCitations,
+    byDisplayId,
+  } = deduplicateMessageCitations(message.content, message.citations);
   // Tách văn bản thành các đoạn thường, số trích dẫn và URL để xử lý từng loại.
 
   return (
@@ -82,21 +87,22 @@ export function AnswerBubble({
         )}
       </div>
       <div className="answer-text">
-        <AnswerMarkdown content={message.content} inline={text => text.split(/(\[[^\]\n]+\]\(https:\/\/[^\s<>()]+\)|\[\d+\]|https:\/\/[^\s<>]+)/g).map((part, i) => {
+        <AnswerMarkdown content={displayContent} inline={text => text.split(/(\[[^\]\n]+\]\(https:\/\/[^\s<>()]+\)|\[\d+\]|https:\/\/[^\s<>]+)/g).map((part, i) => {
           // Chỉ biến số trích dẫn có thật thành liên kết xem nguồn.
           const id = part.match(/^\[(\d+)\]$/)?.[1];
+          const citationRef = id ? byDisplayId.get(id) : undefined;
           // Bỏ dấu câu cuối URL khi kiểm tra; chỉ tạo link nếu URL thuộc nguồn đã trích.
           const link = part.match(/^\[[^\]\n]+\]\((https:\/\/[^\s<>()]+)\)$/)?.[1] ?? part.replace(/[.,;!?]+$/, "");
           // Chỉ cho phép đường dẫn bản đồ do hệ thống tạo với đích cụ thể, không mở URL lạ.
           if (isGoogleMapsLink(link))
             return <a className="answer-map-link" key={i} href={link} target="_blank" rel="noopener noreferrer">{t("Xem bản đồ ↗")}</a>;
-          if (link.startsWith("https://") && message.citations.some((c) => c.url === link))
+          if (link.startsWith("https://") && uniqueCitations.some((c) => c.url === link))
             return <a key={i} href={link} target="_blank" rel="noopener noreferrer">{link}{part.startsWith(link) && part.slice(link.length)}</a>;
-          return id && cited.has(id) ? (
+          return citationRef ? (
             <Link
               className="inline-citation"
-              aria-label={`Xem nguồn ${id}`}
-              href={`${routes.source}?message=${message.id}&citation=${id}`}
+              aria-label={`Xem nguồn ${citationRef.displayId}`}
+              href={`${routes.source}?message=${message.id}&citation=${citationRef.originalId}`}
               key={i}
             >
               {part}
@@ -130,18 +136,18 @@ export function AnswerBubble({
           </>}
         </div>
       )}
-      {message.citations.some((c) => c.url?.startsWith("https://")) && (
+      {uniqueCitations.some((c) => c.url?.startsWith("https://")) && (
         <div className="answer-tools" aria-label="Liên kết nguồn">
-          {message.citations
+          {uniqueCitations
             .filter((c) => c.url?.startsWith("https://"))
             .map((c) => (
               <a
-                key={c.id}
+                key={c.displayId}
                 href={c.url}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Nguồn [{c.id}]: {c.title} ↗
+                Nguồn [{c.displayId}]: {c.title} ↗
               </a>
             ))}
         </div>
@@ -152,7 +158,7 @@ export function AnswerBubble({
           onClick={async () => {
             // Sao chép nguyên văn câu trả lời và thông báo nếu trình duyệt từ chối quyền clipboard.
             try {
-              await navigator.clipboard.writeText(message.content);
+              await navigator.clipboard.writeText(displayContent);
               notify(t("Đã sao chép câu trả lời."));
             } catch {
               notify(
@@ -175,13 +181,13 @@ export function AnswerBubble({
         <Link href={`${routes.feedback}?message=${message.id}`}>
           {t("Đánh giá / Góp ý")}
         </Link>
-        {message.citations.length > 0 && (
+        {uniqueCitations.length > 0 && (
           <button
             type="button"
             className="show-answer-sources"
             onClick={onShowSources}
           >
-            {language === "en" ? `View ${message.citations.length} sources` : language === "hi" ? `${message.citations.length} स्रोत देखें` : `Xem ${message.citations.length} nguồn`}
+            {language === "en" ? `View ${uniqueCitations.length} sources` : language === "hi" ? `${uniqueCitations.length} स्रोत देखें` : `Xem ${uniqueCitations.length} nguồn`}
           </button>
         )}
       </div>

@@ -45,7 +45,7 @@ import { lecturerProfileAnswer } from "./lecturer-profile";
 
 import { currentTuitionAnswer, currentTuitionScope, exactTuitionAnswer, maximumRegistrationTuitionAnswer, namedTuitionAnswer } from "./tuition";
 import { studentInsuranceAmount } from "./reviewed-academic-sources";
-import { citationFromEvidence } from "./citations";
+import { canonicalSourceKey, citationFromEvidence } from "./citations";
 import { concurrentStudyQuery, focusedEvidenceText, matchesCapstone, tuitionQuestion, questionCohorts, type Evidence } from "./retrieve";
 import { searchUniversityWeb } from "../web-search";
 import { rows } from "../db";
@@ -525,8 +525,16 @@ function conversationSources(history: Turn[], english: boolean, documentOnly: bo
     : latestNonProcessing?.status === "error" && !latestNonProcessing.citations?.length
       ? (history.findLast(turn => turn.role === "assistant" && turn.status !== "processing" && turn.status !== "error" && Boolean(turn.citations?.length)) ?? latestNonProcessing)
       : latestNonProcessing;
-  const citations = (previous?.citations ?? []).filter(citation => !documentOnly || citation.documentId !== "web")
-    .map((citation, index) => ({ ...citation, id: String(index + 1) }));
+  const uniqueSources: Citation[] = [];
+  const seenSourceKeys = new Set<string>();
+  for (const citation of previous?.citations ?? []) {
+    if (documentOnly && citation.documentId === "web") continue;
+    const key = canonicalSourceKey(citation);
+    if (seenSourceKeys.has(key)) continue;
+    seenSourceKeys.add(key);
+    uniqueSources.push({ ...citation, id: String(uniqueSources.length + 1) });
+  }
+  const citations = uniqueSources;
   const introInsufficient: Record<ConcreteLanguage, string> = {
     vi: "Nguồn được đính kèm ở câu trả lời đó",
     en: "Sources attached to that reply:",
@@ -2528,16 +2536,35 @@ export async function groundAnswer(
       };
     }
     const citations: Citation[] = [];
+    const bySourceKey = new Map<string, Citation>();
     const paragraphs = draft.claims.map((claim) => {
       const refs: string[] = [];
       for (const c of claim.evidence) {
         const source = state.selectedEvidence.find((e) => e.id === c.sourceId)!;
-        let citation = citations.find((e) => e.chunkId === source.chunkId && e.quote === c.quote);
+        const key = `${canonicalSourceKey(source)}::p${source.page}`;
+        const excerpt =
+          c.quote && c.quote.length >= Math.min(12, source.text.trim().length) && source.text.includes(c.quote)
+          && state.windows.get(source.id)?.includes(c.quote)
+            ? c.quote
+            : undefined;
+        let citation = bySourceKey.get(key);
         if (!citation) {
-          const excerpt = c.quote && c.quote.length >= Math.min(12, source.text.trim().length) && source.text.includes(c.quote)
-            && state.windows.get(source.id)?.includes(c.quote) ? c.quote : undefined;
           citation = citationFromEvidence(excerpt ? { ...source, text: excerpt } : source, String(citations.length + 1));
+          bySourceKey.set(key, citation);
           citations.push(citation);
+        } else {
+          if (source.page > 0 && (citation.page <= 0 || source.page < citation.page)) citation.page = source.page;
+          if (source.pageEnd > citation.pageEnd) citation.pageEnd = source.pageEnd;
+          const snippet = (excerpt || source.text).trim();
+          if (snippet && !citation.quote.includes(snippet) && citation.quote.length < 3200) {
+            citation.quote = `${citation.quote}\n\n…\n\n${snippet}`.slice(0, 3600);
+          }
+          if (citation.documentId === "web" && source.documentId !== "web") {
+            citation.documentId = source.documentId;
+            citation.revisionId = source.revisionId;
+            citation.chunkId = source.chunkId;
+            citation.version = source.version;
+          }
         }
         refs.push(`[${citation.id}]`);
       }

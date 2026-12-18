@@ -2,6 +2,7 @@
 import { normalize } from "./parser";
 import type { Citation } from "@/lib/contracts";
 import { reviewedIntent } from "./reviewed-locales";
+import { canonicalSourceKey } from "./citations";
 
 export type Turn = { role: "user" | "assistant"; content: string; citations?: Citation[]; status?: string };
 
@@ -91,15 +92,17 @@ export function previousStepsSummary(history: Turn[]) {
     if (!match.length) return [];
     const body = line.replace(/^(?:[-•*]\s*|\d+\.\s*)/, "")
       .replace(/^(?:bước|step)\s+\d+\s*[:.\-–]\s*/iu, "").trim();
-    return [body.replace(/\[(\d+)\]/g, (_marker, id: string) => {
+    const rawBody = body.replace(/\[(\d+)\]/g, (_marker, id: string) => {
       const source = best.citations?.find(citation => citation.id === id);
       if (!source) return "";
-      const existing = citations.find(c => c.chunkId === source.chunkId && c.page === source.page && c.quote === source.quote);
+      const key = canonicalSourceKey(source);
+      const existing = citations.find(c => canonicalSourceKey(c) === key && c.page === source.page);
       if (existing) return `[${existing.id}]`;
       const next = String(citations.length + 1);
       citations.push({ ...source, id: next });
       return `[${next}]`;
-    })];
+    });
+    return [rawBody.replace(/(\[\d+\])(?:\s*\1)+/g, "$1")];
   });
   if (!blocks.length || !citations.length) return null;
   const heading = best.status === "insufficient" ? "Các bước mình đã xác minh được" : "Tóm tắt các bước";
@@ -142,12 +145,13 @@ export function conversationSummary(question: string, history: Turn[]): { conten
     const details = excerpt.replace(/\[(\d+)\]/g, (_, localId: string) => {
         const source = answer.citations?.find(citation => citation.id === localId);
         if (!source) return "";
-        const existing = citations.find(citation => citation.chunkId === source.chunkId && citation.page === source.page && citation.quote === source.quote);
+        const key = canonicalSourceKey(source);
+        const existing = citations.find(citation => canonicalSourceKey(citation) === key && citation.page === source.page);
         if (existing) return `[${existing.id}]`;
         const id = String(citations.length + 1);
         citations.push({ ...source, id });
         return `[${id}]`;
-      });
+      }).replace(/(\[\d+\])(?:\s*\1)+/g, "$1");
     return `• ${clean(question).slice(0, 100)}${details ? "\n  " + details : ""}`;
   });
   return { content: `${explain ? "Giải thích đoạn chat vừa rồi" : "Tóm tắt nội dung đã trao đổi gần đây"}\n\n${points.join("\n\n")}`, citations };
