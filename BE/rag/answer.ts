@@ -194,7 +194,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
   draft.claims.forEach((claim, index) => {
     const claimNorm = normalize(claim.text);
     const isSecondaryValidityDisclaimer =
-      index > 0 && !allClaimsAreGaps && validityDisclaimerRe.test(claimNorm);
+      index > 0 && !allClaimsAreGaps && (validityDisclaimerRe.test(claimNorm) || (policyConditionWhen && !isDeflectingGap(claimNorm)));
     if (draft.status === "answered" && !sourceContentQuery &&
         gapPhraseRe.test(claimNorm) &&
         !isSecondaryValidityDisclaimer &&
@@ -207,9 +207,13 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
     // ID do mô hình tạo phải trỏ tới một nguồn đã được truy xuất thực tế.
     if (cited.some((source) => !source))
       issues.push(`claim_${index}:unknown_source_id`);
-    // An automatic side effect must be supported by the cited passage itself;
-    // another true sentence in a compound claim cannot establish it.
-    if (/\b(?:tu dong|automatically|automatic)\b/.test(normalize(claim.text))) {
+    // An asserted automatic side effect must be supported by the cited passage itself;
+    // explicitly negating automaticity ("không tự động", "not automatically") is allowed.
+    const claimWithoutNegatedAuto = normalize(claim.text).replace(
+      /\b(?:khong|chua|khong phai|khong he|not|never|no|without)\s+(?:duoc\s+)?(?:tu dong|automatically|automatic)\b/g,
+      " ",
+    );
+    if (/\b(?:tu dong|automatically|automatic)\b/.test(claimWithoutNegatedAuto)) {
       const excerpts = claim.evidence.map((ref, i) => ref.passage ? cited[i]?.text : ref.quote).filter(Boolean).join(" ");
       if (!/\b(?:tu dong|automatically|automatic)\b/.test(normalize(excerpts)))
         issues.push(`claim_${index}:automatic_effect_not_in_cited_passage`);
