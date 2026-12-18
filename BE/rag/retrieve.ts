@@ -220,15 +220,18 @@ export function questionMajorCodes(question: string) {
     /\b(?:(?:chu|nhung|ma)\s+)?(?:khong phai|ko phai|k phai|khong hoc|not)\s+(?:(?:chuan|chuong trinh|he)\s+)?(?:cmu|psu|pnu|csu|vjj)\b/g,
     " ",
   );
+  // Bỏ qua mã học phần kiểu CMU-IS 451, CMU-SE 450, MGT 403, CS 466 để không nhầm thành mã chuyên ngành.
+  const coursePrefixRe = /(?:^|[\s(,.;:])(?:[a-z]{2,6}-[a-z]{1,5}|(?:se|is|cs|it|mgt|acc|fin|mar|eng|hos|tou|avi|evt|law|med|pha|nur|arc|civ|ele|mec|pos|phi|eco|sta|mat|phy|che|bio))\s+$/i;
   return [
     ...new Set(
       [...cleaned.matchAll(/\b(\d{3})(?:\s*\(([a-z]+)\)|\s+(?:(?:chuan|chuong trinh)\s+)?(cmu|psu|pnu|csu|vjj)\b)?(?![\w(])/g)]
-        .filter(
-          (match) =>
-            !/^\s*(?:tin chi|credits?|dong|vnd|ngay|days?|%|hours?)/.test(
-              cleaned.slice((match.index || 0) + match[0].length),
-            ),
-        )
+        .filter((match) => {
+          const before = cleaned.slice(0, match.index || 0);
+          if (coursePrefixRe.test(before)) return false;
+          return !/^\s*(?:tin chi|credits?|dong|vnd|ngay|days?|%|hours?)/.test(
+            cleaned.slice((match.index || 0) + match[0].length),
+          );
+        })
         .map((match) => {
           const suffix = (match[2] || match[3] || "").toLowerCase();
           return suffix ? `${match[1]}(${suffix})` : match[1];
@@ -282,6 +285,8 @@ export function expand(question: string) {
     [/\b(?:vay von|tin dung sinh vien|ngan hang chinh sach)\b/g, "huong dan vay von tin dung sinh vien giay xac nhan"],
     [/\b(?:hbkkht|hoc bong khuyen khich|xet hoc bong)\b/g, "hoc bong khuyen khich hoc tap"],
     [/\b(?:e-?lib|thu vien|muon sach|gia han sach|tra sach)\b/g, "huong dan muon tra gia han sach thu vien elib"],
+    [/\b(?:truc tuyen|online)\b/g, "truc tuyen online"],
+    [/\b(?:phuc khao|xem lai bai thi|cham lai)\b/g, "phuc khao xem xet lai bai thi kthp trung tam khao thi quyet dinh 300 quy dinh 3197 don de nghi"],
     [/\b(?:song bang|hoc 2 nganh|hai chuong trinh|canh bao hoc vu|buoc thoi hoc)\b/g, "hoc cung luc hai chuong trinh canh bao ket qua hoc tap xu ly ket qua hoc tap buoc thoi hoc quy dinh 3197"],
   ];
   return (
@@ -936,6 +941,13 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       score: score + exactBoost + (!isTableExcerpt(c.text) && !namedPage ? Math.min(0.02, webRelevance(c.text, question) * 0.0008) : 0) + (namedPage ? 0.14 : namedSource ? 0.06 : titleBoost) + sectionBoost
         + (concurrentStudy && concurrentStudyHeading.test(normalize(c.section)) ? 0.08 : 0)
         + (lexicalHits >= 2 && c.mime === "application/pdf" ? 0.004 : 0)
+        + (lexicalHits >= 2 && /\b(?:huong dan|quy trinh|thu tuc|cach |lam sao|nhu the nao)\b/.test(normalizeText(question))
+          ? (c.mime === "application/pdf" && /\b(?:huong dan|quy trinh|so tay)\b/.test(normalizeText(c.title))
+              ? 0.035
+              : c.mime !== "application/pdf" && /\.pdf\b|tep dinh kem|file dinh kem/i.test(normalizeText(c.text)) && !/\b(?:buoc\s*1|dang nhap|chon muc)\b/.test(normalizeText(c.text))
+                ? -0.02
+                : 0)
+          : 0)
         + (sourceValidityAt(validity(c), today) === "current" ? 0.006 : 0),
       ...validity(c),
     });

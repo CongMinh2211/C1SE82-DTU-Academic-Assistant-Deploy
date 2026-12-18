@@ -48,6 +48,8 @@ export function matchesExplicitDocumentScope(question: string, title: string): b
   if (cohorts.length && sourceCohorts.length && !sourceCohorts.some(c => cohorts.includes(c))) return false;
   const requestedTerms = extractSemesters(q), sourceTerms = extractSemesters(t);
   if (requestedTerms.length && sourceTerms.length && !sourceTerms.some(term => requestedTerms.includes(term))) return false;
+  // Khi câu hỏi hỏi rõ thông báo nộp học phí theo học kỳ, không cho thông báo đăng ký học phần không nói về học phí thay thế.
+  if (/\b(?:thong bao )?(?:nop|dong) hoc phi\b/.test(q) && /\bdang ky hoc phan\b/.test(t) && !/\bhoc phi\b/.test(t)) return false;
   const years = (value: string) => [...new Set([...value.matchAll(/\b(20\d{2})\s*[-–/]\s*(20\d{2})\b/g)].map(m => `${m[1]}-${m[2]}`))];
   const requestedYears = years(q), sourceYears = years(t);
   return !requestedYears.length || !sourceYears.length || sourceYears.some(year => requestedYears.includes(year));
