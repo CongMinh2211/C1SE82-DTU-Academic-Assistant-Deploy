@@ -12,8 +12,6 @@ import type { ShellNavigation } from "@/components/shell/use-shell-navigation";
 export function ShellSidebar({
   sidebar,
   menuOpen,
-  collapsed,
-  toggleCollapsed,
   admin,
   active,
   nav,
@@ -25,8 +23,6 @@ export function ShellSidebar({
   ShellNavigation,
   | "sidebar"
   | "menuOpen"
-  | "collapsed"
-  | "toggleCollapsed"
   | "admin"
   | "active"
   | "nav"
@@ -37,17 +33,6 @@ export function ShellSidebar({
 >) {
   const { language } = useApp();
   const copy = studentCopy[language];
-  const collapseLabel = collapsed
-    ? language === "en"
-      ? "Expand menu"
-      : language === "hi"
-        ? "मेनू फैलाएँ"
-        : "Mở rộng menu"
-    : language === "en"
-      ? "Collapse menu"
-      : language === "hi"
-        ? "मेनू छोटा करें"
-        : "Thu gọn menu";
   // Danh sách nav và mục active do hook điều hướng xác định theo vai trò và màn hình.
   return (
     <aside
@@ -105,42 +90,6 @@ export function ShellSidebar({
           {admin ? "Xem nguồn" : copy.ask}
         </ButtonLink>
       </section>
-      <button
-        type="button"
-        className="sidebar-collapse-btn"
-        onClick={toggleCollapsed}
-        title={collapseLabel}
-        aria-label={collapseLabel}
-        aria-expanded={!collapsed}
-        aria-controls="main-navigation"
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          {collapsed ? (
-            <>
-              <rect x="3" y="3" width="18" height="18" rx="3" />
-              <path d="M9 3v18" />
-              <path d="m14 9 3 3-3 3" />
-            </>
-          ) : (
-            <>
-              <rect x="3" y="3" width="18" height="18" rx="3" />
-              <path d="M9 3v18" />
-              <path d="m16 15-3-3 3-3" />
-            </>
-          )}
-        </svg>
-        <span className="sidebar-collapse-label">{collapseLabel}</span>
-      </button>
       <button
         type="button"
         className="side-profile"
