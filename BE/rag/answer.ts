@@ -1441,10 +1441,21 @@ async function resolveAnswer(
         const fresh = filtered.filter(item => !seen.has(item.chunkId));
         const validRevIds = new Set(valid.map(item => item.revisionId));
         const qNormFollow = normalize(question);
-        const asksDistinctArtifact = /\b(?:mau don|bieu mau|don xin|don de nghi|chu ky|truong thong tin|dien thong tin|ho so|giay to|nop o dau|le phi|hoc phi|han nop|lich thi|danh sach|so dien thoai|sdt|email|lien he|form|template|signature|fee|deadline|contact)\b/.test(qNormFollow);
+        const asksFormArtifact = /\b(?:mau don|bieu mau|don xin|don de nghi|chu ky|truong thong tin|dien (?:thong tin|don))\b/.test(qNormFollow);
+        const asksDistinctArtifact = asksFormArtifact || /\b(?:ho so|giay to|nop o dau|le phi|hoc phi|han nop|lich thi|danh sach|so dien thoai|sdt|email|lien he|form|template|signature|fee|deadline|contact)\b/.test(qNormFollow);
+        const isFormTitle = (title: string) => /\b(?:mau don|bieu mau|don de nghi|don xin)\b/.test(normalize(title));
         const freshHasDistinctDoc = fresh.some(item => !validRevIds.has(item.revisionId));
-        // Khi sinh viên cập nhật điều kiện mới (VD: "em hết khóa rồi", "còn trên điện thoại?") hoặc hỏi tiếp về mẫu đơn/biểu mẫu/thủ tục nộp thuộc tài liệu khác, ưu tiên bằng chứng mới tìm được trước nguồn cũ.
-        if ((planned?.relation === "update" || (asksDistinctArtifact && freshHasDistinctDoc)) && fresh.length) {
+        // Khi sinh viên cập nhật điều kiện mới (VD: "em hết khóa rồi", "còn trên điện thoại?") hoặc hỏi tiếp về mẫu đơn/biểu mẫu/thủ tục nộp thuộc tài liệu khác, ưu tiên trọn bộ bằng chứng mẫu đơn/nguồn mới trước quy chế của lượt trước.
+        if ((planned?.relation === "update" || (asksDistinctArtifact && (freshHasDistinctDoc || asksFormArtifact))) && (fresh.length || asksFormArtifact)) {
+          const allCandidates = [...fresh, ...valid];
+          if (asksFormArtifact) {
+            const formItems = allCandidates.filter(item => isFormTitle(item.title));
+            const nonFormFresh = fresh.filter(item => !isFormTitle(item.title));
+            const nonFormValid = valid.filter(item => !isFormTitle(item.title));
+            if (formItems.length) {
+              return [...formItems.slice(0, 6), ...nonFormFresh.slice(0, 3), ...nonFormValid.slice(0, 3), ...formItems.slice(6), ...nonFormFresh.slice(3), ...nonFormValid.slice(3)];
+            }
+          }
           const freshDistinct = fresh.filter(item => !validRevIds.has(item.revisionId));
           const freshSame = fresh.filter(item => validRevIds.has(item.revisionId));
           const freshLead = asksDistinctArtifact && freshDistinct.length ? [...freshDistinct, ...freshSame] : fresh;

@@ -77,6 +77,16 @@ export async function retrieveFacets(question: string, facets: string[], search 
     });
   }
   // Cân bằng bằng chứng theo từng ý để một tài liệu dài không chiếm hết top 6 của câu hỏi nhiều vế.
+  const qNorm = normalize(question);
+  const asksFormDoc = /\b(?:mau don|bieu mau|don de nghi|don xin|chu ky|truong thong tin|dien (?:thong tin|don))\b/.test(qNorm)
+    && !/\b(?:3197|thong tu 56|quy che dao tao|quy dinh \d+)\b/.test(qNorm);
+  const formTopicTerms = qNorm.split(/\s+/).filter(t => t.length >= 2 && !/^(?:mau|don|bieu|can|nhung|thong|tin|va|chu|ky|gi|cua|dtu|sinh|vien|lam|thu|tuc|de|nghi|xin|ket|qua|hoc|tap)$/.test(t));
+  const formDocMatchScore = (source: Evidence) => {
+    const tNorm = normalize(source.title);
+    if (!/\b(?:mau don|bieu mau|don de nghi|don xin)\b/.test(tNorm)) return 0;
+    const hits = formTopicTerms.reduce((sum, term) => sum + (tNorm.includes(term) ? 1 : 0), 0);
+    return 1 + hits * 2 + (/\b(?:mau don|don de nghi|don xin)\b/.test(tNorm) ? 1 : 0);
+  };
   const selected: Evidence[] = [];
   const seen = new Set<string>();
   const docCounts = new Map<string, number>();
@@ -92,6 +102,16 @@ export async function retrieveFacets(question: string, facets: string[], search 
     selected.push(source);
     return true;
   };
+  // Khi câu hỏi nhắm trực tiếp tới mẫu đơn/biểu mẫu/chữ ký, giữ trọn các đoạn của đúng mẫu đơn khớp chủ đề lên đầu trước các quy chế dài từ truy vấn phụ.
+  if (asksFormDoc) {
+    const formMatches = [...merged.values()]
+      .map(item => ({ source: item.source, formScore: formDocMatchScore(item.source), rank: item.rank }))
+      .filter(item => item.formScore > 0)
+      .sort((a, b) => b.formScore - a.formScore || a.source.page - b.source.page || b.rank - a.rank);
+    for (const item of formMatches.slice(0, 6)) {
+      tryAdd(item.source, false);
+    }
+  }
   for (let depth = 0; depth < 2 && selected.length < 6; depth++) {
     for (const list of perFacet) {
       const pick = list.find(item => !seen.has(item.chunkId) && ((docCounts.get(item.documentId) ?? 0) < topSlotCap || selected.length >= 6));
