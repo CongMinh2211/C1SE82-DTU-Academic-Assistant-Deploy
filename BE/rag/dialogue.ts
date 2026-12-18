@@ -56,10 +56,11 @@ export function previousAnswerIntent(question: string) {
 
 export function chatOverview(question: string) {
   const q = normalize(question).replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
-  const refersToChat = /\b(?:doan chat|cuoc chat|cuoc hoi thoai|hoi thoai|noi dung (?:da|vua) (?:trao doi|noi)|doan tren|phan tren|(?:this|our|the) (?:chat|conversation)|(?:the|your) (?:above|previous) (?:answer|message|reply))\b/.test(q);
+  const refersToChat = /\b(?:doan chat|cuoc chat|cuoc hoi thoai|hoi thoai|noi dung (?:da|vua) (?:trao doi|noi)|doan tren|phan tren|cau tra loi (?:vua roi|tren)|(?:this|our|the) (?:chat|conversation)|(?:the|your) (?:above|previous) (?:answer|message|reply))\b/.test(q);
   const summary = /^(?:(?:hay|giup|ban|vui long|please) )*(?:tom tat|summari[sz]e|summary)\b/.test(q);
   const explain = /^(?:(?:hay|giup|ban|vui long|please) )*(?:giai thich|explain)\b/.test(q);
-  if (summary && (refersToChat || /^(?:hay |giup |please )?(?:tom tat|summari[sz]e|summary)$/.test(q))) return "summary";
+  const compactSummary = /^(?:(?:hay|giup|ban|vui long|please) )*(?:tom tat|summari[sz]e|summary)(?: (?:lai|ngan gon|giup|cho|minh|toi|em|di|nhe|nha|a|voi|it|that|briefly)){0,5}$/.test(q);
+  if (summary && (refersToChat || compactSummary)) return "summary";
   return explain && refersToChat ? "explanation" : null;
 }
 

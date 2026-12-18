@@ -542,7 +542,7 @@ async function resolveAnswer(
   }
   if (sourceReplay || refersToPreviousSources || examSourceRequest || localizedSourceCommand)
     return conversationSources(history, english, documentOnly, undefined, effectiveLanguage);
-  if (!/\b(?:kiem tra|lam gi|nhu the nao|o muc nao)\b/.test(sourceCommand) && /^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo )?)?(?:nguon|link|trich dan|duong dan)(?: do| nay| vua roi| tren)?(?: (?:o )?trang (?:nao|may|bao nhieu)| o dau| dau| nao| nay| do| vay| a| ban| nhe)*$|^(?:show (?:me )?|where(?: is|\x27s) )(?:the )?sources?(?: for that)?$/.test(sourceCommand)) {
+  if (!/\b(?:kiem tra|lam gi|nhu the nao|o muc nao)\b/.test(sourceCommand) && /^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo |dan |lay tu )?)?(?:(?:link )?nguon|link|trich dan|duong dan)(?: do| nay| vua roi| tren)?(?: (?:o )?trang (?:nao|may|bao nhieu)| o dau| dau| nao| nay| do| vay| a| ban| nhe| giup minh| giup em| giup toi)*$|^(?:lay tu |thong tin nay tu )?(?:nguon|tai lieu) nao(?: vay| a| ban)?$|^(?:show (?:me )?|where(?: is|\x27s) )(?:the )?sources?(?: for that)?$/.test(sourceCommand)) {
     return conversationSources(history, english, documentOnly, undefined, effectiveLanguage);
   }
   const hasVietnameseText = /[àáạảãâăèéẹẻẽêìíịỉĩòóọỏõôơùúụủũưỳýỵỷỹđ]/i.test(question);
@@ -733,12 +733,15 @@ async function resolveAnswer(
     const previousFee = previousQuestion?.content;
     const latestFollowUp = /^(?:muc )?hoc phi (?:moi nhat|hien nay|hien tai)[?.! ]*$/.test(normalize(viQuestion));
     const previousScope = previousFee ? currentTuitionScope(previousFee, today) : null;
-    const cohortFollowUp = /^(?:(?:con|vay|the) )?(?:khoa )?k\s*\d{2}(?: (?:thi sao|a|nhe))?[?.! ]*$/.test(normalize(viQuestion));
+    const cohortFollowUp = /^(?:(?:con|vay|the|doi sang|chuyen sang) )?(?:khoa )?k\s*\d{2}(?: (?:thi sao|a|nhe))?[?.! ]*$/.test(normalize(viQuestion));
+    const carriedTuition = tuitionFollowUp(viQuestion, recent);
     const contextualFee = latestFollowUp && previousFee && (previousScope?.programme || previousScope?.detail)
       ? previousFee
-      : cohortFollowUp && previousScope && (previousScope.detail || previousScope.programme)
-        ? `Học phí ${previousScope.detail} ${previousScope.programme ?? ""} K${questionCohorts(viQuestion)[0]} năm học ${previousScope.period}`
-        : viQuestion;
+      : carriedTuition
+        ? carriedTuition
+        : cohortFollowUp && previousScope && (previousScope.detail || previousScope.programme)
+          ? `Học phí ${previousScope.detail} ${previousScope.programme ?? ""} K${questionCohorts(viQuestion)[0]} năm học ${previousScope.period}`
+          : viQuestion;
     const fee = insurance || (tuitionQuestion(contextualFee)
       ? await timeChatStage("search", "current_tuition_table", async () =>
           (await currentTuitionAnswer(contextualFee, today)) ??
@@ -1057,7 +1060,68 @@ async function resolveAnswer(
     for (const item of [...dbRaw, ...dedupedSupplement]) pushUnique(item);
     return merged;
   };
+  const loadPriorVerifiedEvidence = async (resolved: string, combinedRaw: Evidence[]) => {
+    const today = universityDate();
+    const resolvedNorm = normalize(resolved);
+    const requestedMonths = [
+      ...(/\b(?:thang 0?9|t0?9|09\/2026|9\/2026)\b/.test(resolvedNorm) ? ["9", "09"] : []),
+      ...(/\b(?:thang 11|t11|11\/2026)\b/.test(resolvedNorm) ? ["11"] : []),
+      ...(/\b(?:thang 12|t12|12\/2026)\b/.test(resolvedNorm) ? ["12"] : []),
+    ];
+    const priorChunkIds = [...new Set(scopedHistory.flatMap(turn => (turn.citations ?? [])
+      .filter(citation => citation.documentId !== "web").map(citation => citation.chunkId)))].slice(-100);
+    const activeChunks = new Map(priorChunkIds.length ? (await rows<{ id: string; mime: string; text: string }>(
+      `SELECT c.id, r.mime, c.text FROM chunks c JOIN documents d ON d.id=c.document_id JOIN revisions r ON r.id=c.revision_id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND d.active_revision=c.revision_id AND r.status='published' AND c.id IN (${priorChunkIds.map(() => "?").join(",")})`,
+      ...priorChunkIds,
+    )).map(item => [item.id, item] as const) : []);
+    const requestedCohorts = questionCohorts(resolved);
+    for (let i = scopedHistory.length - 1; i >= 0; i--) {
+      const turn = scopedHistory[i];
+      if (!hasSubstantiveCitedReply(turn)) continue;
+      const valid = (turn.citations ?? [])
+        .filter(citation => {
+          if (!matchesExplicitDocumentScope(resolved, citation.title)) return false;
+          if (!citation.quote?.trim()) return false;
+          if (citation.documentId !== "web" && !citation.chunkId.startsWith("curated:") && !activeChunks.has(citation.chunkId)) return false;
+          if (requestedCohorts.length) {
+            const citeCohorts = questionCohorts(citation.title + " " + citation.scope);
+            if (citeCohorts.length && !citeCohorts.some(cohort => requestedCohorts.includes(cohort))) return false;
+          }
+          if (planned?.relation === "update" && requestedMonths.length) {
+            const citeMonth = /\bthang\s+(0?\d{1,2})\b/.exec(normalize(citation.title + " " + citation.scope))?.[1];
+            if (citeMonth && !requestedMonths.includes(citeMonth.replace(/^0/, "")) && !requestedMonths.includes(citeMonth)) return false;
+          }
+          if (planned?.relation === "update" && !/\b(cmu|psu|pnu|csu|vjj)\b/.test(resolvedNorm) && /\b(?:he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(resolvedNorm)) {
+            const citeNorm = normalize(citation.title + " " + citation.scope);
+            if (/\b(?:cmu|psu|pnu|csu|vjj|tien tien|quoc te)\b/.test(citeNorm) && !/\b(?:he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(citeNorm)) {
+              return false;
+            }
+          }
+          if (citation.effectiveUntil && citation.effectiveUntil < today) return false;
+          if (citation.effectiveFrom && citation.effectiveFrom > today) return false;
+          return true;
+        })
+        .map((citation, index) => {
+          const activeChunk = activeChunks.get(citation.chunkId);
+          return {
+            ...citation,
+            id: `P${index + 1}`,
+            text: activeChunk?.text?.trim() || citation.quote,
+            mime: activeChunk?.mime,
+            score: previousAnswerIntent(question) ? 0.12 : 0.06,
+          };
+        })
+        .filter(source => matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
+      if (valid.length) return valid;
+    }
+    return [];
+  };
   const retrieveScopedEvidence = async (resolved: string, queries: string[]) => {
+    // Yêu cầu giải thích dễ hiểu / cho ví dụ bám sát câu trả lời đã có nguồn: dùng trực tiếp đoạn nguồn gốc đã xác minh, không cần tìm lại toàn bộ kho.
+    if (Boolean(previousAnswerIntent(question)) && !explicitSourceSearch && !eventYear && !asksForWebEvidence(question)) {
+      const priorOnly = await timeChatStage("search", "prior_cited_chunks", () => loadPriorVerifiedEvidence(resolved, []));
+      if (priorOnly.length) return priorOnly.slice(0, 12);
+    }
     const dbRaw = withinEventYear(await retrieveFacets(resolved, queries));
     const supplementRaw = documentOnly
       ? []
@@ -1114,66 +1178,18 @@ async function resolveAnswer(
     ];
     const filtered = combinedRaw.filter(source => matchesExplicitDocumentScope(resolved, source.title) && matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
     if ((planned?.relation === "continue" || planned?.relation === "update" || Boolean(previousAnswerIntent(question)) || Boolean(stepQuestion)) && !eventYear && !asksForWebEvidence(question)) {
-      const today = universityDate();
-      const resolvedNorm = normalize(resolved);
-      const requestedMonths = [
-        ...(/\b(?:thang 0?9|t0?9|09\/2026|9\/2026)\b/.test(resolvedNorm) ? ["9", "09"] : []),
-        ...(/\b(?:thang 11|t11|11\/2026)\b/.test(resolvedNorm) ? ["11"] : []),
-        ...(/\b(?:thang 12|t12|12\/2026)\b/.test(resolvedNorm) ? ["12"] : []),
-      ];
-      const priorChunkIds = [...new Set(scopedHistory.flatMap(turn => (turn.citations ?? [])
-        .filter(citation => citation.documentId !== "web").map(citation => citation.chunkId)))].slice(-100);
-      const activeChunks = new Map(priorChunkIds.length ? (await rows<{ id: string; mime: string }>(
-        `SELECT c.id, r.mime FROM chunks c JOIN documents d ON d.id=c.document_id JOIN revisions r ON r.id=c.revision_id AND r.document_id=d.id WHERE d.deleted_at IS NULL AND d.active_revision=c.revision_id AND r.status='published' AND c.id IN (${priorChunkIds.map(() => "?").join(",")})`,
-        ...priorChunkIds,
-      )).map(item => [item.id, item.mime] as const) : []);
-      const requestedCohorts = questionCohorts(resolved);
-      for (let i = scopedHistory.length - 1; i >= 0; i--) {
-        const turn = scopedHistory[i];
-        if (!hasSubstantiveCitedReply(turn)) continue;
-        const valid = (turn.citations ?? [])
-          .filter(citation => {
-            if (!matchesExplicitDocumentScope(resolved, citation.title)) return false;
-            if (!citation.quote?.trim()) return false;
-            if (citation.documentId !== "web" && !citation.chunkId.startsWith("curated:") && !activeChunks.has(citation.chunkId)) return false;
-            if (requestedCohorts.length) {
-              const citeCohorts = questionCohorts(citation.title + " " + citation.scope);
-              if (citeCohorts.length && !citeCohorts.some(cohort => requestedCohorts.includes(cohort))) return false;
-            }
-            if (planned?.relation === "update" && requestedMonths.length) {
-              const citeMonth = /\bthang\s+(0?\d{1,2})\b/.exec(normalize(citation.title + " " + citation.scope))?.[1];
-              if (citeMonth && !requestedMonths.includes(citeMonth.replace(/^0/, "")) && !requestedMonths.includes(citeMonth)) return false;
-            }
-            if (planned?.relation === "update" && !/\b(cmu|psu|pnu|csu|vjj)\b/.test(resolvedNorm) && /\b(?:he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(resolvedNorm)) {
-              const citeNorm = normalize(citation.title + " " + citation.scope);
-              if (/\b(?:cmu|psu|pnu|csu|vjj|tien tien|quoc te)\b/.test(citeNorm) && !/\b(?:he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(citeNorm)) {
-                return false;
-              }
-            }
-            if (citation.effectiveUntil && citation.effectiveUntil < today) return false;
-            if (citation.effectiveFrom && citation.effectiveFrom > today) return false;
-            return true;
-          })
-          .map((citation, index) => ({
-            ...citation,
-            id: `P${index + 1}`,
-            text: citation.quote,
-            mime: activeChunks.get(citation.chunkId),
-            score: previousAnswerIntent(question) ? 0.12 : 0.06,
-          }))
-          .filter(source => matchesIntakeScope(source, resolved, scopedHistory, combinedRaw));
-        if (valid.length) {
-          const seen = new Set(valid.map(item => item.chunkId));
-          const fresh = filtered.filter(item => !seen.has(item.chunkId));
-          // Khi sinh viên cập nhật điều kiện mới (VD: "em hết khóa rồi", "còn trên điện thoại?"), ưu tiên bằng chứng mới tìm được trước nguồn cũ.
-          if (planned?.relation === "update" && fresh.length) {
-            return [...fresh.slice(0, 4), ...valid.slice(0, 2), ...fresh.slice(4), ...valid.slice(2)];
-          }
-          // A continuation may ask about a later step, not the first two cited
-          // pages. Keep the preceding answer's verified evidence together before
-          // unrelated fresh hits; grounding still checks each claim separately.
-          return [...valid.slice(0, 8), ...fresh, ...valid.slice(8)];
+      const valid = await loadPriorVerifiedEvidence(resolved, combinedRaw);
+      if (valid.length) {
+        const seen = new Set(valid.map(item => item.chunkId));
+        const fresh = filtered.filter(item => !seen.has(item.chunkId));
+        // Khi sinh viên cập nhật điều kiện mới (VD: "em hết khóa rồi", "còn trên điện thoại?"), ưu tiên bằng chứng mới tìm được trước nguồn cũ.
+        if (planned?.relation === "update" && fresh.length) {
+          return [...fresh.slice(0, 4), ...valid.slice(0, 2), ...fresh.slice(4), ...valid.slice(2)];
         }
+        // A continuation may ask about a later step, not the first two cited
+        // pages. Keep the preceding answer's verified evidence together before
+        // unrelated fresh hits; grounding still checks each claim separately.
+        return [...valid.slice(0, 8), ...fresh, ...valid.slice(8)];
       }
     }
     return filtered;

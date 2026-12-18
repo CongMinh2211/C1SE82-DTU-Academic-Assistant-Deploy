@@ -309,10 +309,12 @@ export function currentTuitionScope(question: string, today: string) {
   const cohorts = questionCohorts(question);
   if (cohorts.length > 1 || cohorts.some(k => !(k in official2026Tables))) return null;
   const programme = q.match(/\b(cmu|psu|pnu|vjj|csu)\b/)?.[1];
-  const rawDetailSource = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Devanagari}]/u.test(question) ? question : cleaned;
+  const standardOnly = !programme && /\b(?:he chuan|chuong trinh chuan|he thuong|dai tra|chuong trinh thuong)\b/.test(q);
+  const cleanedForDetail = cleaned.replace(/\b(?:he chuan|he thuong|dai tra|chuong trinh thuong|he)\b/g, " ");
+  const rawDetailSource = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Devanagari}]/u.test(question) ? question : cleanedForDetail;
   const detail = feeWords(rawDetailSource)
     .replace(/\b(?:hoc phi|tuition|fee|fees|cost|price|how|much|what|is|are|the|for|of|at|in|per|semester|credit|credits|program|programme|major|cohort|dtu|duy tan|university|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|nhi|nha|thi|duoc|khong|xin|nam|nhat|hai|ba|tu|sinh|vien|dai|hoc)\b/g, " ").replace(/\s+/g, " ").trim();
-  return { period: referencePeriod, cohort: cohorts[0], programme, detail, code: undefined as string | undefined, claimedAmount };
+  return { period: referencePeriod, cohort: cohorts[0], programme, standardOnly, detail, code: undefined as string | undefined, claimedAmount };
 }
 
 export function currentTuitionTableAnswer(
@@ -331,6 +333,7 @@ export function currentTuitionTableAnswer(
     if (!cohort || !line || (scope.cohort && cohort !== scope.cohort)) return [];
     const [, name, code, credit, semester] = line.split("|").map(value => value.trim());
     if (!name || !code || (scope.programme && !code.toLowerCase().endsWith("(" + scope.programme + ")")) ||
+        (scope.standardOnly && /\([a-z0-9]+\)$/i.test(code)) ||
         (scope.code && code.replace(/\s/g, "").toLowerCase() !== scope.code)) return [];
     if (![credit, semester].every(value => /^\d[\d,.]*$/.test(value ?? ""))) return [];
     const nameKey = feeWords(name.replace(/\([^()]*\)/g, " ")).replace(/\b(?:chuan|chuong trinh|cmu|psu|pnu|vjj|csu)\b/g, " ").replace(/\s+/g, " ").trim();
