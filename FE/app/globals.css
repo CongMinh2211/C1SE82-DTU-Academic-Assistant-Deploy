@@ -484,6 +484,7 @@ small,
 .search-input input {
   width: 100%;
   min-width: 0;
+  min-height: 36px;
   background: transparent;
   border: 0;
   outline: none;
@@ -2929,6 +2930,7 @@ textarea:focus,
 .hero-question-hint { color:#1552cb; background:#fff; border-color:#bdd6ff; box-shadow:0 3px 10px #386cbb19; }
 .hero-hint-icon { color:#f2b317; }
 .student-hero .question-composer { border:1px solid #9bcaff; box-shadow:0 8px 24px #2866aa26; }
+.student-hero .question-composer input { min-height: 36px; }
 .student-hero .question-composer > .btn { background:#145af1; border-color:#145af1; }
 .student-hero .home-question-highlight:focus-within {
   border-color: #3478ee;

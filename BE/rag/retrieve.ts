@@ -243,7 +243,7 @@ export function expand(question: string) {
     [/\b(?:vay von|tin dung sinh vien|ngan hang chinh sach)\b/g, "huong dan vay von tin dung sinh vien giay xac nhan"],
     [/\b(?:hbkkht|hoc bong khuyen khich|xet hoc bong)\b/g, "hoc bong khuyen khich hoc tap"],
     [/\b(?:e-?lib|thu vien|muon sach|gia han sach|tra sach)\b/g, "huong dan muon tra gia han sach thu vien elib"],
-    [/\b(?:song bang|hoc 2 nganh|hai chuong trinh|canh bao hoc vu|buoc thoi hoc)\b/g, "hoc cung luc hai chuong trinh canh bao ket qua hoc tap buoc thoi hoc quy dinh 3197"],
+    [/\b(?:song bang|hoc 2 nganh|hai chuong trinh|canh bao hoc vu|buoc thoi hoc)\b/g, "hoc cung luc hai chuong trinh canh bao ket qua hoc tap xu ly ket qua hoc tap buoc thoi hoc quy dinh 3197"],
   ];
   return (
     text +
