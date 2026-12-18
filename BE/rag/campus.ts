@@ -45,9 +45,13 @@ export function campusAnswer(question: string, history: CampusTurn[] = []): Answ
     };
   }
   let matches = findCampuses(q);
+  const asksAllCampuses = !matches.length
+    && /\b(?:dtu|duy tan)\b/.test(q)
+    && /\b(?:co nhung|cac|danh sach|toan bo|nhung|bao nhieu)\s+(?:co so|tru so)\b/.test(q)
+    && !/\b(?:lich hoc|lich thi|hoc phi|phong thi|bai thi|dang ky|tot nghiep|nhiem vu|quy dinh|bao luu)\b/.test(q);
   const standaloneAddress = matches.length === 1 && /^(?:(?:co so|co so truong|truong)\s+)?(?:254 nguyen van linh|209 phan thanh|137 nguyen van linh|120 hoang minh thao|hoa khanh|03 quang trung|3 quang trung|k7\/25 quang trung|k7 25 quang trung)[?.! ]*$/.test(q.trim());
   const asksWhere = /\b(o dau|nam o dau)\b/.test(q) && (matches.length > 0 || /\bco so\b/.test(q));
-  const intent = /\b(chi duong|duong di|duong den|duong toi|di den|di sao|di nhu the nao|tim duong|dia chi|ban do|map|lien he|so dien thoai|hotline)\b/.test(q) || asksWhere || standaloneAddress || (history.length > 0 && /^(?:nguyen van linh|phan thanh)[?.! ]*$/.test(q.trim()));
+  const intent = /\b(chi duong|duong di|duong den|duong toi|di den|di sao|di nhu the nao|tim duong|dia chi|ban do|map|lien he|so dien thoai|hotline)\b/.test(q) || asksWhere || standaloneAddress || asksAllCampuses || (history.length > 0 && /^(?:nguyen van linh|phan thanh)[?.! ]*$/.test(q.trim()));
   if (!intent) return null;
   // Địa chỉ trong hình và đề án không thống nhất; yêu cầu xác nhận thay vì dẫn nhầm.
   if (/\b(?:78a|178a) phan van tri\b/.test(q))
@@ -70,10 +74,6 @@ export function campusAnswer(question: string, history: CampusTurn[] = []): Answ
   if (!matches.length && /\bnguyen van linh\b/.test(q) && !/\b\d+\b/.test(q))
     return { status:"clarification", reason:"ambiguous_campus", webStatus:"not_needed", retrieval:[], citations:[],
       content:"Bạn muốn tìm cơ sở 254 hay 137 Nguyễn Văn Linh? Bạn cho mình số nhà để chỉ đúng địa điểm nhé." };
-  const asksAllCampuses = !matches.length
-    && /\b(?:dtu|duy tan)\b/.test(q)
-    && /\b(?:co nhung|cac|danh sach|toan bo|nhung|bao nhieu)\s+(?:co so|tru so)\b/.test(q)
-    && !/\b(?:lich hoc|lich thi|hoc phi|phong thi|bai thi|dang ky|tot nghiep|nhiem vu|quy dinh|bao luu)\b/.test(q);
   if (asksAllCampuses) {
     const lines = campuses.map((item, idx) => `- **${item.label}**: ${item.address} [${idx === 0 || idx === 3 ? 3 : idx === 1 || idx === 2 ? 2 : 1}] — Chỉ đường: ${maps(item.address)}`);
     return {
