@@ -153,8 +153,14 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
           const pathClean = parsed.pathname.replace(/\/+$/, "");
           const bareHostPath = pathClean ? `${hostLower}${pathClean.toLowerCase()}` : hostLower;
           const citedRevisions = new Set(cited.map((s) => s?.revisionId).filter(Boolean));
+          const isOfficialDtuHost = /(?:^|\.)duytan\.edu\.vn$/i.test(hostLower);
           const urlPool = cited.filter((s): s is Evidence => Boolean(s)).concat(
-            evidence.filter((s) => s.revisionId && citedRevisions.has(s.revisionId) && !cited.includes(s)),
+            evidence.filter((s) =>
+              !cited.includes(s) && (
+                (s.revisionId && citedRevisions.has(s.revisionId)) ||
+                isOfficialDtuHost
+              ),
+            ),
           );
           return urlPool.some((source) => {
             if (source.url && publicWebUrl(source.url).href === href) return true;
