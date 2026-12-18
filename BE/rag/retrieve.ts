@@ -1212,6 +1212,19 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       }
       const titleStop = new Set(["cua", "tai", "theo", "nam", "cac", "nhung", "cho", "sinh", "vien", "dai", "hoc", "duy", "tan", "dtu", "truong", "quy", "dinh", "thong", "bao", "huong", "dan", "thu", "tuc", "dieu", "kien", "mau", "don", "la", "gi", "nao", "nhu", "the", "sao", "can", "dung", "nop", "va", "hay", "hoac", "voi", "ve"]);
       const nonTitleTerms = [...new Set(searchTerms(query).filter((t) => t.length >= 2 && !titleNorm.includes(t) && !titleStop.has(t)))];
+      const queryNorm = normalizeText(query);
+      const regulationHeadings = [
+        "nghi hoc tam thoi",
+        "canh bao ket qua hoc tap",
+        "buoc thoi hoc",
+        "xu ly ket qua hoc tap",
+        "xep loai tot nghiep",
+        "xem xet lai bai thi",
+        "hoan thi",
+        "chuyen nganh",
+        "chuyen truong",
+        "hoc cung luc hai chuong trinh",
+      ].filter((phrase) => queryNorm.includes(phrase));
       const groupRelevance = groups.map((g) => {
         const base = webRelevance(g.text + " " + g.lead.section, query);
         if (!nonTitleTerms.length) return base;
@@ -1223,8 +1236,13 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
           if (textNorm.includes(term)) bodyHits++;
           if (secNorm.includes(term)) secHits++;
         }
+        const phraseHeadingBonus = regulationHeadings.some((p) => secNorm.includes(p))
+          ? 2.2
+          : regulationHeadings.some((p) => textNorm.includes(p))
+            ? 1.4
+            : 0;
         const articleHeadingBonus = bodyHits > 0 && /(?:^|\n)\s*(?:dieu|chuong)\s+\d+/i.test(textNorm) ? 0.25 : 0;
-        return base + (bodyHits / nonTitleTerms.length) * 0.9 + (secHits / nonTitleTerms.length) * 0.7 + articleHeadingBonus;
+        return base + (bodyHits / nonTitleTerms.length) * 0.9 + (secHits / nonTitleTerms.length) * 0.7 + articleHeadingBonus + phraseHeadingBonus;
       });
       const topRelevantIndexes = groupRelevance
         .map((rel, idx) => ({ rel, idx }))
