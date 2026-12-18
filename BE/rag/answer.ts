@@ -177,6 +177,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
     procedureRequest(question)
   );
   const gapPhraseRe = /\b(?:(?:khong|chua) (?:neu|de cap|ghi ro|quy dinh ro|cong bo)|chua (?:xac minh|xac nhan|xac dinh|co thong tin|tim thay)|(?:does not|doesn't) (?:state|specify|mention)|not (?:specified|stated|verified)|could not (?:find|verify|confirm))\b/;
+  const validityDisclaimerRe = /\b(?:chua xac minh(?: day du)? thoi han hieu luc|thoi han hieu luc|hieu luc(?: hien hanh| cua tai lieu)?|khong khang dinh dang co hieu luc|can doi chieu(?: them)?|validity period|effective period)\b/;
   const isDeflectingGap = (claimNorm: string) => {
     const substantive = claimNorm
       .split(/[.;]+/)
@@ -188,11 +189,15 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
     if (/\b(?:lien he|hoi (?:them|lai|don vi|khoa|ban|phong)|contact)\b/.test(claimNorm) && allClaimsAreGaps) return true;
     return substantive.length < 25 && allClaimsAreGaps;
   };
+  const allClaimsAreGaps = draft.claims.every(item => gapPhraseRe.test(normalize(item.text)));
   // Kiểm tra riêng từng khẳng định để tránh một nguồn duy nhất che mất ý không có căn cứ.
   draft.claims.forEach((claim, index) => {
     const claimNorm = normalize(claim.text);
+    const isSecondaryValidityDisclaimer =
+      index > 0 && !allClaimsAreGaps && validityDisclaimerRe.test(claimNorm);
     if (draft.status === "answered" && !sourceContentQuery &&
         gapPhraseRe.test(claimNorm) &&
+        !isSecondaryValidityDisclaimer &&
         (!broadOverviewOrProcedureQuery || isDeflectingGap(claimNorm)))
       issues.push(`claim_${index}:unresolved_source_gap`);
     const cited = claim.evidence.map((ref) =>

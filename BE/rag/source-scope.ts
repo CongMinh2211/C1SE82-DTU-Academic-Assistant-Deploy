@@ -141,10 +141,10 @@ export function describeMissingScope(
   const codes = qCodes.length ? qCodes : questionMajorCodes(r);
   const acronym = /\b(htttql|cnpm|ktpm|cntt|qtkd|khmt|attt|mmt|tcnh|logistics)\b/.exec(qNorm)?.[1]
     ?? /\b(htttql|cnpm|ktpm|cntt|qtkd|khmt|attt|mmt|tcnh|logistics)\b/.exec(rNorm)?.[1];
-  const namedMajorMatch = /\b(?:ngành|chuyên ngành)\s+([^\n,;?!.]{2,45})/iu.exec(q.normalize("NFC"))?.[1]
-    ?? /\b(?:ngành|chuyên ngành)\s+([^\n,;?!.]{2,45})/iu.exec(r.normalize("NFC"))?.[1];
+  const namedMajorMatch = /(?<!chuyển\s+|đổi\s+)\b(?:ngành|chuyên ngành)\s+([^\n,;?!.]{2,45})/iu.exec(q.normalize("NFC"))?.[1]
+    ?? /(?<!chuyển\s+|đổi\s+)\b(?:ngành|chuyên ngành)\s+([^\n,;?!.]{2,45})/iu.exec(r.normalize("NFC"))?.[1];
   const cleanedMajor = namedMajorMatch
-    ?.replace(/\b(?:năm học|học kỳ|học kì|khóa|k\s*\d{2}|chuẩn|chương trình|thì sao|bao nhiêu|thế nào|là gì|ở đâu|khi nào|ạ|nhé|nha|không|ko)\b.*$/iu, "")
+    ?.replace(/\b(?:năm học|học kỳ|học kì|khóa|k\s*\d{2}|chuẩn|chương trình|thì sao|bao nhiêu|thế nào|là gì|ở đâu|khi nào|cần|nộp|lấy|gồm|những|nào|ạ|nhé|nha|không|ko)\b.*$/iu, "")
     .trim();
   const major = codes.length
     ? `mã ${codes.map((c) => c.toUpperCase()).join(", ")}`

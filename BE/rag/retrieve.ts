@@ -269,7 +269,7 @@ export function expand(question: string) {
     [/\b(?:mail truong|email truong|mail sv|mail sinh vien|dtu\.edu\.vn)\b/g, "email"],
     [/\b(?:nvqs|nghia vu quan su|hoan nghia vu)\b/g, "tam hoan nghia vu quan su giay xac nhan"],
     [/\b(?:het khoa|qua khoa|tra no)\b/g, "het khoa"],
-    [/\b(?:nop bai|bai tap|assignment)\b/g, "nop bai tap bai lam sakai"],
+    [/\b(?:nop bai|bai tap|assignment)\b/g, "nop bai tap assignments gui bai dinh kem tep bai lam sakai"],
     [/\b(?:dkhp|dang ky mon)\b/g, "dang ky hoc phan"],
     [/\b(?:sakai|lms|e-?learning)\b/g, "sakai lms"],
     [/\b(?:mydtu|cong thong tin)\b/g, "mydtu"],
@@ -1213,7 +1213,7 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       const titleStop = new Set(["cua", "tai", "theo", "nam", "cac", "nhung", "cho", "sinh", "vien", "dai", "hoc", "duy", "tan", "dtu", "truong", "quy", "dinh", "thong", "bao", "huong", "dan", "thu", "tuc", "dieu", "kien", "mau", "don", "la", "gi", "nao", "nhu", "the", "sao", "can", "dung", "nop", "va", "hay", "hoac", "voi", "ve"]);
       const nonTitleTerms = [...new Set(searchTerms(query).filter((t) => t.length >= 2 && !titleNorm.includes(t) && !titleStop.has(t)))];
       const queryNorm = normalizeText(query);
-      const regulationHeadings = [
+      const priorityHeadings = [
         "nghi hoc tam thoi",
         "canh bao ket qua hoc tap",
         "buoc thoi hoc",
@@ -1222,8 +1222,15 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         "xem xet lai bai thi",
         "hoan thi",
         "chuyen nganh",
+        "chuyen chuong trinh",
         "chuyen truong",
         "hoc cung luc hai chuong trinh",
+        "nop bai tap",
+        "assignments",
+        "assignment",
+        "gui bai",
+        "dinh kem tep",
+        "dang ky hoc phan",
       ].filter((phrase) => queryNorm.includes(phrase));
       const groupRelevance = groups.map((g) => {
         const base = webRelevance(g.text + " " + g.lead.section, query);
@@ -1236,9 +1243,9 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
           if (textNorm.includes(term)) bodyHits++;
           if (secNorm.includes(term)) secHits++;
         }
-        const phraseHeadingBonus = regulationHeadings.some((p) => secNorm.includes(p))
+        const phraseHeadingBonus = priorityHeadings.some((p) => secNorm.includes(p))
           ? 2.2
-          : regulationHeadings.some((p) => textNorm.includes(p))
+          : priorityHeadings.some((p) => textNorm.includes(p))
             ? 1.4
             : 0;
         const articleHeadingBonus = bodyHits > 0 && /(?:^|\n)\s*(?:dieu|chuong)\s+\d+/i.test(textNorm) ? 0.25 : 0;
