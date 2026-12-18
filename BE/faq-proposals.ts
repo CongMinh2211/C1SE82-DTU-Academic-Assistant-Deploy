@@ -221,7 +221,7 @@ export async function reviewFaqProposal(proposalId: string, actor: string, input
       if (aliases.some(alias => !faqQuestionKey(alias) || faqScopeKey(alias) !== faqScopeKey(question)))
         throw new HttpError(400, "Các cách hỏi tương đương phải giữ cùng phạm vi.");
       const key = target ?? id();
-      await db().prepare("INSERT INTO faqs(id,question,answer,topic,source_chunk,status,updated_by,updated_at) VALUES(?,?,?,?,?,'published',?,?) ON CONFLICT(id) DO UPDATE SET question=excluded.question,answer=excluded.answer,topic=excluded.topic,source_chunk=excluded.source_chunk,status=excluded.status,updated_by=excluded.updated_by,updated_at=excluded.updated_at")
+      await db().prepare("INSERT INTO faqs(id,question,answer,topic,source_chunk,status,updated_by,updated_at,invalidation_reason,invalidated_at,invalidated_revision_id) VALUES(?,?,?,?,?,'published',?,?,NULL,NULL,NULL) ON CONFLICT(id) DO UPDATE SET question=excluded.question,answer=excluded.answer,topic=excluded.topic,source_chunk=excluded.source_chunk,status=excluded.status,updated_by=excluded.updated_by,updated_at=excluded.updated_at,invalidation_reason=NULL,invalidated_at=NULL,invalidated_revision_id=NULL")
         .run(key, question, answer, topic, sourceChunk, actor, now());
       await db().prepare("DELETE FROM faq_aliases WHERE faq_id=?").run(key);
       for (const phrase of new Set(aliases)) {

@@ -5,6 +5,7 @@ import {
   questionMajorCodes,
   tuitionQuestion,
 } from "./retrieve";
+import { extractSemesters, stripSupersededSemesters } from "./source-scope";
 import { chatOverview, previousAnswerIntent, type Turn } from "./dialogue";
 
 // Tìm các cách nói thường dùng khi sinh viên muốn hỏi tiếp thay vì bắt đầu chủ đề mới.
@@ -77,7 +78,7 @@ function topics(text: string): string[] {
     ["capstone", /\bcapstone\b/],
     ["graduation", /\b(?:tot nghiep|graduation|graduate)\b/],
     ["exam", /\b(?:lich thi|danh sach thi|exam schedule|examination)\b/],
-    ["registration", /\b(?:dang ky|dang ki|register|registration) (?:mon|hoc phan|tin chi|course|courses)\b/],
+    ["registration", /\b(?:dang ky|dang ki|register|registration) (?:\d+\s+)?(?:mon|hoc phan|tin chi|course|courses)\b/],
     ["rules", /\b(?:noi quy|regulations|rules)\b/],
     ["contact", /\b(?:email|so dien thoai|phone number|lien he)\b/],
     ["schedule", /\b(?:lich hoc|thoi khoa bieu|class schedule|timetable)\b/],
@@ -162,11 +163,16 @@ function majorName(text: string): string | undefined {
   const short = cleaned.replace(/^(?:còn|vậy còn|thế còn|vậy|còn về|what about|and)\s+/i, "").replace(/\s+(?:thì sao|bao nhiêu|thế nào|nữa|ạ|nhé|vậy|please)$/i, "").trim();
   if (/^(?:digital marketing|marketing|công nghệ thông tin|công nghệ phần mềm|an toàn thông tin|khoa học máy tính|kế toán|kiểm toán|quản trị kinh doanh|software engineering|computer science|cybersecurity)$/i.test(short)) return short;
   const qNorm = normalize(cleaned);
+  if (/\bhtttql\b/.test(qNorm)) return "HTTTQL";
   if (/\bcnpm\b/.test(qNorm)) return "Công nghệ phần mềm";
+  if (/\bktpm\b/.test(qNorm)) return "KTPM";
   if (/\bcntt\b/.test(qNorm)) return "Công nghệ thông tin";
   if (/\battt\b/.test(qNorm)) return "An toàn thông tin";
   if (/\bkhmt\b/.test(qNorm)) return "Khoa học máy tính";
   if (/\bqtkd\b/.test(qNorm)) return "Quản trị kinh doanh";
+  if (/\bmmt\b/.test(qNorm)) return "MMT";
+  if (/\btcnh\b/.test(qNorm)) return "TCNH";
+  if (/\blogistics\b/.test(qNorm)) return "Logistics";
   return undefined;
 }
 
@@ -181,8 +187,8 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
       .replace(/\b20\d{2}\b/g, " ")
       .replace(/\bk\s*\d{2}\b/g, " ")
       .replace(/\b\d{3}(?:\s*\(\s*(?:cmu|psu|pnu|csu|vjj|hp)\s*\))?\b/g, " ")
-      .replace(/\b(?:digital marketing|marketing|cong nghe thong tin|cong nghe phan mem|an toan thong tin|khoa hoc may tinh|ke toan|kiem toan|quan tri kinh doanh|he thong thong tin quan ly|software engineering|computer science|cybersecurity)\b/g, " ")
-      .replace(/\b(?:con|vay|the|thi|sao|nhu|bao|nhieu|khong|ko|k|phai|chu|nhung|ma|nham|quay|lai|tro|cau|dau|truoc|so|voi|hay|va|cua|khoa|nganh|chuyen|doi|sang|neu|ca|hai|do|ay|code|nam|hoc|ky|ki|tin|chi|chuong|trinh|chuan|he|thuong|dai|tra|tien|quoc|te|cmu|psu|pnu|csu|vjj|hp|tre|muon|qua|han|nop|dong|moi|nhat|hien|nay|tai|la|o|a|nhe|nha|giup|toi|minh|em|ban|cho|hoi|biet|them|xem|tra|cuu|muc|gia|phi|tinh|tong|what|about|how|much|and|for|the|in|instead|same|back|to|not|latest|current|year|major|cohort|please)\b/g, " ")
+      .replace(/\b(?:digital marketing|marketing|cong nghe thong tin|cong nghe phan mem|an toan thong tin|khoa hoc may tinh|ke toan|kiem toan|quan tri kinh doanh|he thong thong tin quan ly|software engineering|computer science|cybersecurity|htttql|cnpm|ktpm|cntt|qtkd|khmt|attt|mmt|tcnh|logistics)\b/g, " ")
+      .replace(/\b(?:con|vay|the|thi|sao|nhu|bao|nhieu|khong|ko|k|phai|chu|nhung|ma|nham|quay|lai|tro|cau|dau|truoc|so|voi|hay|va|cua|khoa|nganh|chuyen|doi|sang|neu|ca|hai|do|ay|code|nam|hoc|ky|ki|hk\s*(?:i{1,3}|[123])|hk|i{1,3}|semester|term|tin|chi|chuong|trinh|chuan|he|thuong|dai|tra|tien|quoc|te|cmu|psu|pnu|csu|vjj|hp|tre|muon|qua|han|nop|dong|moi|nhat|hien|nay|tai|la|o|a|nhe|nha|giup|toi|minh|em|ban|cho|hoi|biet|them|xem|tra|cuu|muc|gia|phi|tinh|tong|what|about|how|much|and|for|the|in|instead|same|back|to|not|latest|current|year|major|cohort|please)\b/g, " ")
       .trim();
     const residual = stripped.split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
     if (residual.length >= 2) return null;
@@ -194,12 +200,13 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
   const explicitReturn = /\b(?:quay lai|tro lai|cau dau|cau truoc|nhu cau dau|back to)\b/.test(normalize(question));
   if (!explicitReturn && history.slice(anchor + 1).some((turn) => turn.role === "user" && topics(turn.content).some((topic) => topic !== "tuition"))) return null;
   // Lượt ngắn chỉ được nối khi có tín hiệu tiếp nối hoặc một chi tiết tra cứu cụ thể.
-  const hasDetail = (text: string) => questionCohorts(text).length > 0 || questionMajorCodes(text).length > 0 || !!year(text) || !!majorName(text) || /\b(?:cmu|psu|pnu|csu|vjj|he thuong|he chuan|chuong trinh chuan|dai tra|chuong trinh thuong|tien tien|quoc te|tre han|nop tre|dong tre|nop muon|dong muon|qua han|moi nhat|hien nay|hien tai|latest|current|nham|khong phai)\b/.test(normalize(text));
+  const hasDetail = (text: string) => questionCohorts(text).length > 0 || questionMajorCodes(text).length > 0 || extractSemesters(text).length > 0 || !!year(text) || !!majorName(text) || /\b(?:cmu|psu|pnu|csu|vjj|he thuong|he chuan|chuong trinh chuan|dai tra|chuong trinh thuong|tien tien|quoc te|tre han|nop tre|dong tre|nop muon|dong muon|qua han|moi nhat|hien nay|hien tai|latest|current|nham|khong phai)\b/.test(normalize(text));
   const compact = question.trim().split(/\s+/).length <= 20;
   if (!(followsUp(question) || tuitionQuestion(question) || (compact && hasDetail(question)))) return null;
   if (!hasDetail(question) && !followsUp(question)) return null;
 
-  let cohorts: string[] = [], codes: string[] = [], academicYear: string | undefined, major: string | undefined, programme: string | undefined;
+  let cohorts: string[] = [], codes: string[] = [], academicYear: string | undefined, major: string | undefined, programme: string | undefined, semester: string | undefined;
+  let hasNotice = false, hasPayment = false;
   for (const turn of [history[anchor], ...history.slice(anchor + 1), { role: "user" as const, content: question }]) {
     // Bỏ qua câu trả lời AI để không đưa số liệu AI từng sinh ra ngược vào truy vấn.
     if (turn.role !== "user") continue;
@@ -209,6 +216,13 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
       " ",
     );
     const nextCohorts = questionCohorts(turn.content), nextCodes = questionMajorCodes(turn.content), nextMajor = majorName(turn.content);
+    const nextSemesters = extractSemesters(turn.content);
+    if (nextSemesters.length === 1) semester = nextSemesters[0];
+    else if (nextSemesters.length > 1) semester = undefined;
+    if (/\bthong bao\b/.test(q) && /\bhoc phi\b/.test(q)) hasNotice = true;
+    if (/\b(?:nop|chuyen khoan|thanh toan|han nop|han dong|han chot)\b/.test(q) || /\bdong hoc phi\b/.test(q) || /\bpay tuition\b/.test(q)) {
+      hasPayment = true;
+    }
     // Thông tin mới thay thông tin cũ; mã ngành và tên ngành không cùng được giữ khi đổi ngành.
     if (nextCohorts.length) cohorts = nextCohorts;
     if (nextCodes.length) { codes = nextCodes; major = undefined; }
@@ -228,7 +242,9 @@ export function tuitionFollowUp(question: string, history: Turn[]) {
     else academicYear = year(turn.content) || academicYear;
   }
   // Chỉ ghép những trường đã có; truy vấn mới vẫn giữ nguyên câu hỏi hiện tại để tra cứu.
-  const segments = ["Tra cứu học phí", cohorts.length ? `khóa ${cohorts.map((c) => `K${c}`).join(" và ")}` : "", codes.length ? `mã chuyên ngành ${codes.join(" và ").toUpperCase()}` : major ? `ngành ${major}` : "", programme ? (programme === "hệ chuẩn" ? "hệ chuẩn" : `chương trình ${programme}`) : "", academicYear ? `năm học ${academicYear}` : ""].filter(Boolean);
+  const lead = hasNotice ? "Thông báo nộp học phí" : hasPayment ? "Nộp học phí" : "Tra cứu học phí";
+  const semesterLabel = semester ? `học kỳ ${semester === "1" ? "I" : semester === "2" ? "II" : "III"}` : "";
+  const segments = [lead, semesterLabel, cohorts.length ? `khóa ${cohorts.map((c) => `K${c}`).join(" và ")}` : "", codes.length ? `mã chuyên ngành ${codes.join(" và ").toUpperCase()}` : major ? `ngành ${major}` : "", programme ? (programme === "hệ chuẩn" ? "hệ chuẩn" : `chương trình ${programme}`) : "", academicYear ? `năm học ${academicYear}` : ""].filter(Boolean);
   return `${segments.join(" ")}. Câu hỏi tiếp theo: ${question}`;
 }
 
@@ -303,6 +319,7 @@ export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
     const isShortDetail = wordCount <= 14 && !fullTopicQuestion && (
       /\b(?:tu chon|bat buoc|he chuan|chuong trinh chuan|dai tra|chuong trinh thuong|tien tien|quoc te|cmu|psu|pnu|csu|vjj|gdtc|giao duc the chat|het khoa|qua khoa|nop tre|nop muon|tre han|qua han)\b/.test(key) ||
       questionCohorts(key).length > 0 ||
+      extractSemesters(text).length > 0 ||
       /\b(?:khoa tuyen sinh (?:nam )?|khoa )20\d{2}\b/.test(key) ||
       /\b(?:htttql|cnpm|ktpm|cntt|qtkd|khmt|attt|mmt|tcnh|logistics)\b/.test(key) ||
       /\b(?:co so|254 nguyen van linh|120 hoang minh thao|hoa khanh nam|0?3 quang trung|phan thanh)\b/.test(key) ||
@@ -311,7 +328,7 @@ export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
     const hasDistinctTopic = topics(key).some(t => t !== "graduation") ||
       /\b(?:thu tuc|quy trinh|dieu kien|bao nhieu|la gi|nhu the nao)\b/.test(key);
     const ellipticalSwitch = wordCount <= 16 && !hasDistinctTopic && (
-      /^(?:(?:vay|the|con|ma|roi)\s+)+(?:co|neu|thi|con|ve|neu la|truong hop|o|tai|cho|voi|nhung|cac|mon|dot|khoa|he|chuong trinh|co so)\b/.test(rawKey) ||
+      /^(?:(?:vay|the|con|ma|roi)\s+)+(?:co|neu|thi|con|ve|neu la|truong hop|o|tai|cho|voi|nhung|cac|mon|dot|ky|ki|hoc ky|hk|khoa|he|chuong trinh|co so)\b/.test(rawKey) ||
       /^(?:neu|gia su|truong hop)\b.*\b(?:thi sao|duoc khong|duoc ko|bi sao|xu ly|lam sao|o dau|khi nao)\b/.test(rawKey) ||
       /^(?:what|how) about\b|^(?:and )?what if\b/.test(rawKey)
     );
@@ -332,6 +349,7 @@ export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
   const currentProgram = /\b(cmu|psu|pnu|csu|vjj)\b/.exec(qNorm)?.[1];
   const switchesToStandardProgram = !currentProgram && /\b(?:he chuan|chuong trinh chuan|dai tra|chuong trinh thuong)\b/.test(qNorm);
   const currentRound = /\b(?:dot|thang)\s*(?:thang\s*)?(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2})\b/.exec(qNorm);
+  const currentSemesters = extractSemesters(question);
   const stripSuperseded = (text: string) => {
     let out = text;
     if (currentCohorts.length === 1) {
@@ -351,6 +369,9 @@ export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
       const target = `${Number(currentRound[1])}/${currentRound[2]}`;
       out = out.replace(/\b(?:đợt\s+)?(?:tháng\s+)?(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2})\b/giu, (whole, m: string, y: string) =>
         `${Number(m)}/${y}` === target ? whole : "");
+    }
+    if (currentSemesters.length === 1) {
+      out = stripSupersededSemesters(out, currentSemesters[0]);
     }
     return out.replace(/\s+/g, " ").trim();
   };

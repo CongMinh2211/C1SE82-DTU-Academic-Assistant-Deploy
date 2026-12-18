@@ -14,6 +14,7 @@ import { storeScheduleIndex } from "./rag/schedule-index";
 import { embedTexts } from "./rag/embeddings";
 import { vectors, vectorIndex } from "./rag/vectors";
 import { HttpError } from "./http";
+import { syncFaqReviewQueue } from "./faq-review";
 import { readableHtml } from "./official-web";
 import { validateSourceValidity } from "./rag/source-validity";
 import { docxMime, xlsxMime } from "./document-format";
@@ -186,11 +187,7 @@ export async function publishRevision(revisionId: string, actor: string) {
     await db()
       .prepare("UPDATE documents SET active_revision=?,updated_at=? WHERE id=?")
       .run(revisionId, now(), revision.document_id);
-    await db()
-      .prepare(
-        "UPDATE faqs SET status='draft',updated_at=? WHERE status='published' AND source_chunk IN (SELECT id FROM chunks WHERE document_id=? AND revision_id<>?)",
-      )
-      .run(now(), revision.document_id, revisionId);
+    await syncFaqReviewQueue();
     await audit(actor, "document.published", revision.document_id, {
       revisionId,
       version: revision.version,

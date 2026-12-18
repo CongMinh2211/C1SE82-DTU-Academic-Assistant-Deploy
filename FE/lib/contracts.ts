@@ -93,6 +93,9 @@ export type FaqRecord = {
   source_quote?: string;
   source_scope?: string;
   source_active?: number;
+  invalidationReason?: "revision_changed" | "source_expired" | "cohort_mismatch" | "source_archived" | null;
+  invalidatedAt?: string | null;
+  invalidatedRevisionId?: string | null;
 };
 export type FaqProposal = {
   id: string;

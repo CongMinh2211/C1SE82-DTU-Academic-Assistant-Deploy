@@ -7,7 +7,6 @@ import { HttpError, jsonBody, rateLimit, sameOrigin, session } from "./http";
 import type { Message } from "@/lib/contracts";
 import { attachBankDetails } from "./rag/fee-bank-details";
 import { chatTurnTimeoutMs, modelDeadline } from "./rag/model";
-import { isEnglish } from "./rag/dialogue";
 import { qualitySnapshot, withChatTiming } from "./rag/chat-timing";
 import { diagnoseAnswer, traceDiagnostic, traceWithDiagnostic } from "./answer-diagnostic";
 type StoredMessage = Omit<Message, "citations"> & {
@@ -188,6 +187,13 @@ export async function chat(request: Request) {
         const recovered = answer.status === "answered";
         if (recovered) timing.recoveredValidationErrors = errors;
         else timing.validationErrors = errors;
+      }
+      const failedReviewChecks = answer.review?.checks
+        ?.filter((c) => !c.supported)
+        .slice(0, 5)
+        .map((c) => ({ index: c.index, reason: c.reason.slice(0, 180) }));
+      if (answer.status !== "answered" && failedReviewChecks?.length) {
+        timing.reviewFailed = failedReviewChecks;
       }
       const webNote = "";
       // Dịch dự phòng nếu câu trả lời chưa đúng ngôn ngữ đích; câu trả lời AI đã sinh trực tiếp đúng ngôn ngữ sẽ bỏ qua bước dịch.

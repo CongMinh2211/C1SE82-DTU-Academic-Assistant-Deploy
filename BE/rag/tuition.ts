@@ -12,6 +12,7 @@ import { isEnglish } from "./dialogue";
 import { citationFromEvidence } from "./citations";
 import { retrieveCuratedSources } from "./curated-sources";
 import { tuitionFollowUp } from "./context";
+import { extractSemesters } from "./source-scope";
 import type { Turn } from "./dialogue";
 import type { Answer } from "./answer";
 
@@ -95,7 +96,8 @@ function tuitionRequestScope(question: string) {
   if (
     !tuitionQuestion(question) ||
     !cohorts.length ||
-    !period
+    !period ||
+    extractSemesters(question).length > 0
   )
     return null;
   if (
@@ -110,9 +112,10 @@ function tuitionRequestScope(question: string) {
   // Only reporting exact table values is deterministic. Deadlines, discounts,
   // penalties, calculations, web verification and mixed topics need reasoning.
   if (
-    /\b(?:phat|tre|cham|mien|giam|hoc bong|hoan|no|han|khi nao|chinh sach|dieu kien|quy trinh|cach|dang ky|tot nghiep|dia chi|co so|tru so|hieu truong|thanh lap|tinh|tong|uoc tinh|web|website|internet|bao chi|moi nhat|hien nay|hien tai|bao gom|bao ham|le phi|bao hiem|dich vu|ngoai ra|dong thoi|bao luu|thoi khoa bieu|fine|late|penalty|discount|scholarship|deadline|calculate|total|refund|registration|graduation|when|latest|current|today|includes?|additional|also)\b/.test(
+    /\b(?:phat|tre|cham|mien|giam|hoc bong|hoan|no|han|khi nao|chinh sach|dieu kien|quy trinh|cach|dang ky|tot nghiep|dia chi|co so|tru so|hieu truong|thanh lap|tinh|tong|uoc tinh|web|website|internet|bao chi|moi nhat|hien nay|hien tai|bao gom|bao ham|le phi|bao hiem|dich vu|ngoai ra|dong thoi|bao luu|thoi khoa bieu|thong bao|nop|chuyen khoan|tai khoan|fine|late|penalty|discount|scholarship|deadline|calculate|total|refund|registration|graduation|when|latest|current|today|includes?|additional|also)\b/.test(
       q,
-    )
+    ) ||
+    /\bdong hoc phi\b/.test(q)
   )
     return null;
   return { cohorts, period };
@@ -296,6 +299,7 @@ function parseClaimedAmount(q: string): { value: number; unit: "credit" | "semes
 export function currentTuitionScope(question: string, today: string) {
   if (today < "2026-08-21" || today >= "2027-08-01" || !tuitionQuestion(question) || questionMajorCodes(question).length) return null;
   const q = normalize(question);
+  if (extractSemesters(question).length > 0 || /\bthong bao\b/.test(q)) return null;
   const period = q.match(/\b20\d{2}\s*[-–/]\s*20\d{2}\b/)?.[0]?.replace(/\s/g, "").replace(/[–/]/g, "-");
   if ((period && period !== referencePeriod) || (!period && /\b20\d{2}\b/.test(q))) return null;
   const claimedAmount = parseClaimedAmount(q);
@@ -541,7 +545,7 @@ export function maximumTuitionScope(question: string, history: Turn[], today: st
   const codes = questionMajorCodes(question);
   if (codes.length > 1) return null;
   const cleaned = q.replace(/\b\d{3}(?:\s*\([a-z]+\))?(?!\d)/g, " ")
-    .replace(/\b(?:dang k[y i]|dang ky|dang ki|ghi danh|toi da|max(?:imum)?|(?:19|20)\s*(?:tin chi|tin|credits?)|so tin chi|tin chi|tin|hoc (?:ky|ki)\s*(?:ii|i|2|1)|hk\s*[12]|semester\s*[12]|term\s*[12]|tong(?: cong)?|chi phi|tong tien|tien|tinh|dong|mat|ton|vay|neu|thi|khi|cho|muc|ma(?: chuyen nganh)?|hoc phi|tuition|register|credits?|cost|pay|fee|how much)\b/g, " ")
+    .replace(/\b(?:dang k[y i]|dang ky|dang ki|ghi danh|toi da|max(?:imum)?|(?:19|20)\s*(?:tin chi|tin|credits?)|so tin chi|tin chi|tin|hoc (?:ky|ki)\s*(?:ii|i|2|1)|(?<!dang\s+|chu\s+)k[yi]\s*(?:ii|i|2|1)|hk\s*[12]|semester\s*[12]|term\s*[12]|tong(?: cong)?|chi phi|tong tien|tien|tinh|dong|mat|ton|vay|neu|thi|khi|cho|muc|ma(?: chuyen nganh)?|hoc phi|tuition|register|credits?|cost|pay|fee|how much)\b/g, " ")
     .replace(/\s+/g, " ");
   const direct = currentTuitionScope("Học phí " + cleaned, today);
   const priorCodes = questionMajorCodes(previous);

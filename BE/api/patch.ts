@@ -4,6 +4,7 @@ import { z } from "zod";
 import { HttpError, session, sameOrigin, jsonBody } from "@/server/http";
 import { changeConversation } from "@/server/conversations";
 import { validateSourceValidity } from "@/server/rag/source-validity";
+import { syncFaqReviewQueue } from "@/server/faq-review";
 import { db, now, row, audit } from "@/server/db";
 
 function parts(request: Request) {
@@ -47,6 +48,7 @@ export const patchResource = async (request: Request) => {
     if (!revision) throw new HttpError(404, "Không tìm thấy phiên bản tài liệu.");
     await db().transaction(async () => {
       await db().prepare("UPDATE revisions SET issued_on=?,effective_from=?,effective_until=?,scope_key=? WHERE id=?").run(input.issuedOn || null,input.effectiveFrom || null,input.effectiveUntil || null,input.scopeKey || null,path[2]);
+      await syncFaqReviewQueue();
       await audit(user.id,"document.validity_updated",revision.document_id,{revisionId:path[2],...input});
     })();
     return {ok:true};

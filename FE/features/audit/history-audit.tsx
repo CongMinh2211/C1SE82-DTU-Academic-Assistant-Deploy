@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, useResource, dateText } from "@/lib/api-client";
 import type { Citation } from "@/lib/contracts";
+import type { FailureCauseCode, FailureDiagnosis } from "@/lib/chat-quality";
 import { diagnosticLabel, type AnswerDiagnostic } from "@/lib/answer-diagnostic";
 import { routes } from "@/lib/routes";
 import { AdminPagination } from "@/components/admin-controls";
@@ -36,8 +37,19 @@ type Trace = {
   reason: string;
   diagnostic?: AnswerDiagnostic;
   stageSummary?: StageSummary;
+  failureDiagnosis?: FailureDiagnosis;
   created_at: string;
 };
+
+function failureCauseTone(cause: FailureCauseCode) {
+  if (cause === "model_call_error") return "red" as const;
+  if (cause === "sufficient_sources_wrong_draft") return "blue" as const;
+  return "amber" as const;
+}
+
+function formatPages(pages: number[]) {
+  return pages.length ? `trang ${pages.join(", ")}` : "chưa rõ trang";
+}
 
 type AuditEvent = {
   id: string;
@@ -62,6 +74,7 @@ const auditLabels: Record<string, string> = {
   "faq.draft": "Lưu bản nháp FAQ",
   "faq.published": "Xuất bản FAQ",
   "faq.unpublished": "Gỡ xuất bản FAQ",
+  "faq.auto_invalidated": "Tự động chuyển FAQ sang cần rà soát",
   "faq.review_20261027": "Cập nhật FAQ theo review",
   "faq.deleted": "Xóa FAQ",
   "feedback.resolved": "Xử lý phản hồi",
@@ -278,6 +291,13 @@ export function HistoryAudit() {
                             ? <Badge tone="red">Lỗi hệ thống</Badge>
                             : ["insufficient", "clarification"].includes(t.status)
                               ? <Badge tone="amber">Không có nguồn</Badge> : <Status value={t.status} />}
+                        {t.failureDiagnosis && (
+                          <div style={{ marginTop: 4 }}>
+                            <Badge tone={failureCauseTone(t.failureDiagnosis.cause)}>
+                              {t.failureDiagnosis.label}
+                            </Badge>
+                          </div>
+                        )}
                       </td>
                       <td>{dateText(t.created_at)}</td>
                       <td>
@@ -299,6 +319,50 @@ export function HistoryAudit() {
                           )}
                           {t.stageSummary?.suspectedStage && (
                             <p>Bước nghi lỗi: {t.stageSummary.suspectedStage}</p>
+                          )}
+                          {t.failureDiagnosis && (
+                            <section aria-label="Vì sao câu này thất bại?">
+                              <strong>Vì sao câu này thất bại?</strong>
+                              <p>
+                                Nguyên nhân:{" "}
+                                <Badge tone={failureCauseTone(t.failureDiagnosis.cause)}>
+                                  {t.failureDiagnosis.label}
+                                </Badge>
+                              </p>
+                              <p>{t.failureDiagnosis.summary}</p>
+                              <p>
+                                Tài liệu đã truy xuất:{" "}
+                                {t.failureDiagnosis.retrievedDocuments.length
+                                  ? t.failureDiagnosis.retrievedDocuments
+                                      .map((doc) => `${doc.title} (${formatPages(doc.pages)})`)
+                                      .join("; ")
+                                  : "Không có tài liệu phù hợp."}
+                              </p>
+                              <p>
+                                Trang đã đọc:{" "}
+                                {t.failureDiagnosis.fetchedPages.length
+                                  ? t.failureDiagnosis.fetchedPages
+                                      .map((entry) => `${entry.title}: ${formatPages(entry.pages)}`)
+                                      .join("; ")
+                                  : "Chưa đọc trang nào."}
+                              </p>
+                              <p>
+                                Thời gian từng chặng: Tìm nguồn {(t.failureDiagnosis.stageTimings.searchMs / 1000).toFixed(2)}s
+                                {" · "}Gọi AI {(t.failureDiagnosis.stageTimings.aiMs / 1000).toFixed(2)}s
+                                {" · "}Kiểm chứng {(t.failureDiagnosis.stageTimings.verifyMs / 1000).toFixed(2)}s
+                                {" · "}Tổng {(t.failureDiagnosis.stageTimings.totalMs / 1000).toFixed(2)}s
+                              </p>
+                              {t.failureDiagnosis.stageTimings.steps.length > 0 && (
+                                <ul>
+                                  {t.failureDiagnosis.stageTimings.steps.map((step, index) => (
+                                    <li key={`${step.stage}-${step.step}-${index}`}>
+                                      {step.stage} / {step.step}: {Math.round(step.ms)} ms
+                                      {step.failed ? ` (lỗi${step.error ? `: ${step.error}` : ""})` : ""}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </section>
                           )}
                           {t.diagnostic?.scope && <p>Phạm vi tra cứu · {t.diagnostic.scope}</p>}
                           {t.diagnostic?.missing && <p>{t.diagnostic.missing}</p>}

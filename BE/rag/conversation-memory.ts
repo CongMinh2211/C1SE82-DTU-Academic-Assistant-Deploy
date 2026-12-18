@@ -2,6 +2,7 @@ import { hasSubstantiveCitedReply, type Turn } from "./dialogue";
 import { latestCatalogCourse } from "./course-comparison";
 import { normalize } from "./parser";
 import { questionCohorts } from "./retrieve";
+import { extractSemesters } from "./source-scope";
 
 export type ActiveContext = {
   situation?: string;
@@ -10,6 +11,7 @@ export type ActiveContext = {
   program?: string;
   campus?: string;
   round?: string;
+  semester?: string;
   academicYear?: string;
   studentStatus?: string;
   courseType?: string;
@@ -53,7 +55,7 @@ function academicSituation(key: string, previous?: string) {
   if (/\btot nghiep\b/.test(key)) return previous?.startsWith("rớt môn") ? "rớt môn & tốt nghiệp" : "xét tốt nghiệp";
   if (/\b(?:capstone|do an tot nghiep|khoa luan tot nghiep|kltn|datn)\b/.test(key)) return "Capstone & đồ án tốt nghiệp";
   if (/\bhoc phi\b/.test(key)) return "học phí";
-  if (/\bdang ky (?:mon|hoc phan|tin chi)\b/.test(key)) return "đăng ký học phần";
+  if (/\bdang ky (?:\d+\s+)?(?:mon|hoc phan|tin chi)\b/.test(key)) return "đăng ký học phần";
   if (/\blich thi\b/.test(key)) return "lịch thi";
   if (/\b(?:xep loai|xep hang) hoc luc\b/.test(key)) return "xếp loại học lực";
   if (/\b(?:quy doi diem|diem hoc phan|diem thanh phan|thang diem [14]|quy (?:ra|sang) thang)\b/.test(key)) return "điểm học phần";
@@ -85,6 +87,7 @@ export function extractActiveContext(history: Turn[], question: string): ActiveC
       delete ctx.program;
       delete ctx.campus;
       delete ctx.round;
+      delete ctx.semester;
       delete ctx.academicYear;
       delete ctx.studentStatus;
       delete ctx.courseType;
@@ -125,9 +128,10 @@ export function extractActiveContext(history: Turn[], question: string): ActiveC
     else if (/\bphan thanh\b/.test(key)) ctx.campus = "Phan Thanh";
 
     const roundMonth = /\b(?:dot|thang)\s*(?:thang\s*)?(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2})\b/.exec(key);
-    const roundTerm = /\b(?:hoc\s*ky|hk)\s*(i{1,3}|[123])\b/.exec(key);
     if (roundMonth) ctx.round = `tháng ${Number(roundMonth[1])}/${roundMonth[2]}`;
-    else if (roundTerm) ctx.round = `HK ${roundTerm[1].toUpperCase()}`;
+    const terms = extractSemesters(trimmed);
+    if (terms.length === 1) ctx.semester = `HK ${terms[0]}`;
+    else if (terms.length > 1) delete ctx.semester;
 
     const ay = /\b(20\d{2})\s*[-–/]\s*(20\d{2})\b/.exec(trimmed);
     if (ay) ctx.academicYear = `${ay[1]}-${ay[2]}`;

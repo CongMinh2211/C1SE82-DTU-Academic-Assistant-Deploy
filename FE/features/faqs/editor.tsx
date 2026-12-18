@@ -4,11 +4,18 @@ import type { ChunkOption } from "./types";
 import { FaqSourcePicker } from "@/features/faqs/components/source-picker";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { api, useResource } from "@/lib/api-client";
+import { api, dateText, useResource } from "@/lib/api-client";
 import type { DocumentRecord, FaqProposal, FaqRecord, FeedbackRecord } from "@/lib/contracts";
 import { routes } from "@/lib/routes";
 import { useApp } from "@/components/app-provider";
 import { topics, ResourceState } from "@/components/live-shared";
+
+const invalidationReasonLabels: Record<string, string> = {
+  revision_changed: "Tài liệu nguồn đã có phiên bản mới",
+  source_expired: "Tài liệu nguồn đã hết hiệu lực",
+  cohort_mismatch: "Khóa học của FAQ không khớp tài liệu nguồn",
+  source_archived: "Tài liệu nguồn đã bị lưu trữ",
+};
 import {
   Badge,
   Button,
@@ -169,6 +176,28 @@ export function FaqEditor() {
           <p>Viết lại câu hỏi và câu trả lời đã kiểm tra. Bỏ tên, mã sinh viên và dữ kiện nhận diện cá nhân trước khi xuất bản.</p>
         </>}
       </Card>}
+      {current && current.status === "needs_review" && (
+        <Card>
+          <div className="row">
+            <Badge tone="amber">Cần rà soát</Badge>
+            {"invalidatedAt" in current && current.invalidatedAt && (
+              <span className="muted">Tạm ẩn lúc {dateText(current.invalidatedAt)}</span>
+            )}
+          </div>
+          <p>
+            <strong>Lý do tạm gỡ khỏi trả lời nhanh:</strong>{" "}
+            {("invalidationReason" in current && current.invalidationReason
+              ? invalidationReasonLabels[current.invalidationReason]
+              : undefined) || "Nguồn tham chiếu cần được rà soát lại."}
+          </p>
+          {"invalidatedRevisionId" in current && current.invalidatedRevisionId && (
+            <p className="muted">Phiên bản liên quan: {current.invalidatedRevisionId}</p>
+          )}
+          <p className="muted">
+            FAQ này đang tạm ẩn với sinh viên. Hãy kiểm tra lại nội dung và chọn đoạn nguồn đang xuất bản rồi nhấn “Duyệt xuất bản” để kích hoạt lại.
+          </p>
+        </Card>
+      )}
       <div className="two-columns">
         <Card>
           <form

@@ -6,7 +6,18 @@ import type { ChatStage } from "@/lib/contracts";
 type Stage = "search" | "ai" | "verify";
 type Span = { stage: Stage; step: string; offsetMs: number; ms: number; failed: boolean; error?: string };
 type Usage = { provider: string; model: string; inputTokens: number | null; outputTokens: number | null };
-type Timing = { started: number; spans: Span[]; usage: Usage[]; status?: string; reason?: string; validationErrors?: string[]; recoveredValidationErrors?: string[]; quality?: Pick<ChatQualityTrace, "routing" | "correction" | "retrievalDiagnostics">; onStage?: (stage: ChatStage) => void };
+type Timing = {
+  started: number;
+  spans: Span[];
+  usage: Usage[];
+  status?: string;
+  reason?: string;
+  validationErrors?: string[];
+  recoveredValidationErrors?: string[];
+  reviewFailed?: { index: number; reason: string }[];
+  quality?: Pick<ChatQualityTrace, "routing" | "correction" | "retrievalDiagnostics">;
+  onStage?: (stage: ChatStage) => void;
+};
 
 const activeTiming = new AsyncLocalStorage<Timing>();
 const milliseconds = (value: number) => Math.round(value * 1000) / 1000;
@@ -25,6 +36,7 @@ export async function withChatTiming<T>(requestId: string, run: (timing: Timing)
       modelCalls,
       ...(timing.validationErrors?.length ? { validationErrors: timing.validationErrors } : {}),
       ...(timing.recoveredValidationErrors?.length ? { recoveredValidationErrors: timing.recoveredValidationErrors } : {}),
+      ...(timing.reviewFailed?.length ? { reviewFailed: timing.reviewFailed } : {}),
       ...(timing.quality?.retrievalDiagnostics ? { retrievalDiagnostics: timing.quality.retrievalDiagnostics } : {}),
       totalMs: milliseconds(performance.now() - timing.started), spans: timing.spans, usage: timing.usage,
     }));
@@ -97,6 +109,34 @@ export function recordRetrievalDiagnostics(patch: Partial<RetrievalDiagnostics>)
   for (const item of patch.unpublishedMatches ?? []) {
     unpublishedMap.set(`${item.title}::${item.status}`, item);
   }
+  const fetchedPages: NonNullable<RetrievalDiagnostics["fetchedPages"]> = [];
+  const mergeFetched = (entry: NonNullable<RetrievalDiagnostics["fetchedPages"]>[number]) => {
+    const title = entry.title.trim();
+    const pages = entry.pages.filter((page) => Number.isInteger(page) && page > 0);
+    if (!title && !pages.length) return;
+    const existing = fetchedPages.find((item) =>
+      entry.revisionId && item.revisionId
+        ? item.revisionId === entry.revisionId
+        : item.title === title,
+    );
+    if (existing) {
+      if (!existing.revisionId && entry.revisionId) existing.revisionId = entry.revisionId;
+      if (!existing.title && title) existing.title = title;
+      existing.pages = [...new Set([...existing.pages, ...pages])].sort((a, b) => a - b);
+    } else {
+      fetchedPages.push({
+        title,
+        pages: [...new Set(pages)].sort((a, b) => a - b),
+        ...(entry.revisionId ? { revisionId: entry.revisionId } : {}),
+      });
+    }
+  };
+  for (const entry of current.fetchedPages ?? []) mergeFetched(entry);
+  for (const entry of patch.fetchedPages ?? []) mergeFetched(entry);
+  const availableScopes = [
+    ...new Set([...(current.availableScopes ?? []), ...(patch.availableScopes ?? [])].map((s) => s.trim()).filter(Boolean)),
+  ].slice(0, 20);
+  const missingScope = patch.missingScope ?? current.missingScope;
   timing.quality = {
     ...timing.quality,
     retrievalDiagnostics: {
@@ -105,6 +145,9 @@ export function recordRetrievalDiagnostics(patch: Partial<RetrievalDiagnostics>)
       filteredReasons,
       unpublishedMatches: [...unpublishedMap.values()].slice(0, 5),
       outcome: patch.outcome ?? current.outcome,
+      ...(fetchedPages.length ? { fetchedPages: fetchedPages.slice(0, 20) } : {}),
+      ...(availableScopes.length ? { availableScopes } : {}),
+      ...(missingScope ? { missingScope } : {}),
     },
   };
 }
@@ -116,12 +159,28 @@ export function getRetrievalDiagnostics(): RetrievalDiagnostics | undefined {
 export function qualitySnapshot(timing: Timing, result?: { citations: number; verified: boolean }): ChatQualityTrace {
   const reason = timing.reason || "";
   const failedSteps = timing.spans.filter(span => span.failed);
+  const hasProviderFailure =
+    /provider|chat_timeout|retrieval_or_provider_failure|interrupted/.test(reason) ||
+    failedSteps.some(span => /^(?:timeout|aborted|invalid_output|http_429|http_5\d\d|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT)$/.test(span.error ?? ""));
+  const hasVerificationFailure =
+    /grounding|unverified|invalid_evidence|invalid_document_citation/.test(reason) ||
+    Boolean(timing.reviewFailed?.length) ||
+    Boolean(timing.validationErrors?.some(error => !error.endsWith(":unresolved_source_gap") && error !== "missing_documented_result_list" && error !== "no_structured_draft"));
   const suspectedStage =
-    reason.includes("provider") || failedSteps.some(span => /^(?:timeout|http_429|http_502|http_503)$/.test(span.error ?? "")) ? "provider" :
-    /grounding|unverified|invalid_evidence/.test(reason) ? "verification" :
-    /source_missing|no_evidence|insufficient/.test(reason) && !result?.verified ? "retrieval" :
+    hasProviderFailure ? "provider" :
+    hasVerificationFailure ? "verification" :
+    (/source_missing|no_evidence|no_document_evidence|insufficient/.test(reason) ||
+      Boolean(timing.validationErrors?.some(error => error.endsWith(":unresolved_source_gap") || error === "missing_documented_result_list"))) && !result?.verified ? "retrieval" :
     reason.includes("dialogue_rejected") ? "generation" : undefined;
-  return { ...timing.quality, spans: timing.spans.slice(0, 40), usage: timing.usage.slice(0, 30), ...result, suspectedStage };
+  return {
+    ...timing.quality,
+    spans: timing.spans.slice(0, 40),
+    usage: timing.usage.slice(0, 30),
+    ...(timing.validationErrors?.length ? { validationErrors: timing.validationErrors.slice(0, 10) } : {}),
+    ...(timing.reviewFailed?.length ? { reviewFailed: timing.reviewFailed.slice(0, 5) } : {}),
+    ...result,
+    suspectedStage,
+  };
 }
 
 function errorLabel(cause: unknown): string {

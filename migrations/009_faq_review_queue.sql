@@ -1,0 +1,3 @@
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS invalidation_reason TEXT;
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS invalidated_at TEXT;
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS invalidated_revision_id TEXT;

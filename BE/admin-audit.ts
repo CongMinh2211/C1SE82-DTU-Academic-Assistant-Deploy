@@ -3,31 +3,52 @@ import { rows, row, audit } from "./db";
 import { HttpError } from "./http";
 import { diagnosticKinds, type AnswerDiagnosticKind } from "@/lib/answer-diagnostic";
 import type { ChatQualityTrace } from "@/lib/chat-quality";
-import { traceDiagnostic } from "./answer-diagnostic";
+import { buildFailureDiagnosis, traceDiagnostic } from "./answer-diagnostic";
 
-function summarizeTraceQuality(raw: string | null | undefined) {
+function parseQualityJson(raw: string | null | undefined): Partial<ChatQualityTrace> | undefined {
   if (!raw) return undefined;
   try {
-    const parsed = JSON.parse(raw) as Partial<ChatQualityTrace>;
-    const spans = Array.isArray(parsed.spans) ? parsed.spans : [];
-    const usage = Array.isArray(parsed.usage) ? parsed.usage : [];
-    const sumStage = (stage: "search" | "ai" | "verify") =>
-      Math.round(spans.filter((s) => s.stage === stage).reduce((acc, s) => acc + (Number(s.ms) || 0), 0));
-    const inputTokens = usage.reduce((acc, u) => acc + (typeof u.inputTokens === "number" ? u.inputTokens : 0), 0);
-    const outputTokens = usage.reduce((acc, u) => acc + (typeof u.outputTokens === "number" ? u.outputTokens : 0), 0);
-    return {
-      searchMs: sumStage("search"),
-      aiMs: sumStage("ai"),
-      verifyMs: sumStage("verify"),
-      ...(parsed.suspectedStage ? { suspectedStage: parsed.suspectedStage } : {}),
-      ...(parsed.retrievalDiagnostics?.outcome ? { retrievalOutcome: parsed.retrievalDiagnostics.outcome } : {}),
-      matchedDocs: parsed.retrievalDiagnostics?.matchedPublished?.length ?? 0,
-      inputTokens,
-      outputTokens,
-    };
+    return JSON.parse(raw) as Partial<ChatQualityTrace>;
   } catch {
     return undefined;
   }
+}
+
+function parseRetrievalItems(raw: string | null | undefined): { chunkId: string; score?: number }[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is { chunkId: string; score?: unknown } =>
+        Boolean(item) && typeof item === "object" && typeof (item as { chunkId?: unknown }).chunkId === "string")
+      .map((item) => ({
+        chunkId: item.chunkId,
+        ...(typeof item.score === "number" && Number.isFinite(item.score) ? { score: item.score } : {}),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function summarizeTraceQuality(parsed: Partial<ChatQualityTrace> | undefined) {
+  if (!parsed) return undefined;
+  const spans = Array.isArray(parsed.spans) ? parsed.spans : [];
+  const usage = Array.isArray(parsed.usage) ? parsed.usage : [];
+  const sumStage = (stage: "search" | "ai" | "verify") =>
+    Math.round(spans.filter((s) => s.stage === stage).reduce((acc, s) => acc + (Number(s.ms) || 0), 0));
+  const inputTokens = usage.reduce((acc, u) => acc + (typeof u.inputTokens === "number" ? u.inputTokens : 0), 0);
+  const outputTokens = usage.reduce((acc, u) => acc + (typeof u.outputTokens === "number" ? u.outputTokens : 0), 0);
+  return {
+    searchMs: sumStage("search"),
+    aiMs: sumStage("ai"),
+    verifyMs: sumStage("verify"),
+    ...(parsed.suspectedStage ? { suspectedStage: parsed.suspectedStage } : {}),
+    ...(parsed.retrievalDiagnostics?.outcome ? { retrievalOutcome: parsed.retrievalDiagnostics.outcome } : {}),
+    matchedDocs: parsed.retrievalDiagnostics?.matchedPublished?.length ?? 0,
+    inputTokens,
+    outputTokens,
+  };
 }
 export async function reviewAnswer(traceId: string, actorId: string) {
   // Không trả câu trả lời nếu hội thoại gốc đã được người dùng xóa.
@@ -116,26 +137,120 @@ export async function adminAuditPage(params: URLSearchParams) {
     current = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
   const fields =
     view === "questions"
-      ? "id,question,status,model,latency_ms,reason,quality_json,created_at"
+      ? "id,question,status,model,latency_ms,reason,quality_json,retrieval_json,created_at"
       : "*,(SELECT name FROM user WHERE id=audit.actor_id) actor_name";
-  const records = await rows<{ reason?: string | null; quality_json?: string | null }>(
+  const records = await rows<{
+    id: string;
+    question?: string;
+    status?: string;
+    model?: string | null;
+    latency_ms?: number | null;
+    reason?: string | null;
+    quality_json?: string | null;
+    retrieval_json?: string | null;
+    created_at?: string;
+  }>(
     `SELECT ${fields} FROM ${table}${where} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`,
     ...values,
     pageSize,
     (current - 1) * pageSize,
   );
+  if (view === "events") {
+    return {
+      view,
+      page: current,
+      pageSize,
+      total,
+      traces: [],
+      events: records,
+    };
+  }
+
+  const parsedRecords = records.map((record) => {
+    const quality = parseQualityJson(record.quality_json);
+    const needsFallback =
+      !["answered", "conversation", "processing"].includes(record.status || "") &&
+      !quality?.retrievalDiagnostics?.matchedPublished?.length;
+    const retrievalItems = needsFallback ? parseRetrievalItems(record.retrieval_json) : [];
+    return { record, quality, retrievalItems };
+  });
+
+  const fallbackChunkIds = [
+    ...new Set(parsedRecords.flatMap((entry) => entry.retrievalItems.map((item) => item.chunkId))),
+  ];
+  const chunkMeta = new Map<string, { title: string; page: number; pageEnd: number }>();
+  for (let i = 0; i < fallbackChunkIds.length; i += 200) {
+    const batch = fallbackChunkIds.slice(i, i + 200);
+    const placeholders = batch.map(() => "?").join(",");
+    const chunkRows = await rows<{ chunk_id: string; page: number; page_end: number; title: string }>(
+      `SELECT c.id AS chunk_id, c.page, c.page_end,
+              COALESCE(NULLIF(r.title_snapshot, ''), d.title) AS title
+       FROM chunks c
+       JOIN revisions r ON r.id = c.revision_id
+       LEFT JOIN documents d ON d.id = c.document_id
+       WHERE c.id IN (${placeholders})
+         AND r.status = 'published'
+         AND (d.id IS NULL OR d.deleted_at IS NULL)`,
+      ...batch,
+    );
+    for (const r of chunkRows) {
+      chunkMeta.set(r.chunk_id, {
+        title: r.title,
+        page: Number(r.page),
+        pageEnd: Number(r.page_end),
+      });
+    }
+  }
+
   return {
     view,
     page: current,
     pageSize,
     total,
-    traces: view === "questions"
-      ? records.map(({ reason, quality_json, ...record }) => ({
-          ...record,
-          ...traceDiagnostic(reason),
-          ...(summarizeTraceQuality(quality_json) ? { stageSummary: summarizeTraceQuality(quality_json) } : {}),
-        }))
-      : [],
-    events: view === "events" ? records : [],
+    traces: parsedRecords.map(({ record, quality, retrievalItems }) => {
+      const reason = record.reason;
+      const rest = {
+        id: record.id,
+        question: record.question,
+        status: record.status,
+        model: record.model,
+        latency_ms: record.latency_ms,
+        created_at: record.created_at,
+      };
+      const fallbackByTitle = new Map<string, { title: string; pages: Set<number>; score?: number }>();
+      for (const item of retrievalItems) {
+        const meta = chunkMeta.get(item.chunkId);
+        if (!meta) continue;
+        const existing = fallbackByTitle.get(meta.title) ?? { title: meta.title, pages: new Set<number>() };
+        const end = meta.pageEnd >= meta.page ? Math.min(meta.pageEnd, meta.page + 40) : meta.page;
+        for (let p = meta.page; p <= end; p++) {
+          if (Number.isInteger(p) && p > 0) existing.pages.add(p);
+        }
+        if (item.score !== undefined) {
+          existing.score = existing.score === undefined ? item.score : Math.max(existing.score, item.score);
+        }
+        fallbackByTitle.set(meta.title, existing);
+      }
+      const retrievedFallback = [...fallbackByTitle.values()].map((entry) => ({
+        title: entry.title,
+        pages: [...entry.pages].sort((a, b) => a - b),
+        ...(entry.score !== undefined ? { score: entry.score } : {}),
+      }));
+      const stageSummary = summarizeTraceQuality(quality);
+      const failureDiagnosis = buildFailureDiagnosis({
+        status: record.status || "",
+        rawReason: reason,
+        latencyMs: record.latency_ms,
+        quality,
+        retrievedFallback,
+      });
+      return {
+        ...rest,
+        ...traceDiagnostic(reason),
+        ...(stageSummary ? { stageSummary } : {}),
+        ...(failureDiagnosis ? { failureDiagnosis } : {}),
+      };
+    }),
+    events: [],
   };
 }

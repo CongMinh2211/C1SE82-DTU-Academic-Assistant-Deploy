@@ -30,6 +30,9 @@ export type RetrievalDiagnostics = {
   filteredReasons: Record<string, number>;
   unpublishedMatches: { title: string; status: string }[];
   outcome?: "found_published" | "unpublished_pending" | "no_matching_source" | "found_doc_missing_passage";
+  fetchedPages?: { title: string; pages: number[]; revisionId?: string }[];
+  availableScopes?: string[];
+  missingScope?: string;
 };
 export type ChatQualityTrace = {
   spans: { stage: string; step: string; ms: number; failed: boolean; error?: string }[];
@@ -37,9 +40,33 @@ export type ChatQualityTrace = {
   routing?: { mode: string; relation?: string; tool?: string; recentTurns: number; facets: number; correctedContext: boolean };
   correction?: "recovered" | "no_new_source" | "unresolved" | "deadline";
   retrievalDiagnostics?: RetrievalDiagnostics;
+  validationErrors?: string[];
+  reviewFailed?: { index: number; reason: string }[];
   citations?: number;
   verified?: boolean;
   suspectedStage?: QualityStage;
+};
+export const failureCauseLabels = {
+  document_not_found: "không tìm được tài liệu",
+  right_file_missing_pages: "tìm đúng file nhưng thiếu trang",
+  sufficient_sources_wrong_draft: "có đủ nguồn nhưng bản nháp sai",
+  model_call_error: "lỗi gọi model",
+} as const;
+export type FailureCauseCode = keyof typeof failureCauseLabels;
+export type FailureCauseLabel = (typeof failureCauseLabels)[FailureCauseCode];
+export type FailureDiagnosis = {
+  cause: FailureCauseCode;
+  label: FailureCauseLabel;
+  summary: string;
+  retrievedDocuments: { title: string; pages: number[]; score?: number }[];
+  fetchedPages: { title: string; pages: number[] }[];
+  stageTimings: {
+    searchMs: number;
+    aiMs: number;
+    verifyMs: number;
+    totalMs: number;
+    steps: { stage: "search" | "ai" | "verify"; step: string; ms: number; failed: boolean; error?: string }[];
+  };
 };
 export type QualitySummary = {
   considered: number; sampled: boolean; measured: number; p50Ms: number | null; p95Ms: number | null;

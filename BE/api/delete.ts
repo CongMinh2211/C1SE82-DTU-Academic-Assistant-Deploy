@@ -7,6 +7,7 @@ import {
   deleteTrashedConversation,
 } from "@/server/conversations";
 import { revokeConversationShare } from "@/server/share";
+import { syncFaqReviewQueue } from "@/server/faq-review";
 
 function parts(request: Request) {
   return new URL(request.url).pathname.slice("/api/app/".length).split("/");
@@ -37,17 +38,13 @@ export const deleteResource = async (request: Request) => {
   await session(request.headers, true);
   if (path[0] === "admin" && path[1] === "documents" && path[2]) {
     await db().transaction(async () => {
-      // Gỡ phiên bản đang phục vụ và đưa các FAQ phụ thuộc vào tài liệu này về bản nháp.
+      // Gỡ phiên bản đang phục vụ và chuyển các FAQ phụ thuộc vào tài liệu này sang hàng đợi rà soát.
       await db()
         .prepare(
           "UPDATE documents SET deleted_at=?,active_revision=NULL WHERE id=? AND deleted_at IS NULL",
         )
         .run(now(), path[2]);
-      await db()
-        .prepare(
-          "UPDATE faqs SET status='draft',updated_at=? WHERE source_chunk IN (SELECT id FROM chunks WHERE document_id=?)",
-        )
-        .run(now(), path[2]);
+      await syncFaqReviewQueue();
       await audit(user.id, "document.archived", path[2]);
     })();
     return { ok: true };

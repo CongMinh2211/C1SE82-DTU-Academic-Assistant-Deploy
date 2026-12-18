@@ -411,7 +411,7 @@ export const postResource = async (request: Request) => {
       }
       await db()
       .prepare(
-        "INSERT INTO faqs VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET question=excluded.question,answer=excluded.answer,topic=excluded.topic,source_chunk=excluded.source_chunk,status=excluded.status,updated_by=excluded.updated_by,updated_at=excluded.updated_at",
+        "INSERT INTO faqs(id,question,answer,topic,source_chunk,status,updated_by,updated_at,invalidation_reason,invalidated_at,invalidated_revision_id) VALUES (?,?,?,?,?,?,?,?,NULL,NULL,NULL) ON CONFLICT(id) DO UPDATE SET question=excluded.question,answer=excluded.answer,topic=excluded.topic,source_chunk=excluded.source_chunk,status=excluded.status,updated_by=excluded.updated_by,updated_at=excluded.updated_at,invalidation_reason=CASE WHEN excluded.status='published' THEN NULL ELSE faqs.invalidation_reason END,invalidated_at=CASE WHEN excluded.status='published' THEN NULL ELSE faqs.invalidated_at END,invalidated_revision_id=CASE WHEN excluded.status='published' THEN NULL ELSE faqs.invalidated_revision_id END",
       )
       .run(
         key,

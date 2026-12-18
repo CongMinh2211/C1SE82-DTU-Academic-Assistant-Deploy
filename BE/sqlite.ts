@@ -161,7 +161,8 @@ export function db() {
     CREATE TABLE IF NOT EXISTS faqs (
       id TEXT PRIMARY KEY, question TEXT NOT NULL, answer TEXT NOT NULL,
       topic TEXT NOT NULL, source_chunk TEXT REFERENCES chunks(id),
-      status TEXT NOT NULL DEFAULT 'draft', updated_by TEXT NOT NULL, updated_at TEXT NOT NULL
+      status TEXT NOT NULL DEFAULT 'draft', updated_by TEXT NOT NULL, updated_at TEXT NOT NULL,
+      invalidation_reason TEXT, invalidated_at TEXT, invalidated_revision_id TEXT
     );
     CREATE TABLE IF NOT EXISTS faq_proposals (
       id TEXT PRIMARY KEY, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL
@@ -192,6 +193,7 @@ export function db() {
   for (const [table, columns] of [
     ["feedback", ["expected_answer", "review_json"]],
     ["traces", ["quality_json"]],
+    ["faqs", ["invalidation_reason", "invalidated_at", "invalidated_revision_id"]],
   ] as const) {
     const existing = connection.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
     for (const column of columns) {

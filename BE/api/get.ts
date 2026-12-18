@@ -19,6 +19,7 @@ import { conversationDetail } from "@/server/chat";
 import { feedbackContext } from "@/server/feedback";
 import { historyPage, recentConversationSummaries } from "@/server/conversations";
 import { eligibleFaqs } from "@/server/rag/faq-answer";
+import { syncFaqReviewQueue } from "@/server/faq-review";
 import { pendingFaqProposals } from "@/server/faq-proposals";
 import { faqInsights } from "@/server/faq-insights";
 import { auditSources } from "@/server/queries/source-audit";
@@ -415,10 +416,23 @@ export const getResource = async (request: Request) => {
       }
       return mapped;
     }
-    if (path[1] === "faqs")
-      return await rows(
+    if (path[1] === "faqs") {
+      await syncFaqReviewQueue();
+      const items = await rows<{
+        invalidation_reason?: string | null;
+        invalidated_at?: string | null;
+        invalidated_revision_id?: string | null;
+        [key: string]: unknown;
+      }>(
         "SELECT f.*,CASE WHEN EXISTS (SELECT 1 FROM audit a WHERE a.entity_id=f.id AND a.action='faq.feedback_linked') THEN 1 ELSE 0 END from_feedback,r.title_snapshot source_title,c.page,c.revision_id source_revision,c.text source_quote,r.scope_snapshot source_scope,CASE WHEN d.active_revision=c.revision_id AND d.deleted_at IS NULL THEN 1 ELSE 0 END source_active FROM faqs f LEFT JOIN chunks c ON c.id=f.source_chunk LEFT JOIN revisions r ON r.id=c.revision_id LEFT JOIN documents d ON d.id=c.document_id ORDER BY f.updated_at DESC",
       );
+      return items.map((item) => ({
+        ...item,
+        invalidationReason: item.invalidation_reason ?? null,
+        invalidatedAt: item.invalidated_at ?? null,
+        invalidatedRevisionId: item.invalidated_revision_id ?? null,
+      }));
+    }
     if (path[1] === "users")
       return adminUsersPage(new URL(request.url).searchParams);
     if (path[1] === "audit" && new URL(request.url).searchParams.has("view"))

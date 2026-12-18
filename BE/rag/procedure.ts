@@ -1,5 +1,5 @@
 import { rows } from "../db";
-import { timeChatStage } from "./chat-timing";
+import { recordRetrievalDiagnostics, timeChatStage } from "./chat-timing";
 import { documentPages } from "./document-pages";
 import type { Turn } from "./dialogue";
 import { normalize } from "./parser";
@@ -147,6 +147,13 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
         matchedText: undefined,
       };
     });
+    recordRetrievalDiagnostics({
+      fetchedPages: [{
+        title: anchor.title,
+        pages: orderedChunks.map(chunk => chunk.page),
+        revisionId: anchor.revisionId,
+      }],
+    });
     const remaining = evidence.filter(item => item.revisionId !== anchor.revisionId);
     const companion = remaining.find(item => item.sourceTier === "official" && item.chunkId.startsWith("curated:"));
     return companion ? [...expanded.slice(0, 2), companion, ...expanded.slice(2), ...remaining.filter(item => item !== companion)] : [...expanded, ...remaining];
@@ -234,6 +241,13 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
     }];
   });
   const used = new Set(expanded.map(page => page.page));
+  recordRetrievalDiagnostics({
+    fetchedPages: [{
+      title: anchor.title,
+      pages: [...pages.map(page => page.page), ...expanded.map(page => page.page)],
+      revisionId: anchor.revisionId,
+    }],
+  });
   const remaining = evidence.filter(item => item.revisionId !== anchor.revisionId || !used.has(item.page));
   // Keep the companion before long trailing PDF pages can exhaust the model window.
   const companion = remaining.find(item => item.sourceTier === "official" && item.chunkId.startsWith("curated:"));
@@ -259,6 +273,15 @@ export async function adjacentQualificationEvidence(evidence: Evidence[]) {
     const existing = evidence.find(item => item.revisionId === anchor.revisionId && item.page === page.page);
     additions.push(existing ?? { ...anchor, id: `N${additions.length + 1}`, chunkId: chunk.id, page: page.page, pageEnd: page.page, text: page.text, section: "", matchedText: undefined });
   }
+  const fetchedByRev = new Map<string, { title: string; pages: number[]; revisionId: string }>();
+  for (const anchor of anchors) {
+    const revPages = pages.get(anchor.revisionId)?.map(item => item.page) ?? [];
+    if (!revPages.length) continue;
+    const entry = fetchedByRev.get(anchor.revisionId) ?? { title: anchor.title, pages: [], revisionId: anchor.revisionId };
+    entry.pages.push(...revPages);
+    fetchedByRev.set(anchor.revisionId, entry);
+  }
+  if (fetchedByRev.size) recordRetrievalDiagnostics({ fetchedPages: [...fetchedByRev.values()] });
   const result: Evidence[] = [], seen = new Set<string>();
   const add = (item: Evidence) => { if (!seen.has(item.id)) { seen.add(item.id); result.push(item); } };
   for (const item of evidence) {

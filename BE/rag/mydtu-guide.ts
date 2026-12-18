@@ -1,9 +1,10 @@
 import { isPreferredSource } from "./source-preference";
-import { currentlyUsable } from "./source-validity";
+import { currentlyUsable, sourceValidityAt, vietnamToday } from "./source-validity";
 // Mục đích file: Ánh xạ một số câu hỏi myDTU tới trang PDF đã đối chiếu và tạo trích dẫn tương ứng.
 import { row, rows } from "../db";
 import { normalize } from "./parser";
 import { isEnglish } from "./dialogue";
+import { recordRetrievalDiagnostics } from "./chat-timing";
 import type { Answer } from "./answer";
 import type { Evidence } from "./retrieve";
 
@@ -13,6 +14,13 @@ const registrationFigure = {
   page: 27,
   text: "Đăng ký Lớp — DANH SÁCH LỚP ĐÃ ĐĂNG KÝ THÀNH CÔNG",
 };
+
+export function knownFigureText(sha256: string | null | undefined, page: number): string | undefined {
+  if (!sha256) return undefined;
+  return page === registrationFigure.page && sha256.toLowerCase() === registrationFigure.sha256
+    ? registrationFigure.text
+    : undefined;
+}
 
 // Các trang được đối chiếu với PDF gốc, không gán trang nếu nguồn chưa xuất bản.
 export function guidePage(question: string) {
@@ -36,10 +44,10 @@ export function guidePage(question: string) {
   }
   // Ba thao tác này thường được gọi tên trực tiếp, không nhất thiết kèm tên myDTU.
   const how =
-    /\b(?:cach|huong dan|the nao|lam sao|o dau|nhu the nao|lam gi|sao|truy cap|menu nao|muc nao|coi)\b/.test(
+    /\b(?:cach|huong dan|the nao|lam sao|o dau|nhu the nao|lam gi|sao|truy cap|menu nao|muc nao|coi|mydtu|my dtu)\b/.test(
       q,
     ) ||
-    /^(?:khai bao ngoai tru|dang ky ngoai tru|danh gia giang vien|khao sat giang vien|danh gia ren luyen|cham ren luyen)[?.! ]*$/.test(
+    /^(?:khai bao ngoai tru|dang ky ngoai tru|danh gia giang vien|khao sat giang vien|danh gia ren luyen|cham ren luyen)(?:\s+(?:nam(?: hoc)?\s+)?20\d{2}(?:\s*[-–/]\s*20\d{2})?)?[?.! ]*$/.test(
       q.trim(),
     );
   if (how && /\b(?:khai bao ngoai tru|dang ky ngoai tru)\b/.test(q))
@@ -96,6 +104,104 @@ export function guidePage(question: string) {
   return null;
 }
 
+export function isMydtuGuideTitle(title?: string | null, scopeKey?: string | null): boolean {
+  if (scopeKey === "mydtu-guide") return true;
+  const norm = normalize(title || "");
+  return /\bmydtu\b/.test(norm) && /\bhuong dan\b/.test(norm);
+}
+
+const STEP_OPERATION_PHRASES: Record<string, string[]> = {
+  "khai báo ngoại trú": ["khai bao ngoai tru", "dang ky ngoai tru", "ngoai tru"],
+  "off-campus residence declaration": ["khai bao ngoai tru", "dang ky ngoai tru", "ngoai tru"],
+  "đánh giá giảng viên": ["danh gia giang vien", "khao sat giang vien"],
+  "lecturer evaluation": ["danh gia giang vien", "khao sat giang vien"],
+  "đánh giá rèn luyện": ["danh gia ren luyen", "diem ren luyen", "cham ren luyen"],
+  "conduct assessment": ["danh gia ren luyen", "diem ren luyen", "cham ren luyen"],
+  "đăng ký môn học": ["dang ky mon hoc", "dang ky hoc phan", "dang ky lop"],
+  "course registration": ["dang ky mon hoc", "dang ky hoc phan", "dang ky lop"],
+  "xem lịch học": ["lich hoc", "thoi khoa bieu"],
+  "class schedule": ["lich hoc", "thoi khoa bieu"],
+  "xem bảng điểm": ["bang diem", "xem diem"],
+  "grades": ["bang diem", "xem diem"],
+  "xem học phí": ["hoa don hoc phi", "lich su thanh toan", "xem hoc phi"],
+  "tuition": ["hoa don hoc phi", "lich su thanh toan", "xem hoc phi"],
+  "thông tin cá nhân": ["thong tin ca nhan", "ho so ca nhan"],
+  "personal information": ["thong tin ca nhan", "ho so ca nhan"],
+};
+
+function operationPhrasesForGuide(question: string, stepLabel?: string): string[] {
+  const fromLabel = stepLabel ? STEP_OPERATION_PHRASES[stepLabel] : undefined;
+  if (fromLabel) return fromLabel;
+  const detected = guidePage(question)?.label;
+  if (detected && STEP_OPERATION_PHRASES[detected]) return STEP_OPERATION_PHRASES[detected];
+  const stop = new Set(["mydtu", "dtu", "huong", "dan", "sinh", "vien", "nam", "hoc", "ky", "ki", "tren", "trong", "cua", "cho", "lam", "sao", "nhu", "the", "nao", "o", "dau", "can", "muon", "xem", "cach", "muc", "menu"]);
+  const tokens = (normalize(question).match(/[a-z]{3,}/g) ?? []).filter((t) => !stop.has(t));
+  return [...new Set(tokens)].slice(0, 5);
+}
+
+export async function hasNewerMydtuGuideForStep(
+  question: string,
+  olderRevisionId: string,
+  stepLabel?: string,
+  scopeKey?: string | null,
+  olderIssuedOn?: string | null,
+): Promise<boolean> {
+  const phrases = operationPhrasesForGuide(question, stepLabel);
+  const newerGuides = await rows<{
+    revision_id: string;
+    issued_on?: string | null;
+    effective_from?: string | null;
+    effective_until?: string | null;
+    scope_key?: string | null;
+  }>(
+    `SELECT r.id revision_id,r.issued_on,r.effective_from,r.effective_until,r.scope_key
+     FROM revisions r JOIN documents d ON d.active_revision=r.id AND r.document_id=d.id
+     WHERE d.deleted_at IS NULL AND r.status='published' AND r.id<>?
+       AND ((? IS NOT NULL AND r.scope_key=?) OR LOWER(r.title_snapshot) LIKE '%mydtu%')`,
+    olderRevisionId,
+    scopeKey ?? null,
+    scopeKey ?? null,
+  );
+  const usableNewerIds = newerGuides
+    .filter((rev) => currentlyUsable(rev) && (!olderIssuedOn || !rev.issued_on || rev.issued_on > olderIssuedOn))
+    .map((rev) => rev.revision_id);
+  if (usableNewerIds.length) {
+    if (!phrases.length) return true;
+    const newerChunks = await rows<{ section: string; text: string; search_text: string }>(
+      `SELECT section,text,search_text FROM chunks WHERE revision_id IN (${usableNewerIds.map(() => "?").join(",")})`,
+      ...usableNewerIds,
+    );
+    if (newerChunks.some((chunk) => {
+      const text = normalize(`${chunk.section} ${chunk.text} ${chunk.search_text}`);
+      return phrases.some((phrase) => text.includes(phrase));
+    })) {
+      return true;
+    }
+  }
+  if (!phrases.length) return false;
+  const conflictCandidates = await rows<{
+    text: string;
+    section: string;
+    issued_on?: string | null;
+    effective_from?: string | null;
+    effective_until?: string | null;
+    scope_key?: string | null;
+  }>(
+    `SELECT c.section,c.text,r.issued_on,r.effective_from,r.effective_until,r.scope_key
+     FROM chunks c JOIN revisions r ON r.id=c.revision_id JOIN documents d ON d.active_revision=r.id AND r.document_id=d.id
+     WHERE d.deleted_at IS NULL AND r.status='published' AND r.id<>?
+       AND LOWER(c.search_text) LIKE '%mydtu%'`,
+    olderRevisionId,
+  );
+  return conflictCandidates.some((chunk) => {
+    if (!currentlyUsable(chunk)) return false;
+    if (olderIssuedOn && chunk.issued_on && chunk.issued_on <= olderIssuedOn) return false;
+    const norm = normalize(`${chunk.section} ${chunk.text}`);
+    return phrases.some((phrase) => norm.includes(phrase)) &&
+      /\b(?:khong con ap dung|ngung su dung|ngung ap dung|khong con su dung|da thay the|chuyen sang cong|thay the huong dan|huy bo chuc nang)\b/.test(norm);
+  });
+}
+
 export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> {
   const target = guidePage(question);
   if (!target) return [];
@@ -124,8 +230,18 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
     "Hướng dẫn sử dụng myDTU cho sinh viên - 2021",
     target.page,
   );
-  if (!source || !currentlyUsable(source)) return [];
-  if (!explicitlyHistorical && source.scope_key && source.issued_on && source.effective_from && source.effective_until && !(await isPreferredSource(source, question))) return [];
+  if (!source) return [];
+  const validityState = sourceValidityAt(
+    { issuedOn: source.issued_on, effectiveFrom: source.effective_from, effectiveUntil: source.effective_until, scopeKey: source.scope_key },
+    vietnamToday(),
+  );
+  if (validityState === "future") return [];
+  const supersededCheckNeeded =
+    validityState === "expired" ||
+    (!explicitlyHistorical && Boolean(source.scope_key) && Boolean(source.issued_on) && Boolean(source.effective_from) && Boolean(source.effective_until) && !(await isPreferredSource(source, question)));
+  if (supersededCheckNeeded && (await hasNewerMydtuGuideForStep(question, source.revision_id, target.label, source.scope_key, source.issued_on))) {
+    return [];
+  }
   const results: Evidence[] = [{
     id: "M1",
     chunkId: source.id,
@@ -154,8 +270,7 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
     for (const next of pages) {
       if (seenPages.has(next.page)) continue;
       seenPages.add(next.page);
-      const figureText = next.page === registrationFigure.page && next.sha256.toLowerCase() === registrationFigure.sha256
-        ? registrationFigure.text : undefined;
+      const figureText = knownFigureText(next.sha256, next.page);
       results.push({
         id: `M${next.page}`,
         chunkId: next.id,
@@ -178,6 +293,13 @@ export async function mydtuGuideEvidence(question: string): Promise<Evidence[]> 
       });
     }
   }
+  recordRetrievalDiagnostics({
+    fetchedPages: [{
+      title: source.title,
+      pages: results.map(item => item.page),
+      revisionId: source.revision_id,
+    }],
+  });
   return results;
 }
 
@@ -209,8 +331,18 @@ export async function mydtuGuideAnswer(
     "Hướng dẫn sử dụng myDTU cho sinh viên - 2021",
     target.page,
   );
-  if (!source || !currentlyUsable(source)) return null;
-  if (!explicitlyHistorical && source.scope_key && !(await isPreferredSource(source, question))) return null;
+  if (!source) return null;
+  const validityState = sourceValidityAt(
+    { issuedOn: source.issued_on, effectiveFrom: source.effective_from, effectiveUntil: source.effective_until, scopeKey: source.scope_key },
+    vietnamToday(),
+  );
+  if (validityState === "future") return null;
+  if (
+    (validityState === "expired" || (!explicitlyHistorical && Boolean(source.scope_key) && !(await isPreferredSource(source, question)))) &&
+    (await hasNewerMydtuGuideForStep(question, source.revision_id, target.label, source.scope_key, source.issued_on))
+  ) {
+    return null;
+  }
   // Tạo trích dẫn để giao diện mở đúng trang tài liệu gốc.
   const refs = [
     {

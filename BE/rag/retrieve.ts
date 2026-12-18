@@ -11,6 +11,8 @@ import { QueryVectorCache } from "./query-vector-cache";
 import { vectors, vectorIndex } from "./vectors";
 import { documentPages } from "./document-pages";
 import { recordRetrievalDiagnostics, timeChatStage } from "./chat-timing";
+import { guidePage, hasNewerMydtuGuideForStep, isMydtuGuideTitle } from "./mydtu-guide";
+import { extractSemesters, matchesExplicitDocumentScope } from "./source-scope";
 export type Evidence = {
   id: string;
   chunkId: string;
@@ -39,6 +41,7 @@ export type Evidence = {
   effectiveUntil?: string | null;
   scopeKey?: string | null;
   tableContext?: boolean;
+  continuationDir?: "backward" | "forward";
 };
 
 function normalizeText(text: string) {
@@ -125,7 +128,43 @@ export function matchesCapstone(question: string, title: string, passage = "") {
 }
 
 const queryVectors = new QueryVectorCache();
-const retrievalCache = new EvidenceCache<Evidence[]>();
+const retrievalCache = new EvidenceCache<{
+  results: Evidence[];
+  fetchedPages: { title: string; pages: number[]; revisionId?: string }[];
+  availableScopes: string[];
+}>();
+
+function collectFetchedPages(
+  items: { title: string; revisionId?: string; page: number; pageEnd?: number }[],
+  into = new Map<string, { title: string; pages: Set<number>; revisionId?: string }>(),
+) {
+  for (const item of items) {
+    const key = item.revisionId || item.title;
+    if (!key) continue;
+    const entry = into.get(key) ?? {
+      title: item.title,
+      pages: new Set<number>(),
+      ...(item.revisionId ? { revisionId: item.revisionId } : {}),
+    };
+    const start = Math.max(1, Math.trunc(item.page || 1));
+    const end = Math.max(start, Math.min(start + 20, Math.trunc(item.pageEnd || start)));
+    for (let p = start; p <= end; p++) entry.pages.add(p);
+    into.set(key, entry);
+  }
+  return into;
+}
+
+function serializeFetchedPages(
+  map: Map<string, { title: string; pages: Set<number>; revisionId?: string }>,
+): { title: string; pages: number[]; revisionId?: string }[] {
+  return [...map.values()]
+    .map((entry) => ({
+      title: entry.title,
+      pages: [...entry.pages].sort((a, b) => a - b),
+      ...(entry.revisionId ? { revisionId: entry.revisionId } : {}),
+    }))
+    .filter((entry) => entry.pages.length > 0);
+}
 type ChunkRow = {
   id: string;
   document_id: string;
@@ -366,7 +405,11 @@ export async function exactTuitionEvidence(
 ): Promise<Evidence[]> {
   const codes = questionMajorCodes(question);
   if (!codes.length) return [];
-  return tuitionEvidence(await exactTuitionRows(codes), question);
+  const results = tuitionEvidence(await exactTuitionRows(codes), question);
+  if (results.length) {
+    recordRetrievalDiagnostics({ fetchedPages: serializeFetchedPages(collectFetchedPages(results)) });
+  }
+  return results;
 }
 
 function exactTuitionRows(codes: string[]) {
@@ -388,7 +431,11 @@ export async function tuitionCatalogueEvidence(period: string, cohort?: string, 
     "%đơn vị%",
     includeAllRows ? 1 : 0,
   );
-  return tuitionEvidence(records, `Học phí năm học ${period}`);
+  const results = tuitionEvidence(records, `Học phí năm học ${period}`);
+  if (results.length) {
+    recordRetrievalDiagnostics({ fetchedPages: serializeFetchedPages(collectFetchedPages(results)) });
+  }
+  return results;
 }
 
 function tuitionEvidence(records: ChunkRow[], question: string): Evidence[] {
@@ -469,14 +516,18 @@ export function exactExamEvidence(question: string, exam: NonNullable<ReturnType
     const compact = exam.course.replace(" ", "");
     const records = await rows<ChunkRow>(
       select + " AND (UPPER(c.text) LIKE ? OR UPPER(c.text) LIKE ?)", "%" + exam.course + "%", "%" + compact + "%");
-    return records.filter(c => usable(c, question) && c.source_url && sourceAssessment(c.source_url).tier === "official" &&
+    const results: Evidence[] = records.filter(c => usable(c, question) && c.source_url && sourceAssessment(c.source_url).tier === "official" &&
       /\b(?:lich thi|danh sach thi|exam schedule)\b/.test(normalize(c.title)) &&
       !/\b(?:du kien|ban nhap)\b/.test(normalize(c.title)) && matchesExamRow(c.text, exam)).map((c, index) => ({
       id: "E" + (index + 1), chunkId: c.id, documentId: c.document_id,
       revisionId: c.revision_id, title: c.title, version: c.version,
       page: c.page, pageEnd: c.page_end, section: c.section,
-      text: c.text, scope: c.scope, score: 1, ...validity(c), url: c.source_url!, sourceTier: "official",
+      text: c.text, scope: c.scope, score: 1, ...validity(c), url: c.source_url!, sourceTier: "official" as const,
     }));
+    if (results.length) {
+      recordRetrievalDiagnostics({ fetchedPages: serializeFetchedPages(collectFetchedPages(results)) });
+    }
+    return results;
   });
 }
 
@@ -515,6 +566,13 @@ export function scoreTitleMatch(question: string, title: string): number {
     // Không ưu tiên tài liệu ghi rõ đợt tháng/năm khác với đợt người dùng hỏi (VD: hỏi tháng 9/2026 không boost tháng 12/2026).
     if (!monthYearMatch) return 0;
   }
+  const qSemesters = extractSemesters(qNorm);
+  const tSemesters = extractSemesters(tNorm);
+  let semesterMatch = false;
+  if (qSemesters.length > 0 && tSemesters.length > 0) {
+    semesterMatch = tSemesters.some((s) => qSemesters.includes(s));
+    if (!semesterMatch) return 0;
+  }
   // Khớp chính xác tên đơn vị trong các tài liệu danh bạ nhân sự (VD: "Tra cứu nhân sự – Khoa Y", "Khoa Dược", "Trường Kinh tế & Kinh doanh"),
   // tránh bị rơi từ ngắn 1 ký tự ("y") hoặc stopword ("duoc") hay khác biệt "&" vs "và".
   const unitDirMatch = tNorm.match(/^(?:tra cuu nhan su|danh sach giang vien[^-–:]*|danh ba giang vien|faculty directory)\s*[-–:]\s*(.+)$/);
@@ -539,7 +597,7 @@ export function scoreTitleMatch(question: string, title: string): number {
     tNorm.split(/[^a-z0-9]+/).filter((token) => (token.length >= 3 || /^k\d{2}$/.test(token)) && !titleStopWords.has(token)),
   )];
   if (!qExpandedTokens.size || !tTokens.length) return 0;
-  let anchorHits = monthYearMatch ? 2 : 0;
+  let anchorHits = (monthYearMatch ? 2 : 0) + (semesterMatch ? 1 : 0);
   let directHits = 0;
   let expandedHits = 0;
   for (const token of tTokens) {
@@ -551,7 +609,7 @@ export function scoreTitleMatch(question: string, title: string): number {
       if (anchorTitleTerms.has(token)) anchorHits++;
     }
   }
-  let phraseBonus = monthYearMatch ? 0.055 : 0;
+  let phraseBonus = (monthYearMatch ? 0.055 : 0) + (semesterMatch ? 0.025 : 0);
   for (const phrase of [
     "dang ky", "tai khoan", "su dung", "ngoai tru", "khao sat", "thu vien", "hoc bong",
     "ren luyen", "nghia vu quan su", "tam hoan", "bao hiem", "nop bai",
@@ -599,24 +657,52 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   const hasExplicitYear = /\b20\d{2}\b/.test(question);
   const expiredNamedIds = new Set<string>();
   const filteredReasons: Record<string, number> = {};
-  const activeRows = allActiveRows.filter((r) => {
+  const mismatchedScopeTitles = new Set<string>();
+  const mydtuStep = guidePage(question);
+  const asksMydtuGuide = Boolean(mydtuStep) || /\b(?:mydtu|my dtu|khai bao ngoai tru|dang ky ngoai tru|danh gia giang vien|khao sat giang vien|danh gia ren luyen|diem ren luyen|cham ren luyen)\b/.test(normalize(question));
+  const topicBaseQuestion = question
+    .replace(/\b20\d{2}\s*[-–/]\s*20\d{2}\b|\b20\d{2}\b/g, " ")
+    .replace(/\b(?:học\s*k[ỳì]|hoc\s*k[yi]|hk|(?<!đăng\s+|dang\s+|chữ\s+|chu\s+)k[ỳìyi])\s*[-.:]?\s*(?:i{1,3}|[123])\b/giu, " ");
+  const activeRows: typeof allActiveRows = [];
+  for (const r of allActiveRows) {
     if (!r.has_chunks) {
       filteredReasons.published_without_chunks = (filteredReasons.published_without_chunks ?? 0) + 1;
-      return false;
+      continue;
     }
-    if (usable(r, question)) return true;
+    if (usable(r, question)) {
+      activeRows.push(r);
+      continue;
+    }
+    const validityState = sourceValidityAt(validity(r), todayDate);
+    const titleScore = Math.max(scoreTitleMatch(question, r.document_title), scoreTitleMatch(question, r.revision_title));
+    const isMydtu = isMydtuGuideTitle(r.revision_title || r.document_title, r.scope_key);
+    // Hướng dẫn myDTU bản cũ đã xuất bản vẫn dùng được kèm lưu ý giao diện khi chưa có bản mới hơn phủ cùng thao tác.
+    let supersededMydtuGuide = false;
+    if (validityState === "expired" && isMydtu && (asksMydtuGuide || titleScore >= 0.02)) {
+      const hasNewer = await hasNewerMydtuGuideForStep(question, r.active_revision, mydtuStep?.label, r.scope_key, r.issued_on);
+      if (!hasNewer) {
+        expiredNamedIds.add(r.active_revision);
+        activeRows.push(r);
+        continue;
+      }
+      supersededMydtuGuide = !/\b2021\b/.test(normalize(question));
+    }
     // Khi sinh viên hỏi đích danh một tài liệu cũ đã hết hạn (và không nêu năm khác mâu thuẫn),
     // vẫn cho phép tra cứu kèm nhãn cảnh báo lịch sử thay vì ẩn hoàn toàn nguồn đó.
-    if (!hasExplicitYear && sourceValidityAt(validity(r), todayDate) === "expired") {
-      const titleScore = Math.max(scoreTitleMatch(question, r.document_title), scoreTitleMatch(question, r.revision_title));
-      if (titleScore >= 0.04) {
-        expiredNamedIds.add(r.active_revision);
-        return true;
-      }
+    if (!supersededMydtuGuide && !hasExplicitYear && validityState === "expired" && titleScore >= 0.04) {
+      expiredNamedIds.add(r.active_revision);
+      activeRows.push(r);
+      continue;
+    }
+    const baseScore = Math.max(
+      scoreTitleMatch(topicBaseQuestion, r.document_title),
+      scoreTitleMatch(topicBaseQuestion, r.revision_title),
+    );
+    if (baseScore >= 0.03) {
+      mismatchedScopeTitles.add(r.revision_title || r.document_title);
     }
     filteredReasons.unusable_validity = (filteredReasons.unusable_validity ?? 0) + 1;
-    return false;
-  });
+  }
   // Kiểm tra tên tài liệu chưa xuất bản / đang chờ duyệt để ghi chẩn đoán cho quản trị (tuyệt đối không lộ nội dung).
   const pendingRows = await timeChatStage("search", "pending_titles_sql", () => rows<{
     document_title: string; revision_title: string; status: string;
@@ -640,12 +726,13 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       queryCount: 1,
       filteredReasons,
       unpublishedMatches,
+      ...(mismatchedScopeTitles.size ? { availableScopes: [...mismatchedScopeTitles].slice(0, 10) } : {}),
     });
     return [];
   }
   // Kiểm tra trạng thái nguồn mỗi lượt; khóa đổi ngay khi duyệt, gỡ hay sửa ngày/phạm vi.
   const fingerprint = activeRows.map(r => [r.active_revision,r.document_title,r.revision_title,r.issued_on,r.effective_from,r.effective_until,r.scope_key,r.scope_snapshot,r.source_url,r.version]).sort((a,b) => String(a[0]).localeCompare(String(b[0])));
-  const results = await retrievalCache.get(question.trim().replace(/\s+/g, " "), [mode, universityDate(), fingerprint], async () => {
+  const { results, fetchedPages, availableScopes } = await retrievalCache.get(question.trim().replace(/\s+/g, " "), [mode, universityDate(), fingerprint], async () => {
   // Mở rộng cách diễn đạt và tách khóa/mã ngành nhằm hỗ trợ cả từ khóa lẫn ngữ nghĩa.
   const query = expand(question),
     cohorts = questionCohorts(question),
@@ -779,20 +866,21 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     if (!c) continue;
     const isExpiredHistorical = expiredNamedIds.has(c.revision_id);
     if (!usable(c, question) && !isExpiredHistorical) { bumpFiltered("unusable_validity"); continue; }
-    if (!matchesEducationLevel(question, c.title)) { bumpFiltered("education_level"); continue; }
-    if (!matchesCapstone(question, c.title, c.text)) { bumpFiltered("capstone_mismatch"); continue; }
+    if (!matchesEducationLevel(question, c.title)) { bumpFiltered("education_level"); mismatchedScopeTitles.add(c.title); continue; }
+    if (!matchesCapstone(question, c.title, c.text)) { bumpFiltered("capstone_mismatch"); mismatchedScopeTitles.add(c.title); continue; }
     const namedSource = namedRevisions.has(c.revision_id);
     const titleBoost = titleBoostByRevision.get(c.revision_id) ?? 0;
     const namedPage = namedSource && c.page <= requestedPage && c.page_end >= requestedPage;
+    const titleCohorts = questionCohorts(c.title);
     if (
       tuitionQuestion(question) &&
       cohorts.length &&
       /hoc phi/.test(normalize(c.title)) &&
-      !cohorts.some((cohort) =>
-        new RegExp(`\\bk${cohort}\\b`).test(normalize(c.title)),
-      )
+      titleCohorts.length > 0 &&
+      !titleCohorts.some((cohort) => cohorts.includes(cohort))
     ) {
       bumpFiltered("tuition_cohort_mismatch");
+      mismatchedScopeTitles.add(c.title);
       continue;
     }
     // Tính từ trùng trên cả tiêu đề, đề mục và nội dung đoạn để câu ngắn như "bật mic Zoom" không bị loại oan.
@@ -836,7 +924,9 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       text: c.text,
       scope: c.scope
         + (isExpiredHistorical
-          ? " [Tài liệu đã hết hạn hiệu lực theo ngày ghi nhận; chỉ dùng để tham khảo lịch sử hoặc đối chiếu.]"
+          ? (isMydtuGuideTitle(c.title, c.scope_key)
+            ? " [Hướng dẫn myDTU bản cũ; chưa có hướng dẫn mới hơn cho thao tác này, giao diện hiện tại có thể đã thay đổi.]"
+            : " [Tài liệu đã hết hạn hiệu lực theo ngày ghi nhận; chỉ dùng để tham khảo lịch sử hoặc đối chiếu.]")
           : c.effective_from && c.effective_until
             ? ""
             : " [Chưa xác minh đầy đủ thời hạn hiệu lực; không khẳng định đang có hiệu lực.]"),
@@ -990,6 +1080,11 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       last: articleByAnchor(item) ? item.pageEnd + 3 : item.pageEnd,
     })),
   ));
+  const fetchedMap = collectFetchedPages(chosen);
+  for (const [revId, revPages] of parents) {
+    const title = chosen.find((item) => item.revisionId === revId)?.title ?? "";
+    collectFetchedPages(revPages.map((p) => ({ title, revisionId: revId, page: p.page, pageEnd: p.page })), fetchedMap);
+  }
   const top = chosen[0];
   const isTuitionPolicyOrNotice = /\b(?:nop|dong|chuyen khoan|so tai khoan|mien giam|hoan tra|hoa don|quyet dinh \d+|thong bao)\b/.test(normalizeText(question));
   const dominantAnchor = !(tuitionQuestion(question) && !isTuitionPolicyOrNotice) && !requestedPage && !article && namedFacets.length <= 1
@@ -1008,6 +1103,10 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       `${select} AND c.revision_id=? ORDER BY c.page, c.rowid LIMIT 250`,
       dominantRevision,
     ));
+    collectFetchedPages(
+      docChunks.map((c) => ({ title: c.title, revisionId: c.revision_id, page: c.page, pageEnd: c.page_end })),
+      fetchedMap,
+    );
     const titleNorm = normalizeText(dominantAnchor.title);
     const bodyOnlyTerms = directTerms.filter((t) => !titleNorm.includes(t) && t.length >= 3);
     const narrowRowMatches = bodyOnlyTerms.length && isTableExcerpt(dominantAnchor.text)
@@ -1196,14 +1295,20 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         const dedupDirect = directDominant.filter((c) => !seenPrimary.has(`${c.revisionId}:${c.page}:${c.section}`));
         const seenAll = new Set([...seenPrimary, ...dedupDirect.map((c) => `${c.revisionId}:${c.page}:${c.section}`)]);
         const dedupRest = restSampled.filter((c) => !seenAll.has(`${c.revisionId}:${c.page}:${c.section}`));
-        return [...primarySampled, ...priorityOthers, ...dedupDirect, ...dedupRest, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+        const finalResults = [...primarySampled, ...priorityOthers, ...dedupDirect, ...dedupRest, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+        collectFetchedPages(finalResults, fetchedMap);
+        const scopes = [...new Set([...mismatchedScopeTitles, ...finalResults.filter((item) => !matchesExplicitDocumentScope(question, item.title)).map((item) => item.title)])].slice(0, 10);
+        return { results: finalResults, fetchedPages: serializeFetchedPages(fetchedMap), availableScopes: scopes };
       }
       const seenSampleKeys = new Set(directDominant.map((c) => `${c.revisionId}:${c.page}:${c.section}`));
       const dedupSampled = sampled.filter((c) => !seenSampleKeys.has(`${c.revisionId}:${c.page}:${c.section}`));
-      return [...directDominant, ...priorityOthers, ...dedupSampled, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+      const finalResults = [...directDominant, ...priorityOthers, ...dedupSampled, ...remainingOthers].map((c, i) => ({ ...c, id: `S${i + 1}` }));
+      collectFetchedPages(finalResults, fetchedMap);
+      const scopes = [...new Set([...mismatchedScopeTitles, ...finalResults.filter((item) => !matchesExplicitDocumentScope(question, item.title)).map((item) => item.title)])].slice(0, 10);
+      return { results: finalResults, fetchedPages: serializeFetchedPages(fetchedMap), availableScopes: scopes };
     }
   }
-  const joinedTable = top && isTableExcerpt(top.text) && !tuitionQuestion(question) && !requestedPage
+  const joinedTable = top && isTableExcerpt(top.text) && (!tuitionQuestion(question) || isTuitionPolicyOrNotice) && !requestedPage
     ? withAdjacentTableRows(top, (await timeChatStage("search", "adjacent_table_rows", () => rows<
         { id: string; revision_id: string; page: number; page_end: number; section: string; text: string }
       >(
@@ -1215,12 +1320,16 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       ))).map(c => ({ ...c, chunkId: c.id, revisionId: c.revision_id, pageEnd: c.page_end })), { allowSectionTransitions: true, maxPageSpan: 4, maxChars: 14000 })
     : [];
   const evidence = withPageContext(chosen, parents, articleByAnchor);
-  return [...joinedTable, ...evidence.filter(c => !joinedTable.some(joined =>
+  const finalResults = [...joinedTable, ...evidence.filter(c => !joinedTable.some(joined =>
     c.revisionId === joined.revisionId && c.page === joined.page && isTableExcerpt(c.text)
     && (joined.page > 1 || normalizeText(c.section) === normalizeText(joined.section) || joined.text.includes(c.text.slice(0, 80)))))].map((c, i) => ({
     ...c,
     id: `S${i + 1}`,
   }));
+  collectFetchedPages(joinedTable, fetchedMap);
+  collectFetchedPages(finalResults, fetchedMap);
+  const scopes = [...new Set([...mismatchedScopeTitles, ...finalResults.filter((item) => !matchesExplicitDocumentScope(question, item.title)).map((item) => item.title)])].slice(0, 10);
+  return { results: finalResults, fetchedPages: serializeFetchedPages(fetchedMap), availableScopes: scopes };
   });
   recordRetrievalDiagnostics({
     queryCount: 1,
@@ -1232,8 +1341,10 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       score: Math.round(item.score * 10000) / 10000,
       ...(item.namedDocument ? { named: true } : {}),
     })),
+    fetchedPages,
     filteredReasons,
     unpublishedMatches,
+    ...(availableScopes.length ? { availableScopes } : {}),
   });
   return results;
 }

@@ -98,6 +98,7 @@ export const dateText = (date: string) => {
 export const statusLabels: Record<string, string> = {
   published: "Đã xuất bản",
   ready: "Cần rà soát",
+  needs_review: "Cần rà soát",
   queued: "Đang chờ",
   running: "Đang xử lý",
   done: "Hoàn tất",

@@ -49,7 +49,7 @@ for (const definition of definitions) {
   if (!source) continue;
   const key = id();
   await db()
-    .prepare("INSERT INTO faqs VALUES (?,?,?,?,?,?,?,?)")
+    .prepare("INSERT INTO faqs(id,question,answer,topic,source_chunk,status,updated_by,updated_at,invalidation_reason,invalidated_at,invalidated_revision_id) VALUES (?,?,?,?,?,?,?,?,NULL,NULL,NULL)")
     .run(
       key,
       definition.question,

@@ -24,6 +24,13 @@ import {
 
 type FaqInsights = { days:number; truncated:boolean; items: { id:string; question:string; topic:string; status:"published"|"pending"; conversations:number; previousConversations:number; variants:{ phrase:string; conversations:number }[] }[] };
 
+const invalidationReasonLabels: Record<string, string> = {
+  revision_changed: "Tài liệu nguồn đã có phiên bản mới",
+  source_expired: "Tài liệu nguồn đã hết hiệu lực",
+  cohort_mismatch: "Khóa học của FAQ không khớp tài liệu nguồn",
+  source_archived: "Tài liệu nguồn đã bị lưu trữ",
+};
+
 export function FaqManagement() {
   // Lấy FAQ quản trị và giữ bộ lọc tìm kiếm, chủ đề, trạng thái, trang hiện tại.
   const r = useResource<FaqRecord[]>("admin/faqs"),
@@ -188,6 +195,7 @@ export function FaqManagement() {
           >
             <option value="">Tất cả trạng thái</option>
             <option value="published">Đã xuất bản</option>
+            <option value="needs_review">Cần rà soát</option>
             <option value="draft">Bản nháp</option>
           </Select>
         </div>
@@ -220,6 +228,12 @@ export function FaqManagement() {
                     <td>{dateText(f.updated_at)}</td>
                     <td>
                       <Status value={f.status} />
+                      {f.status === "needs_review" && (
+                        <small className="form-error">
+                          {invalidationReasonLabels[f.invalidationReason ?? ""] || "Cần rà soát lại nguồn trước khi xuất bản."}
+                          {f.invalidatedAt ? ` · ${dateText(f.invalidatedAt)}` : ""}
+                        </small>
+                      )}
                       {f.status === "published" && !f.source_active && (
                         <small className="form-error">
                           Nguồn không còn phục vụ; FAQ đang ẩn với sinh viên.

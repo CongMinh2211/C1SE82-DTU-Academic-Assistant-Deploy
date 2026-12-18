@@ -161,3 +161,6 @@ CREATE INDEX IF NOT EXISTS feedback_email_due ON feedback_email_queue(status,nex
 ALTER TABLE feedback ADD COLUMN IF NOT EXISTS expected_answer TEXT;
 ALTER TABLE feedback ADD COLUMN IF NOT EXISTS review_json TEXT;
 ALTER TABLE traces ADD COLUMN IF NOT EXISTS quality_json TEXT;
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS invalidation_reason TEXT;
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS invalidated_at TEXT;
+ALTER TABLE faqs ADD COLUMN IF NOT EXISTS invalidated_revision_id TEXT;
