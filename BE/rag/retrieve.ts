@@ -269,7 +269,7 @@ export function expand(question: string) {
     [/\b(?:mail truong|email truong|mail sv|mail sinh vien|dtu\.edu\.vn)\b/g, "email"],
     [/\b(?:nvqs|nghia vu quan su|hoan nghia vu)\b/g, "tam hoan nghia vu quan su giay xac nhan"],
     [/\b(?:het khoa|qua khoa|tra no)\b/g, "het khoa"],
-    [/\b(?:nop bai|bai tap|assignment)\b/g, "nop bai tap assignments gui bai dinh kem tep bai lam sakai"],
+    [/\b(?:nop bai|bai tap|assignment)\b/g, "nop bai tap lam bai tap tu luan thu muc drop box dropbox assignments gui bai dinh kem tep bai lam sakai"],
     [/\b(?:dkhp|dang ky mon)\b/g, "dang ky hoc phan"],
     [/\b(?:sakai|lms|e-?learning)\b/g, "sakai lms"],
     [/\b(?:mydtu|cong thong tin)\b/g, "mydtu"],
@@ -1036,7 +1036,27 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     const candidate = sorted.find(item => item.revisionId === revision);
     return candidate ? [candidate] : [];
   });
-  const chosen = [...new Map([...facets, ...namedAnchors, ...sorted].map(item => [item.chunkId, item])).values()].slice(0, 10);
+  const dedupCandidates = [...new Map([...facets, ...namedAnchors, ...sorted].map(item => [item.chunkId, item])).values()];
+  const distinctCandidateRevs = new Set(dedupCandidates.map(item => item.revisionId)).size;
+  const chosen: Evidence[] = [];
+  if (distinctCandidateRevs >= 2 && !requestedPage && !article) {
+    const revCounts = new Map<string, number>();
+    const chosenSet = new Set<string>();
+    for (const item of dedupCandidates) {
+      if (chosen.length >= 10) break;
+      const count = revCounts.get(item.revisionId) ?? 0;
+      if (count >= 6) continue;
+      revCounts.set(item.revisionId, count + 1);
+      chosenSet.add(item.chunkId);
+      chosen.push(item);
+    }
+    for (const item of dedupCandidates) {
+      if (chosen.length >= 10) break;
+      if (!chosenSet.has(item.chunkId)) chosen.push(item);
+    }
+  } else {
+    chosen.push(...dedupCandidates.slice(0, 10));
+  }
   // Bổ sung đoạn liền kề khi quy trình/điều khoản vắt qua trang, kể cả tài liệu hướng dẫn không gắn tên đề mục (section='').
   const sectionedAnchors = chosen.filter((item) => item.section && !isTableExcerpt(item.text));
   const plainGuideAnchors = chosen.filter((item) => !item.section && !isTableExcerpt(item.text)).slice(0, 2);
@@ -1224,7 +1244,14 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
         "chuyen nganh",
         "chuyen chuong trinh",
         "chuyen truong",
+        "chuyen co so",
+        "don chuyen nganh",
+        "don chuyen truong",
         "hoc cung luc hai chuong trinh",
+        "lam bai tap tu luan",
+        "bai tap tu luan",
+        "thu muc drop box",
+        "drop box",
         "nop bai tap",
         "assignments",
         "assignment",
