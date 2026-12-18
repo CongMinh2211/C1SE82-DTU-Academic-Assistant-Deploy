@@ -1853,6 +1853,7 @@ export async function groundAnswer(
         }
         for (const claim of value.claims) {
           claim.text = claim.text
+            .replace(/\{\s*"?sourceId"?\s*:\s*"?[A-Z]\d+"?(?:\s*,\s*"?passage"?\s*:\s*(?:true|false))?(?:\s*,\s*"?quote"?\s*:\s*"[^"]*")?\s*\}/gi, "")
             .replace(internalIdPattern, "")
             .replace(/\bhttp:\/\/([a-z0-9.-]*duytan\.edu\.vn\b)/gi, "https://$1")
             .replace(/\b(?:ALL_)?EVIDENCE\b/g, "tài liệu nguồn")
