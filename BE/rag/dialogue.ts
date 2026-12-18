@@ -134,14 +134,29 @@ export function conversationSummary(question: string, history: Turn[]): { conten
   }
   const citations: Citation[] = [];
   if (!exchanges.size) return { content: "Chưa có nội dung đã trả lời để tóm lược trong cuộc hội thoại này.", citations };
-  const points = [...exchanges.values()].slice(explain ? -1 : -5).map(({ question, answer }) => {
-    const text = answer.content.split(/\n+/).map(line => line.trim()).filter(Boolean).slice(0, 5).join("\n");
-    const limit = explain ? 700 : 240;
-    const prefix = text.slice(0, limit);
-    const lastSentence = [...prefix.matchAll(/[.!?](?: +\[\d+\])?(?=\s|$)|\n/g)].at(-1);
-    const excerpt = text.length <= limit ? text : lastSentence?.index
-      ? prefix.slice(0, lastSentence.index + lastSentence[0].length).trim()
-      : prefix.replace(/\s+\S*$/, "").replace(/\[\d*$/, "").trimEnd() + "…";
+  const exchangeList = [...exchanges.values()].slice(explain ? -1 : -5);
+  const points = exchangeList.map(({ question, answer }) => {
+    const text = answer.content.split(/\n+/).map(line => line.trim()).filter(Boolean).slice(0, 6).join("\n");
+    const limit = explain ? 900 : exchangeList.length <= 2 ? 750 : 480;
+    let excerpt: string;
+    if (text.length <= limit) {
+      excerpt = text;
+    } else {
+      const extended = text.slice(0, limit + 240);
+      const sentenceEnds = [...extended.matchAll(/[.!?](?: +\[\d+\])?(?=\s|$)|\n/g)];
+      const atOrAfterLimit = sentenceEnds.find(m => (m.index ?? 0) >= limit * 0.65);
+      const beforeLimit = sentenceEnds.filter(m => (m.index ?? 0) <= limit).at(-1);
+      const chosenEnd = atOrAfterLimit ?? beforeLimit;
+      if (chosenEnd?.index !== undefined) {
+        excerpt = extended.slice(0, chosenEnd.index + chosenEnd[0].length).trim();
+      } else {
+        const prefix = text.slice(0, limit);
+        const lastClause = [...prefix.matchAll(/[;:]\s/g)].at(-1);
+        excerpt = lastClause?.index && lastClause.index >= limit * 0.5
+          ? prefix.slice(0, lastClause.index).trimEnd() + "."
+          : prefix.replace(/\s+\S*$/, "").replace(/\[\d*$/, "").trimEnd() + "…";
+      }
+    }
     const details = excerpt.replace(/\[(\d+)\]/g, (_, localId: string) => {
         const source = answer.citations?.find(citation => citation.id === localId);
         if (!source) return "";
