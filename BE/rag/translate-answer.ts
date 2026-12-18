@@ -6,10 +6,26 @@ import { academicModel, llmModelSettings, modelDeadline, withAcademicProvider } 
 import { isEnglish } from "./dialogue";
 import { normalize } from "./parser";
 import { recordModelUsage } from "./chat-timing";
-export type AnswerLanguage = "auto" | "vi" | "en" | "hi" | "ko" | "zh";
-const labels = {vi:"Vietnamese",en:"English",hi:"Hindi",ko:"Korean",zh:"Simplified Chinese"} as const;
+export type AnswerLanguage = "auto" | "vi" | "en" | "en-GB" | "en-AU" | "th" | "ja" | "lo" | "hi" | "ko" | "zh";
+const labels = {
+  vi: "Vietnamese",
+  en: "English",
+  "en-GB": "British English",
+  "en-AU": "Australian English",
+  th: "Thai",
+  ja: "Japanese",
+  lo: "Lao",
+  hi: "Hindi",
+  ko: "Korean",
+  zh: "Simplified Chinese",
+} as const;
 export function responseLanguageLabel(language: AnswerLanguage): string {
   if (language === "en") return "English";
+  if (language === "en-GB") return "British English";
+  if (language === "en-AU") return "Australian English";
+  if (language === "th") return "Thai (ไทย)";
+  if (language === "ja") return "Japanese (日本語)";
+  if (language === "lo") return "Lao (ລາວ)";
   if (language === "hi") return "Hindi (Devanagari script)";
   if (language === "ko") return "Korean (Hangul)";
   if (language === "zh") return "Simplified Chinese";
@@ -35,6 +51,9 @@ export function protectLocations(text: string) {
 export function answerLanguageForQuestion(configured: AnswerLanguage, question: string): Exclude<AnswerLanguage, "auto"> {
   if (configured !== "auto") return configured;
   if (/\p{Script=Hangul}/u.test(question)) return "ko";
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(question)) return "ja";
+  if (/\p{Script=Thai}/u.test(question)) return "th";
+  if (/\p{Script=Lao}/u.test(question)) return "lo";
   if (/\p{Script=Han}/u.test(question)) return "zh";
   if (/[\u0900-\u097f]/u.test(question)) return "hi";
   return isEnglish(question) ? "en" : "vi";
@@ -109,6 +128,18 @@ export function alreadyInLanguage(text: string, target: AnswerLanguage): boolean
   if (target === "zh") {
     const han = (sample.match(/\p{Script=Han}/gu) || []).length;
     return han >= 2 && !/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(sample) && vietnamese <= Math.max(10, Math.floor(han * 0.5));
+  }
+  if (target === "ja") {
+    const kana = (sample.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []).length;
+    return kana >= 2 && vietnamese <= Math.max(10, Math.floor(kana * 0.5));
+  }
+  if (target === "th") {
+    const thai = (sample.match(/\p{Script=Thai}/gu) || []).length;
+    return thai >= 4 && vietnamese <= Math.max(10, Math.floor(thai * 0.45));
+  }
+  if (target === "lo") {
+    const lao = (sample.match(/\p{Script=Lao}/gu) || []).length;
+    return lao >= 4 && vietnamese <= Math.max(10, Math.floor(lao * 0.45));
   }
   if (target === "hi") {
     const deva = (sample.match(/[\u0900-\u097F]/g) || []).length;
@@ -233,7 +264,18 @@ export async function translateAnswer(original: string, target: AnswerLanguage, 
   } catch {
     if (signal?.aborted) throw signal.reason;
     // Giữ nguyên câu trả lời có nguồn nếu dịch thất bại; không giả vờ đã đổi ngôn ngữ.
-    const note = {vi:"Chưa thể dịch; nội dung gốc được giữ bên dưới.",en:"Translation is unavailable; the original answer is shown below.",hi:"अनुवाद उपलब्ध नहीं है; मूल उत्तर नीचे दिखाया गया है।",ko:"번역을 확인하지 못해 아래에 원문을 표시합니다.",zh:"暂时无法核实译文，以下为原文。"}[target];
-    return {text:`${note}\n\n${original}`,translated:false};
+    const note: Record<Exclude<AnswerLanguage, "auto">, string> = {
+      vi: "Chưa thể dịch; nội dung gốc được giữ bên dưới.",
+      en: "Translation is unavailable; the original answer is shown below.",
+      "en-GB": "Translation is unavailable; the original answer is shown below.",
+      "en-AU": "Translation is unavailable; the original answer is shown below.",
+      th: "ไม่สามารถตรวจสอบคำแปลได้ จึงแสดงคำตอบต้นฉบับด้านล่าง",
+      ja: "翻訳を確認できなかったため、以下に元の回答を表示します。",
+      lo: "ບໍ່ສາມາດກວດສອບຄຳແປໄດ້ ຈຶ່ງສະແດງຄຳຕອບຕົ້ນສະບັບດ້ານລຸ່ມ.",
+      hi: "अनुवाद उपलब्ध नहीं है; मूल उत्तर नीचे दिखाया गया है।",
+      ko: "번역을 확인하지 못해 아래에 원문을 표시합니다.",
+      zh: "暂时无法核实译文，以下为原文。",
+    };
+    return {text:`${note[target]}\n\n${original}`,translated:false};
   }
 }

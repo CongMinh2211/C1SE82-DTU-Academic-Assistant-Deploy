@@ -8,7 +8,7 @@ const globalDb = globalThis as unknown as { academicDb?: Database.Database };
 const languageTable = `CREATE TABLE IF NOT EXISTS user_language_preferences (
   user_id TEXT PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
   ui_language TEXT NOT NULL DEFAULT 'vi' CHECK(ui_language IN ('vi','en','hi')),
-  answer_language TEXT NOT NULL DEFAULT 'auto' CHECK(answer_language IN ('auto','vi','en','hi','ko','zh')),
+  answer_language TEXT NOT NULL DEFAULT 'auto' CHECK(answer_language IN ('auto','vi','en','en-GB','en-AU','th','ja','lo','hi','ko','zh')),
   updated_at TEXT NOT NULL
 )`;
 
@@ -221,7 +221,7 @@ export function db() {
     connection.exec("ALTER TABLE conversations ADD COLUMN deleted_at TEXT");
   connection.transaction(() => {
     const table = connection.prepare("SELECT sql FROM sqlite_master WHERE name='user_language_preferences'").get() as { sql: string };
-    if (table.sql.includes("'ko'")) return;
+    if (table.sql.includes("'en-AU'")) return;
     connection.exec("ALTER TABLE user_language_preferences RENAME TO old_user_language_preferences");
     connection.exec(languageTable);
     connection.exec("INSERT INTO user_language_preferences SELECT user_id,ui_language,answer_language,updated_at FROM old_user_language_preferences");

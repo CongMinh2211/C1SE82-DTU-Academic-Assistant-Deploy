@@ -97,7 +97,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
     broadEnumerationQuery ||
     Boolean(previousAnswerIntent(question)) ||
     /\b(?:nhu the nao|nhu nao|the nao|ra sao|gom (?:nhung )?gi|co (?:nhung )?gi|noi dung(?: chinh)?|thong tin(?: chinh)?(?: nao)?|quy dinh (?:nhung |cac )?(?:dieu|noi dung|thong tin)|nhung dieu gi|tong quan|khung ke hoach|quy trinh|thu tuc|huong dan|mau don|bieu mau|can nop (?:giay to|ho so) gi|nop (?:don |ho so )?o dau|co ngoai le|overview|procedure|process|how (?:does|do|to))\b/.test(qNorm) ||
-    /(?:방법|어떻게|무엇|절차|怎么|如何|流程|步骤|哪些|कैसे|प्रक्रिया)/.test(question) ||
+    /(?:방법|어떻게|무엇|절차|怎么|如何|流程|步骤|哪些|कैसे|प्रक्रिया|อย่างไร|ยังไง|ขั้นตอน|วิธี|อะไรบ้าง|どうやって|手順|とは|何ですか|ແນວໃດ|ຂັ້ນຕອນ|ວິທີ|ແມ່ນຫຍັງ)/.test(question) ||
     procedureRequest(question)
   );
   const gapPhraseRe = /\b(?:(?:khong|chua) (?:neu|de cap|ghi ro|quy dinh ro|cong bo)|chua (?:xac minh|xac nhan|xac dinh|co thong tin|tim thay)|(?:does not|doesn't) (?:state|specify|mention)|not (?:specified|stated|verified)|could not (?:find|verify|confirm))\b/;
@@ -320,10 +320,15 @@ export type Answer = {
 };
 
 type ConcreteLanguage = Exclude<AnswerLanguage, "auto">;
-const fallbackCopy = {
+const fallbackCopy: Record<"unverified" | "insufficient" | "noDoc" | "webDown" | "noSource", Record<ConcreteLanguage, string>> = {
   unverified: {
     vi: "Mình chưa thể trả lời vì chưa xác minh được thông tin bằng nguồn phù hợp.",
     en: "I cannot answer because I could not verify the information against suitable sources.",
+    "en-GB": "I cannot answer because I could not verify the information against suitable sources.",
+    "en-AU": "I cannot answer because I could not verify the information against suitable sources.",
+    th: "ฉันยังไม่สามารถตอบได้เนื่องจากไม่สามารถตรวจสอบข้อมูลกับแหล่งอ้างอิงที่เหมาะสมได้",
+    ja: "適切な出典で情報を確認できなかったため、回答できません。",
+    lo: "ຂ້ອຍຍັງບໍ່ສາມາດຕອບໄດ້ ເນື່ອງຈາກບໍ່ສາມາດກວດສອບຂໍ້ມູນກັບແຫຼ່ງອ້າງອີງທີ່ເໝາະສົມໄດ້.",
     hi: "खोजे गए स्रोतों के आधार पर प्रारूप को सत्यापित नहीं किया जा सका। आप समीक्षा के लिए इस उत्तर की रिपोर्ट कर सकते हैं।",
     ko: "찾은 출처를 바탕으로 초안을 검증하지 못했습니다. 검토를 위해 이 답변에 대한 피드백을 남겨주세요.",
     zh: "未能根据已查到的来源核验该草稿。您可以提交反馈以便团队复查。",
@@ -331,6 +336,11 @@ const fallbackCopy = {
   insufficient: {
     vi: "Mình chưa thể trả lời vì nguồn hiện có chưa đủ để xác minh đầy đủ câu hỏi.",
     en: "I cannot answer because the available sources do not verify all the information requested.",
+    "en-GB": "I cannot answer because the available sources do not verify all the information requested.",
+    "en-AU": "I cannot answer because the available sources do not verify all the information requested.",
+    th: "ฉันยังไม่สามารถตอบได้เนื่องจากแหล่งข้อมูลที่มีอยู่ยังไม่เพียงพอสำหรับการยืนยันคำถามทั้งหมด",
+    ja: "利用可能な出典ではご質問の内容を十分に確認できないため、回答できません。",
+    lo: "ຂ້ອຍຍັງບໍ່ສາມາດຕອບໄດ້ ເນື່ອງຈາກແຫຼ່ງຂໍ້ມູນທີ່ມີຢູ່ຍັງບໍ່ພຽງພໍສຳລັບການຢືນຢັນຄຳຖາມທັງໝົດ.",
     hi: "आपके प्रश्न की पुष्टि करने के लिए मेरे पास पर्याप्त प्रमाण नहीं हैं।",
     ko: "질문하신 내용을 확인하기에 충분한 근거를 찾지 못했습니다.",
     zh: "目前没有足够的依据来确认您询问的具体内容。",
@@ -338,6 +348,11 @@ const fallbackCopy = {
   noDoc: {
     vi: "Mình chưa tìm thấy tài liệu đã xuất bản phù hợp với câu hỏi trong kho.",
     en: "I could not find a matching published document in the library.",
+    "en-GB": "I could not find a matching published document in the library.",
+    "en-AU": "I could not find a matching published document in the library.",
+    th: "ไม่พบเอกสารที่เผยแพร่แล้วซึ่งตรงกับคำถามในคลังข้อมูล",
+    ja: "ライブラリ内でご質問に一致する公開資料が見つかりませんでした。",
+    lo: "ບໍ່ພົບເອກະສານທີ່ເຜີຍແຜ່ແລ້ວທີ່ກົງກັບຄຳຖາມໃນຄັງຂໍ້ມູນ.",
     hi: "पुस्तकालय में आपके प्रश्न से मेल खाने वाला कोई प्रकाशित दस्तावेज़ नहीं मिला।",
     ko: "자료실에서 질문에 맞는 공개 문서를 찾지 못했습니다.",
     zh: "在已发布的文档库中未找到与您问题相匹配的资料。",
@@ -345,6 +360,11 @@ const fallbackCopy = {
   webDown: {
     vi: "Mình chưa tìm thấy nguồn phù hợp để xác minh câu hỏi này.",
     en: "I could not find a suitable source to verify this question.",
+    "en-GB": "I could not find a suitable source to verify this question.",
+    "en-AU": "I could not find a suitable source to verify this question.",
+    th: "ไม่พบแหล่งข้อมูลที่เหมาะสมสำหรับตรวจสอบคำถามนี้",
+    ja: "この質問を確認できる適切な出典が見つかりませんでした。",
+    lo: "ບໍ່ພົບແຫຼ່ງຂໍ້ມູນທີ່ເໝາະສົມເພື່ອກວດສອບຄຳຖາມນີ້.",
     hi: "मुझे इस प्रश्न की पुष्टि के लिए उपयुक्त स्रोत नहीं मिला।",
     ko: "질문을 확인할 수 있는 적절한 출처를 찾지 못했습니다.",
     zh: "未找到可核实此问题的合适来源。",
@@ -352,11 +372,16 @@ const fallbackCopy = {
   noSource: {
     vi: "Mình chưa tìm thấy nguồn đủ tin cậy cho phạm vi bạn hỏi trong các nguồn đã tra.",
     en: "I could not find a reliable source matching the requested scope in the sources searched.",
+    "en-GB": "I could not find a reliable source matching the requested scope in the sources searched.",
+    "en-AU": "I could not find a reliable source matching the requested scope in the sources searched.",
+    th: "ไม่พบแหล่งข้อมูลที่น่าเชื่อถือซึ่งตรงกับขอบเขตที่คุณถามในแหล่งข้อมูลที่ค้นหา",
+    ja: "検索した資料の中に、ご質問の範囲に一致する信頼できる出典が見つかりませんでした。",
+    lo: "ບໍ່ພົບແຫຼ່ງຂໍ້ມູນທີ່ໜ້າເຊື່ອຖືທີ່ກົງກັບຂອບເຂດທີ່ທ່ານຖາມໃນແຫຼ່ງຂໍ້ມູນທີ່ຄົ້ນຫາ.",
     hi: "खोजे गए स्रोतों में आपके प्रश्न के दायरे के अनुरूप कोई विश्वसनीय स्रोत नहीं मिला।",
     ko: "조회한 자료 중에서 요청하신 범위에 맞는 신뢰할 수 있는 출처를 찾지 못했습니다.",
     zh: "在已查询的来源中未找到符合您提问范围的可靠资料。",
   },
-} as const;
+};
 
 function fallback(
   english: boolean,
@@ -401,6 +426,11 @@ function conversationSources(history: Turn[], english: boolean, documentOnly: bo
   const introInsufficient: Record<ConcreteLanguage, string> = {
     vi: "Nguồn được đính kèm ở câu trả lời đó",
     en: "Sources attached to that reply:",
+    "en-GB": "Sources attached to that reply:",
+    "en-AU": "Sources attached to that reply:",
+    th: "แหล่งข้อมูลที่แนบมากับคำตอบนั้น:",
+    ja: "その回答に添付された出典：",
+    lo: "ແຫຼ່ງຂໍ້ມູນທີ່ແນບມາກັບຄຳຕອບນັ້ນ:",
     hi: "उस उत्तर के साथ संलग्न स्रोत:",
     ko: "해당 답변에 첨부된 출처:",
     zh: "该回答附带的参考来源：",
@@ -408,6 +438,11 @@ function conversationSources(history: Turn[], english: boolean, documentOnly: bo
   const introUsed: Record<ConcreteLanguage, string> = {
     vi: "Nguồn mình đã dùng trong câu trả lời đó",
     en: "Sources used in that reply:",
+    "en-GB": "Sources used in that reply:",
+    "en-AU": "Sources used in that reply:",
+    th: "แหล่งข้อมูลที่ใช้ในคำตอบนั้น:",
+    ja: "その回答で使用した出典：",
+    lo: "ແຫຼ່ງຂໍ້ມູນທີ່ໃຊ້ໃນຄຳຕອບນັ້ນ:",
     hi: "उस उत्तर में उपयोग किए गए स्रोत:",
     ko: "해당 답변에 사용된 출처:",
     zh: "该回答使用的参考来源：",
@@ -415,6 +450,11 @@ function conversationSources(history: Turn[], english: boolean, documentOnly: bo
   const pageLabel = (page: string) => ({
     vi: " · Trang " + page,
     en: " · Page " + page,
+    "en-GB": " · Page " + page,
+    "en-AU": " · Page " + page,
+    th: " · หน้า " + page,
+    ja: " · ページ " + page,
+    lo: " · ໜ້າ " + page,
     hi: " · पृष्ठ " + page,
     ko: " · 페이지 " + page,
     zh: " · 第 " + page + " 页",
@@ -422,6 +462,11 @@ function conversationSources(history: Turn[], english: boolean, documentOnly: bo
   const emptyMsg: Record<ConcreteLanguage, string> = {
     vi: "Câu trả lời đó không sử dụng tài liệu nào để trích dẫn.",
     en: "That reply did not use any source.",
+    "en-GB": "That reply did not use any source.",
+    "en-AU": "That reply did not use any source.",
+    th: "คำตอบนั้นไม่ได้อ้างอิงเอกสารแหล่งข้อมูลใด",
+    ja: "その回答では出典資料を使用していません。",
+    lo: "ຄຳຕອບນັ້ນບໍ່ໄດ້ອ້າງອີງເອກະສານແຫຼ່ງຂໍ້ມູນໃດ.",
     hi: "उस उत्तर में किसी स्रोत दस्तावेज़ का उपयोग नहीं किया गया था।",
     ko: "해당 답변에는 인용된 출처 문서가 없습니다.",
     zh: "该回答未使用任何参考来源文档。",
@@ -493,12 +538,17 @@ async function resolveAnswer(
     content: role === "user" ? expandAcademicShorthand(canonicalAcademicQuestion(content)) : content,
   }));
   const effectiveLanguage: ConcreteLanguage = targetLanguage ?? answerLanguageForQuestion("auto", originalQuestion);
-  const english = effectiveLanguage === "en";
+  const english = effectiveLanguage === "en" || effectiveLanguage === "en-GB" || effectiveLanguage === "en-AU";
   if (summarizesPreviousSteps(question)) {
     const steps = previousStepsSummary(originalHistory);
     const emptySteps: Record<ConcreteLanguage, string> = {
       vi: "Cuộc trò chuyện này chưa có các bước đã xác minh để tóm tắt.",
       en: "There are no verified steps to summarize in this chat yet.",
+      "en-GB": "There are no verified steps to summarise in this chat yet.",
+      "en-AU": "There are no verified steps to summarise in this chat yet.",
+      th: "การสนทนานี้ยังไม่มีขั้นตอนที่ยืนยันแล้วสำหรับสรุป",
+      ja: "この会話には要約できる確認済みの手順がまだありません。",
+      lo: "ການສົນທະນານີ້ຍັງບໍ່ມີຂັ້ນຕອນທີ່ຢືນຢັນແລ້ວເພື່ອສະຫຼຸບ.",
       hi: "इस बातचीत में अभी तक सारांशित करने के लिए कोई सत्यापित चरण नहीं हैं।",
       ko: "이 대화에는 아직 요약할 수 있는 검증된 절차가 없습니다.",
       zh: "此对话中尚无已核验的步骤可总结。",
@@ -536,7 +586,7 @@ async function resolveAnswer(
     !/\b(?:giai thich|tom tat|vi du|dich|kiem tra|doi chieu|xac minh|cap nhat|moi nhat|hieu luc|so sanh|explain|summari[sz]e|translate|verify|update|compare)\b/.test(sourceCommand);
   const examSourceRequest = asksForExamSources(question) &&
     Boolean(resolveExamQuestion("Môn đó thi ngày nào?", history));
-  const localizedSourceCommand = /^(?:출처(?:가|는)?\s*(?:어디|뭐|알려)|참고\s*자료|来源(?:在哪|是什么)?|出处(?:在哪|是什么)?|参考来源|स्रोत\s*(?:कहाँ|क्या|दिखाएँ))[\s?!？！.。।]*$/u.test(originalQuestion.trim());
+  const localizedSourceCommand = /^(?:출처(?:가|는)?\s*(?:어디|뭐|알려)|참고\s*자료|来源(?:在哪|是什么)?|出处(?:在哪|是什么)?|参考来源|स्रोत\s*(?:कहाँ|क्या|दिखाएँ)|แหล่งที่มา(?:อยู่ไหน|คืออะไร)?|ขอแหล่งอ้างอิง|出典(?:は|はどこ)?|ソース(?:は|はどこ)?|参考資料|ແຫຼ່ງຂໍ້ມູນ(?:ຢູ່ໃສ|ແມ່ນຫຍັງ)?|ຂໍແຫຼ່ງອ້າງອີງ)[\s?!？！.。।]*$/u.test(originalQuestion.trim());
   const stepSource = /^(?:nguon|trich dan|tai lieu) (?:cua|cho) (?:buoc|phan) (?:do|nay|vua roi)(?: .*\b(?:trang|o dau|nao)\b.*)?$/.test(sourceCommand);
   if (stepSource && priorReply?.role === "assistant") {
     return conversationSources([priorReply], english, documentOnly, undefined, effectiveLanguage);
@@ -568,6 +618,11 @@ async function resolveAnswer(
     const gapByLang: Record<ConcreteLanguage, string> = {
       vi: `Mình chưa tìm thấy lịch công bố cho sự kiện bạn hỏi trong năm ${eventYear} ở các nguồn đã tra.`,
       en: `I could not find a published schedule for the event in ${eventYear} in the sources checked.`,
+      "en-GB": `I could not find a published schedule for the event in ${eventYear} in the sources checked.`,
+      "en-AU": `I could not find a published schedule for the event in ${eventYear} in the sources checked.`,
+      th: `ไม่พบกำหนดการที่ประกาศอย่างเป็นทางการสำหรับเหตุการณ์นี้ในปี ${eventYear} จากแหล่งข้อมูลที่ตรวจสอบ`,
+      ja: `確認した出典の中に ${eventYear} 年の該当イベントの公式日程が見つかりませんでした。`,
+      lo: `ບໍ່ພົບກຳນົດການທີ່ປະກາດຢ່າງເປັນທາງການສຳລັບເຫດການນີ້ໃນປີ ${eventYear} ຈາກແຫຼ່ງຂໍ້ມູນທີ່ກວດສອບ.`,
       hi: `जाँचे गए स्रोतों में वर्ष ${eventYear} के इस कार्यक्रम की कोई प्रकाशित समय-सारिणी नहीं मिली।`,
       ko: `조회한 출처에서 ${eventYear}년 해당 일정에 대한 공식 공지를 찾지 못했습니다.`,
       zh: `在已查询的来源中未找到 ${eventYear} 年该事项的正式公布日程。`,
@@ -597,6 +652,11 @@ async function resolveAnswer(
     const msg: Record<ConcreteLanguage, string> = {
       vi: "Bạn muốn xem lịch thi học kỳ và năm học nào? Nếu tra một lớp cụ thể, bạn gửi kèm mã học phần và lớp nhé.",
       en: "Which semester and academic year exam schedule would you like to check? If you are checking a specific class, please include the course code and class.",
+      "en-GB": "Which semester and academic year exam timetable would you like to check? If you are checking a specific class, please include the course code and class.",
+      "en-AU": "Which semester and academic year exam timetable would you like to check? If you are checking a specific class, please include the course code and class.",
+      th: "คุณต้องการตรวจสอบตารางสอบของภาคการศึกษาและปีการศึกษาใด? หากต้องการดูของกลุ่มเรียนเฉพาะ กรุณาระบุรหัสวิชาและกลุ่มเรียนด้วย",
+      ja: "どの学期・学年度の試験日程を確認しますか？特定のクラスを調べる場合は、科目コードとクラスもあわせてお知らせください。",
+      lo: "ທ່ານຕ້ອງການກວດສອບຕາຕະລາງສອບເສັງຂອງພາກຮຽນ ແລະ ສົກຮຽນໃດ? ຖ້າກວດສອບຫ້ອງຮຽນສະເພາະ ກະລຸນາລະບຸລະຫັດວິຊາ ແລະ ຫ້ອງຮຽນດ້ວຍ.",
       hi: "आप किस सेमेस्टर और शैक्षणिक वर्ष की परीक्षा समय-सारिणी देखना चाहते हैं? किसी विशेष कक्षा के लिए कृपया कोर्स कोड और कक्षा साथ भेजें।",
       ko: "어느 학기와 학년도의 시험 일정을 확인하고 싶으신가요? 특정 분반을 조회하려면 과목 코드와 분반을 함께 보내주세요.",
       zh: "您想查询哪一学期和学年的考试安排？如需查询具体班级，请附上课程代码和班级。",
@@ -611,12 +671,22 @@ async function resolveAnswer(
     const msg: Record<ConcreteLanguage, string> = /\b(?:kthp|ket thuc hoc phan|hoc phan)\b/.test(viCommand) ? {
       vi: "Bạn gửi mã học phần để mình tra lịch thi kết thúc học phần nhé. Nếu biết lớp hoặc khối thi và học kỳ, bạn có thể gửi kèm để mình tìm đúng ca.",
       en: "Please share the course code so I can look up the final exam schedule. If you know your class/group and semester, include them to find the exact slot.",
+      "en-GB": "Please share the course code so I can look up the final exam timetable. If you know your class/group and semester, include them to find the exact slot.",
+      "en-AU": "Please share the course code so I can look up the final exam timetable. If you know your class/group and semester, include them to find the exact slot.",
+      th: "กรุณาส่งรหัสวิชาเพื่อให้ฉันค้นหาตารางสอบปลายภาค หากทราบกลุ่มเรียนและภาคการศึกษา สามารถส่งมาพร้อมกันได้",
+      ja: "期末試験の日程を調べるため、科目コードを教えてください。クラス・試験グループや学期が分かる場合はあわせてお知らせください。",
+      lo: "ກະລຸນາສົ່ງລະຫັດວິຊາເພື່ອໃຫ້ຂ້ອຍຄົ້ນຫາຕາຕະລາງສອບເສັງທ້າຍພາກ. ຖ້າຮູ້ຫ້ອງຮຽນ ແລະ ພາກຮຽນ ກໍສົ່ງມາພ້ອມກັນໄດ້.",
       hi: "कृपया कोर्स कोड भेजें ताकि मैं अंतिम परीक्षा का कार्यक्रम देख सकूँ। यदि आपको अपनी कक्षा/समूह और सेमेस्टर पता है, तो वह भी साथ भेजें।",
       ko: "기말고사 일정을 조회할 수 있도록 과목 코드를 알려주세요. 분반/시험 그룹과 학기도 알고 계시면 함께 보내주세요.",
       zh: "请发送课程代码以便我查询期末考试安排。如果知道班级/考场组和学期，也可以一并附上。",
     } : {
       vi: "Bạn muốn tra lịch thi kết thúc học phần hay thi tốt nghiệp? Nếu đã có mã học phần hoặc lớp, bạn có thể gửi kèm.",
       en: "Are you looking up a final course exam schedule or a graduation exam schedule? If you have a course code or class, please include it.",
+      "en-GB": "Are you looking up a final course exam timetable or a graduation exam timetable? If you have a course code or class, please include it.",
+      "en-AU": "Are you looking up a final course exam timetable or a graduation exam timetable? If you have a course code or class, please include it.",
+      th: "คุณต้องการตรวจสอบตารางสอบปลายภาคของรายวิชาหรือสอบจบการศึกษา? หากมีรหัสวิชาหรือกลุ่มเรียนสามารถส่งมาด้วยได้",
+      ja: "科目の期末試験日程と卒業試験日程のどちらを調べていますか？科目コードやクラスがあればあわせて教えてください。",
+      lo: "ທ່ານຕ້ອງການກວດສອບຕາຕະລາງສອບເສັງທ້າຍພາກ ຫຼື ສອບເສັງຈົບຊັ້ນ? ຖ້າມີລະຫັດວິຊາ ຫຼື ຫ້ອງຮຽນ ກະລຸນາສົ່ງມາດ້ວຍ.",
       hi: "क्या आप पाठ्यक्रम की अंतिम परीक्षा या स्नातक परीक्षा का कार्यक्रम देखना चाहते हैं? यदि कोर्स कोड या कक्षा पता हो तो साथ भेजें।",
       ko: "과목 기말고사 일정과 졸업시험 일정 중 어느 것을 조회하시나요? 과목 코드나 분반을 알고 계시면 함께 보내주세요.",
       zh: "您想查询课程期末考试还是毕业考试安排？如果已有课程代码或班级，也可以一并附上。",
@@ -635,6 +705,11 @@ async function resolveAnswer(
       const generalHelpLocales: Record<ConcreteLanguage, string> = {
         vi: "Bạn cứ gửi thắc mắc học vụ bằng cách bạn thường nhắn. Ví dụ, bạn có thể hỏi “Rớt môn tự chọn thì làm sao?”, nhờ tìm lịch thi theo mã môn hoặc soạn email xin phúc khảo. Với thông tin của trường, mình sẽ dẫn nguồn để bạn đối chiếu.",
         en: "Just ask your academic question naturally. For example, you can ask what to do after failing an elective course, look up an exam schedule by course code, or draft an exam appeal email. For university facts, I will attach sources you can check.",
+        "en-GB": "Just ask your academic question naturally. For example, you can ask what to do after failing an elective module, look up an exam timetable by course code, or draft an exam appeal email. For university facts, I will attach sources you can check.",
+        "en-AU": "Just ask your academic question naturally. For example, you can ask what to do after failing an elective subject, look up an exam timetable by course code, or draft an exam appeal email. For university facts, I will attach sources you can check.",
+        th: "คุณสามารถพิมพ์คำถามด้านวิชาการได้ตามปกติ เช่น ถามว่าสอบตกวิชาเลือกต้องทำอย่างไร ค้นหาตารางสอบตามรหัสวิชา หรือให้ช่วยร่างอีเมลขอทบทวนคะแนน สำหรับข้อมูลของมหาวิทยาลัย ฉันจะแนบแหล่งอ้างอิงให้ตรวจสอบด้วย",
+        ja: "普段どおりに学事に関する質問を送ってください。例えば、選択科目の不合格時の対応、科目コード別の試験日程、成績再審査メールの作成などを相談できます。大学の規定や情報には確認用の出典を添付します。",
+        lo: "ທ່ານສາມາດຖາມຄຳຖາມດ້ານວິຊາການໄດ້ຕາມປົກກະຕິ. ຕົວຢ່າງ: ຖາມວ່າສອບຕົກວິຊາເລືອກຕ້ອງເຮັດແນວໃດ, ຄົ້ນຫາຕາຕະລາງສອບເສັງຕາມລະຫັດວິຊາ, ຫຼື ຮ່າງອີເມວຂໍກວດຄະແນນຄືນ. ສຳລັບຂໍ້ມູນຂອງມະຫາວິທະຍາໄລ ຂ້ອຍຈະແນບແຫຼ່ງອ້າງອີງໃຫ້ກວດສອບ.",
         hi: "आप अपना शैक्षणिक प्रश्न सामान्य भाषा में पूछ सकते हैं। उदाहरण के लिए, वैकल्पिक विषय में फेल होने पर क्या करें, कोर्स कोड से परीक्षा समय-सारिणी देखें, या पुनर्मूल्यांकन के लिए ईमेल तैयार कराएँ। विश्वविद्यालय से जुड़ी जानकारी के लिए मैं स्रोत साथ दूँगा।",
         ko: "평소처럼 편하게 학사 질문을 보내주세요. 예를 들어 선택과목 F학점 처리 방법, 과목 코드별 시험 일정 조회, 성적 이의신청 이메일 작성 등을 요청할 수 있습니다. 학교 규정과 정보는 확인 가능한 출처와 함께 안내해 드립니다.",
         zh: "你可以像平时聊天一样直接发送学业问题。例如询问选修课挂科怎么处理、按课程代码查考试时间，或让我帮忙起草复查成绩邮件。涉及学校规定和信息时，我会附上可核对的来源。",
@@ -927,6 +1002,11 @@ async function resolveAnswer(
       const errByLang: Record<ConcreteLanguage, string> = {
         vi: "Mình chưa thể xử lý câu hỏi tiếp theo vì dịch vụ AI đang gián đoạn. Bạn thử lại sau ít phút nhé.",
         en: "I cannot interpret this follow-up reliably while the AI service is unavailable. Please try again shortly.",
+        "en-GB": "I cannot interpret this follow-up reliably while the AI service is unavailable. Please try again shortly.",
+        "en-AU": "I cannot interpret this follow-up reliably while the AI service is unavailable. Please try again shortly.",
+        th: "ไม่สามารถประมวลผลคำถามต่อเนื่องได้ในขณะนี้เนื่องจากบริการ AI ขัดข้อง กรุณาลองใหม่อีกครั้งในอีกสักครู่",
+        ja: "AIサービスが一時的に利用できないため、続けてのご質問を処理できません。しばらくしてから再度お試しください。",
+        lo: "ບໍ່ສາມາດປະມວນຜົນຄຳຖາມຕໍ່ເນື່ອງໄດ້ໃນຂະນະນີ້ ເນື່ອງຈາກບໍລິການ AI ຂັດຂ້ອງ. ກະລຸນາລອງໃໝ່ໃນອີກສັກຄູ່.",
         hi: "AI सेवा उपलब्ध न होने के कारण मैं इस अगले प्रश्न को विश्वसनीय रूप से संसाधित नहीं कर पा रहा हूँ। कृपया कुछ देर बाद पुनः प्रयास करें।",
         ko: "AI 서비스를 이용할 수 없어 후속 질문을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.",
         zh: "由于 AI 服务暂时不可用，无法可靠处理您的追问，请稍后再试。",
@@ -942,6 +1022,11 @@ async function resolveAnswer(
   const defaultClarifyByLang: Record<ConcreteLanguage, string> = {
     vi: "Bạn muốn mình hỗ trợ việc học vụ nào?",
     en: "Which academic topic would you like help with?",
+    "en-GB": "Which academic topic would you like help with?",
+    "en-AU": "Which academic topic would you like help with?",
+    th: "คุณต้องการให้ช่วยเรื่องวิชาการด้านใด?",
+    ja: "どの学事手続きや情報についてお手伝いしましょうか？",
+    lo: "ທ່ານຕ້ອງການໃຫ້ຊ່ວຍເລື່ອງວິຊາການດ້ານໃດ?",
     hi: "आप किस शैक्षणिक विषय में सहायता चाहते हैं?",
     ko: "어떤 학사 정보에 대해 도움을 드릴까요?",
     zh: "您需要了解哪方面的学业信息？",
@@ -1232,6 +1317,11 @@ async function resolveAnswer(
     const contextErrByLang: Record<ConcreteLanguage, string> = {
       vi: "Mình chưa thể tiếp tục giải đáp đúng ngữ cảnh vì dịch vụ AI đang gián đoạn. Bạn thử lại sau ít phút nhé.",
       en: "I cannot reliably interpret the conversation while the AI service is unavailable. Please try again shortly.",
+      "en-GB": "I cannot reliably interpret the conversation while the AI service is unavailable. Please try again shortly.",
+      "en-AU": "I cannot reliably interpret the conversation while the AI service is unavailable. Please try again shortly.",
+      th: "ไม่สามารถสานต่อบริบทการสนทนาได้ในขณะนี้เนื่องจากบริการ AI ขัดข้อง กรุณาลองใหม่อีกครั้งในอีกสักครู่",
+      ja: "AIサービスが一時的に利用できないため、文脈を引き継いで回答できません。しばらくしてから再度お試しください。",
+      lo: "ບໍ່ສາມາດສືບຕໍ່ບໍລິບົດການສົນທະນາໄດ້ໃນຂະນະນີ້ ເນື່ອງຈາກບໍລິການ AI ຂັດຂ້ອງ. ກະລຸນາລອງໃໝ່ໃນອີກສັກຄູ່.",
       hi: "AI सेवा उपलब्ध न होने के कारण मैं संदर्भ के साथ उत्तर जारी नहीं रख पा रहा हूँ। कृपया कुछ देर बाद पुनः प्रयास करें।",
       ko: "AI 서비스를 이용할 수 없어 문맥에 맞게 이어서 답변할 수 없습니다. 잠시 후 다시 시도해 주세요.",
       zh: "由于 AI 服务暂时不可用，无法可靠延续上下文作答，请稍后再试。",
@@ -1251,7 +1341,7 @@ async function resolveAnswer(
     }
     // Với câu Hindi hỏi tiếp một giảng viên, chỉ dùng đường tắt khi tên đã
     // chuyển ngữ và câu hỏi trước cùng xác định một hồ sơ đã công bố.
-    if (/[\u0900-\u097f\p{Script=Han}\p{Script=Hangul}]/u.test(question) && plan.mode === "lookup" && previousQuestion) {
+    if (/[\u0900-\u097f\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}]/u.test(question) && plan.mode === "lookup" && previousQuestion) {
       const priorProfile = await lecturerProfileAnswer(previousQuestion.content, false, signal);
       const resolvedProfile = await lecturerProfileAnswer(contextQuestion, web, signal);
       if (priorProfile?.citations[0]?.url && priorProfile.citations[0].url === resolvedProfile?.citations[0]?.url) return resolvedProfile;
@@ -2031,6 +2121,11 @@ export async function groundAnswer(
       const providerDraftMsg: Record<ConcreteLanguage, string> = {
         vi: "Dịch vụ AI chưa trả được bản nháp có thể kiểm chứng. Bạn có thể thử lại sau.",
         en: "The AI service did not return a usable draft. Please try again shortly.",
+        "en-GB": "The AI service did not return a usable draft. Please try again shortly.",
+        "en-AU": "The AI service did not return a usable draft. Please try again shortly.",
+        th: "บริการ AI ยังไม่สามารถสร้างฉบับร่างที่ตรวจสอบได้ กรุณาลองใหม่อีกครั้งในภายหลัง",
+        ja: "AIサービスから検証可能な回答案を取得できませんでした。しばらくしてから再度お試しください。",
+        lo: "ບໍລິການ AI ຍັງບໍ່ສາມາດສ້າງຮ່າງຄຳຕອບທີ່ກວດສອບໄດ້. ກະລຸນາລອງໃໝ່ພາຍຫຼັງ.",
         hi: "AI सेवा सत्यापन योग्य प्रारूप नहीं लौटा सकी। कृपया थोड़ी देर बाद पुनः प्रयास करें।",
         ko: "AI 서비스가 검증 가능한 초안을 반환하지 못했습니다. 잠시 후 다시 시도해 주세요.",
         zh: "AI 服务未能返回可核验的草稿，请稍后重试。",
@@ -2092,6 +2187,11 @@ export async function groundAnswer(
     const providerUnavailableMsg: Record<ConcreteLanguage, string> = {
       vi: "Dịch vụ AI tạm thời chưa thể trả lời. Bạn thử gửi lại câu hỏi sau ít phút nhé.",
       en: "The AI service is temporarily unavailable. Please try sending your question again shortly.",
+      "en-GB": "The AI service is temporarily unavailable. Please try sending your question again shortly.",
+      "en-AU": "The AI service is temporarily unavailable. Please try sending your question again shortly.",
+      th: "บริการ AI ไม่พร้อมใช้งานชั่วคราว กรุณาลองส่งคำถามใหม่อีกครั้งในอีกสักครู่",
+      ja: "AIサービスは一時的に利用できません。しばらくしてからもう一度ご質問をお送りください。",
+      lo: "ບໍລິການ AI ບໍ່ພ້ອມໃຊ້ງານຊົ່ວຄາວ. ກະລຸນາລອງສົ່ງຄຳຖາມໃໝ່ໃນອີກສັກຄູ່.",
       hi: "AI सेवा अस्थायी रूप से अनुपलब्ध है। कृपया कुछ देर बाद अपना प्रश्न फिर भेजें।",
       ko: "AI 서비스를 일시적으로 이용할 수 없습니다. 잠시 후 질문을 다시 보내주세요.",
       zh: "AI 服务暂时不可用，请稍后重新发送您的问题。",

@@ -60,7 +60,7 @@ export async function chat(request: Request) {
       useWeb: z.boolean().default(true),
       documentOnly: z.boolean().default(false),
       background: z.boolean().default(false),
-      answerLanguage: z.enum(["auto", "vi", "en", "hi", "ko", "zh"]).optional(),
+      answerLanguage: z.enum(["auto", "vi", "en", "en-GB", "en-AU", "th", "ja", "lo", "hi", "ko", "zh"]).optional(),
     }),
   );
   // requestId giúp thao tác gửi lại không tạo thêm một lượt hỏi trùng lặp.
@@ -252,6 +252,11 @@ export async function chat(request: Request) {
         cancelled: {
           vi: "Yêu cầu đã dừng trước khi hoàn tất. Bạn có thể gửi lại câu hỏi.",
           en: "The request was stopped before finishing. You can send your question again.",
+          "en-GB": "The request was stopped before finishing. You can send your question again.",
+          "en-AU": "The request was stopped before finishing. You can send your question again.",
+          th: "คำขอถูกหยุดก่อนที่จะเสร็จสมบูรณ์ คุณสามารถส่งคำถามใหม่อีกครั้งได้",
+          ja: "完了前にリクエストが停止されました。もう一度ご質問をお送りください。",
+          lo: "ຄຳຂໍຖືກຢຸດກ່ອນຈະສຳເລັດ. ທ່ານສາມາດສົ່ງຄຳຖາມໃໝ່ອີກຄັ້ງໄດ້.",
           hi: "पूरा होने से पहले अनुरोध रोक दिया गया। आप अपना प्रश्न फिर से भेज सकते हैं।",
           ko: "완료되기 전에 요청이 중단되었습니다. 질문을 다시 보내주세요.",
           zh: "请求在完成前已停止，您可以重新发送问题。",
@@ -259,6 +264,11 @@ export async function chat(request: Request) {
         timeout: {
           vi: "Mình chưa kịp xác minh câu trả lời. Bạn có thể thử gửi lại.",
           en: "I ran out of time while verifying the answer. Please try sending your question again.",
+          "en-GB": "I ran out of time while verifying the answer. Please try sending your question again.",
+          "en-AU": "I ran out of time while verifying the answer. Please try sending your question again.",
+          th: "หมดเวลาในการตรวจสอบคำตอบ กรุณาลองส่งคำถามใหม่อีกครั้ง",
+          ja: "回答の確認中にタイムアウトしました。もう一度ご質問をお送りください。",
+          lo: "ໝົດເວລາໃນການກວດສອບຄຳຕອບ. ກະລຸນາລອງສົ່ງຄຳຖາມໃໝ່ອີກຄັ້ງ.",
           hi: "उत्तर सत्यापित करने का समय समाप्त हो गया। कृपया अपना प्रश्न फिर से भेजें।",
           ko: "답변을 검증하는 데 시간이 초과되었습니다. 질문을 다시 보내주세요.",
           zh: "核验回答超时，请重新发送您的问题。",
@@ -266,6 +276,11 @@ export async function chat(request: Request) {
         failure: {
           vi: "Không thể xử lý câu hỏi lúc này. Vui lòng thử lại sau.",
           en: "Could not process your question right now. Please try again shortly.",
+          "en-GB": "Could not process your question right now. Please try again shortly.",
+          "en-AU": "Could not process your question right now. Please try again shortly.",
+          th: "ไม่สามารถประมวลผลคำถามได้ในขณะนี้ กรุณาลองใหม่อีกครั้งในภายหลัง",
+          ja: "現在ご質問を処理できません。しばらくしてからもう一度お試しください。",
+          lo: "ບໍ່ສາມາດປະມວນຜົນຄຳຖາມໄດ້ໃນຂະນະນີ້. ກະລຸນາລອງໃໝ່ພາຍຫຼັງ.",
           hi: "अभी आपका प्रश्न संसाधित नहीं हो सका। कृपया थोड़ी देर बाद पुनः प्रयास करें।",
           ko: "지금은 질문을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.",
           zh: "暂时无法处理您的问题，请稍后重试。",

@@ -31,7 +31,7 @@ export function speechText(content: string, targetLanguage?: string): string {
       .replace(/\bP\.\s*(\d+[A-Z]?)\b/g, "phòng $1")
       .replace(/\b(0\d{2,3})[.\s-](\d{3})[.\s-](\d{3,4})\b/g, (_, a: string, b: string, c: string) =>
         `${a.split("").join(" ")}, ${b.split("").join(" ")}, ${c.split("").join(" ")}`);
-  } else if (targetLanguage === "en-US") {
+  } else if (targetLanguage === "en-US" || targetLanguage === "en-GB" || targetLanguage === "en-AU") {
     cleaned = cleaned
       .replace(/\bVND\s*\/\s*semester\b/gi, "VND per semester")
       .replace(/\bVND\s*\/\s*credit\b/gi, "VND per credit");
@@ -50,6 +50,11 @@ export function speechText(content: string, targetLanguage?: string): string {
 const LOCALE_LABELS: Record<string, string> = {
   "vi-VN": "Tiếng Việt",
   "en-US": "English",
+  "en-GB": "English (UK)",
+  "en-AU": "English (Australia)",
+  "th-TH": "ไทย",
+  "ja-JP": "日本語",
+  "lo-LA": "ລາວ",
   "ko-KR": "한국어",
   "zh-CN": "简体中文",
   "hi-IN": "हिन्दी",
@@ -70,6 +75,15 @@ export function speechLanguage(content: string, fallback: string): string {
   const hangulCount = (sample.match(/\p{Script=Hangul}/gu) || []).length;
   if (hangulCount >= 2) return "ko-KR";
 
+  const kanaCount = (sample.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []).length;
+  if (kanaCount >= 2) return "ja-JP";
+
+  const thaiCount = (sample.match(/\p{Script=Thai}/gu) || []).length;
+  if (thaiCount >= 2) return "th-TH";
+
+  const laoCount = (sample.match(/\p{Script=Lao}/gu) || []).length;
+  if (laoCount >= 2) return "lo-LA";
+
   const hanCount = (sample.match(/\p{Script=Han}/gu) || []).length;
   if (hanCount >= 2 && !/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(sample)) {
     return "zh-CN";
@@ -82,13 +96,21 @@ export function speechLanguage(content: string, fallback: string): string {
     .replace(/(?:Công nghệ Phần mềm|Khoa học Máy tính|Hệ thống Thông tin|An toàn Thông tin|Quản trị Kinh doanh|Trí tuệ Nhân tạo|Đại học Duy Tân|Thông báo|Quy định|Quyết định|Sổ tay|Hướng dẫn|Kế hoạch|Danh sách|Học phí trình độ đại học|chuẩn CMU|chuẩn PSU|chuẩn PNU)/giu, " ");
   const englishWords = (prose.match(/\b(?:the|and|or|to|of|in|for|with|from|per|is|are|be|you|your|please|according|tuition|semester|credit|credits|academic|year|open|sign|register|registration|course|courses|student|students|notice|guide|portal|study|program|programme|cohort|major|check|submit|deadline|exam|grade|where|when|how|what|can|must|should|below|matching|rows|sources?|document|documents)\b/gi) || []).length;
   const proseViDiacritics = (prose.normalize("NFD").match(/[đĐ]|[a-z][\u0300-\u0303\u0306\u0309\u031b\u0323\u0302]/gi) || []).length;
-  if (englishWords >= 3 && englishWords > proseViDiacritics) return "en-US";
+  if (englishWords >= 3 && englishWords > proseViDiacritics) {
+    if (fallback === "en-GB" || fallback === "en-AU") return fallback;
+    return "en-US";
+  }
 
   if (/[đĐ]|[a-z][\u0300-\u0303\u0306\u0309\u031b\u0323\u0302]/i.test(sample.normalize("NFD"))) return "vi-VN";
 
   const fallbackMap: Record<string, string> = {
     vi: "vi-VN",
     en: "en-US",
+    "en-GB": "en-GB",
+    "en-AU": "en-AU",
+    th: "th-TH",
+    ja: "ja-JP",
+    lo: "lo-LA",
     ko: "ko-KR",
     zh: "zh-CN",
     hi: "hi-IN",
@@ -105,7 +127,7 @@ export function matchingVoice<T extends { lang: string; name?: string }>(voices:
     : voices.filter((voice) => voice.lang.toLowerCase().split(/[-_]/)[0] === code);
   if (!candidates.length) return undefined;
   return candidates.find((voice) =>
-    typeof voice.name === "string" && /natural|neural|online|google|hoaimy|namminh|sunhi|injoon|xiaoxiao|yunxi|swara|madhur|aria|jenny|microsoft/i.test(voice.name),
+    typeof voice.name === "string" && /natural|neural|online|google|hoaimy|namminh|sunhi|injoon|xiaoxiao|yunxi|swara|madhur|aria|jenny|nanami|keita|premwadee|niwat|chinda|keomany|natasha|william|libby|sonia|ryan|microsoft/i.test(voice.name),
   ) ?? candidates[0];
 }
 

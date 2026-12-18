@@ -242,16 +242,16 @@ const referencePeriod = "2026-2027";
 
 function feeWords(value: string) {
   const multilingual = value
-    .replace(/소프트웨어\s*공학|软件工程|सॉफ्टवेयर\s*इंजीनियरिंग/gu, " phan mem ")
-    .replace(/컴퓨터\s*(?:과학|공학)|计算机科学|कंप्यूटर\s*साइंस/gu, " khoa hoc may tinh ")
-    .replace(/정보\s*기술|信息技术|सूचना\s*प्रौद्योगिकी/gu, " cong nghe thong tin ")
-    .replace(/경영학|工商管理|व्यवसाय\s*प्रशासन/gu, " quan tri kinh doanh ")
-    .replace(/인공지능|人工智能/gu, " tri tue nhan tao ")
-    .replace(/데이터\s*사이언스|数据科学/gu, " khoa hoc du lieu ")
-    .replace(/정보\s*보안|网络安全|信息安全/gu, " an toan thong tin ")
-    .replace(/관광|旅游/gu, " du lich ")
-    .replace(/회계|会计/gu, " ke toan ")
-    .replace(/건축|建筑/gu, " kien truc ");
+    .replace(/소프트웨어\s*공학|软件工程|सॉफ्टवेयर\s*इंजीनियरिंग|ソフトウェア工学|วิศวกรรมซอฟต์แวร์|ວິສະວະກຳຊອບແວ/gu, " phan mem ")
+    .replace(/컴퓨터\s*(?:과학|공학)|计算机科学|कंप्यूटर\s*साइंस|コンピュータサイエンス|情報科学|วิทยาการคอมพิวเตอร์|ວິທະຍາສາດຄອມພິວເຕີ/gu, " khoa hoc may tinh ")
+    .replace(/정보\s*기술|信息技术|सूचना\s*प्रौद्योगिकी|情報技術|เทคโนโลยีสารสนเทศ|ເຕັກໂນໂລຊີຂໍ້ມູນຂ່າວສານ/gu, " cong nghe thong tin ")
+    .replace(/경영학|工商管理|व्यवसाय\s*प्रशासन|経営学|บริหารธุรกิจ|ບໍລິຫານທຸລະກິດ/gu, " quan tri kinh doanh ")
+    .replace(/인공지능|人工智能|人工知能|ปัญญาประดิษฐ์|ປັນຍາປະດິດ/gu, " tri tue nhan tao ")
+    .replace(/데이터\s*사이언스|数据科学|データサイエンス|วิทยาการข้อมูล|ວິທະຍາສາດຂໍ້ມູນ/gu, " khoa hoc du lieu ")
+    .replace(/정보\s*보안|网络安全|信息安全|情報セキュリティ|ความมั่นคงปลอดภัยสารสนเทศ|ຄວາມປອດໄພຂໍ້ມູນ/gu, " an toan thong tin ")
+    .replace(/관광|旅游|観光|การท่องเที่ยว|ການທ່ອງທ່ຽວ/gu, " du lich ")
+    .replace(/회계|会计|会計|การบัญชี|ການບັນຊີ/gu, " ke toan ")
+    .replace(/건축|建筑|建築|สถาปัตยกรรม|ສະຖາປັດຕະຍະກຳ/gu, " kien truc ");
   return normalize(multilingual)
     .replace(/\bsoftware engineering\b/g, "phan mem")
     .replace(/\bcomputer science\b/g, "khoa hoc may tinh")
@@ -312,7 +312,7 @@ export function currentTuitionScope(question: string, today: string) {
   const programme = q.match(/\b(cmu|psu|pnu|vjj|csu)\b/)?.[1];
   const standardOnly = !programme && /\b(?:he chuan|chuong trinh chuan|he thuong|dai tra|chuong trinh thuong)\b/.test(q);
   const cleanedForDetail = cleaned.replace(/\b(?:he chuan|he thuong|dai tra|chuong trinh thuong|he)\b/g, " ");
-  const rawDetailSource = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Devanagari}]/u.test(question) ? question : cleanedForDetail;
+  const rawDetailSource = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Devanagari}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}]/u.test(question) ? question : cleanedForDetail;
   const detail = feeWords(rawDetailSource)
     .replace(/\b(?:hoc phi|tuition|fee|fees|cost|price|how|much|what|is|are|the|for|of|at|in|per|semester|credit|credits|program|programme|major|cohort|dtu|duy tan|university|khoa|k\s*\d{2}|cmu|psu|pnu|vjj|csu|cho|minh|em|toi|hoi|voi|a|nhe|nhi|nha|thi|duoc|khong|xin|nam|nhat|hai|ba|tu|sinh|vien|dai|hoc)\b/g, " ").replace(/\s+/g, " ").trim();
   return { period: referencePeriod, cohort: cohorts[0], programme, standardOnly, detail, code: undefined as string | undefined, claimedAmount };
@@ -503,6 +503,8 @@ export function currentTuitionTableAnswer(
     content: viContent,
     localizedContent: {
       en: renderCurrent("en"),
+      "en-GB": renderCurrent("en"),
+      "en-AU": renderCurrent("en"),
       ko: renderCurrent("ko"),
       zh: renderCurrent("zh"),
       hi: renderCurrent("hi"),

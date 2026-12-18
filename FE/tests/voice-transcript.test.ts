@@ -23,8 +23,19 @@ test("nối đúng vào nội dung đang gõ và giữ nguyên chữ, dấu câu
   assert.equal(appendVoiceTranscript("unchanged", ""), "unchanged");
 });
 
-test("mic chọn được đủ năm locale và chế độ tự nhận diện", () => {
+test("mic chọn được đủ các locale và chế độ tự nhận diện", () => {
   assert.equal(isVoiceLanguage("auto"), true);
   assert.equal(isVoiceLanguage("constructor"), false);
-  assert.deepEqual(Object.values(speechLanguages).map(item => item.locale), ["vi-VN", "en-US", "hi-IN", "ko-KR", "zh-CN"]);
+  assert.deepEqual(Object.values(speechLanguages).map(item => item.locale), [
+    "vi-VN",
+    "en-US",
+    "en-GB",
+    "en-AU",
+    "th-TH",
+    "ja-JP",
+    "lo-LA",
+    "hi-IN",
+    "ko-KR",
+    "zh-CN",
+  ]);
 });

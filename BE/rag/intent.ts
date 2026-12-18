@@ -15,6 +15,11 @@ type ConcreteLanguage = Exclude<AnswerLanguage, "auto">;
 const greetingByLang: Record<ConcreteLanguage, string> = {
   vi: "Chào bạn! Mình là trợ lý hỗ trợ sinh viên. Bạn đang cần giúp gì về việc học hoặc thông tin liên quan đến DTU?",
   en: "Hi! I'm here to help with your studies and information about DTU. What would you like to know?",
+  "en-GB": "Hello! I'm here to help with your studies and information about DTU. What would you like to know?",
+  "en-AU": "G'day! I'm here to help with your studies and information about DTU. What would you like to know?",
+  th: "สวัสดีครับ/ค่ะ! ฉันคือผู้ช่วยด้านวิชาการของ DTU คุณต้องการความช่วยเหลือเรื่องการเรียนหรือข้อมูลใดของมหาวิทยาลัย?",
+  ja: "こんにちは！DTU学事アシスタントです。履修や学業手続き、大学情報について何でもお尋ねください。",
+  lo: "ສະບາຍດີ! ຂ້ອຍແມ່ນຜູ້ຊ່ວຍດ້ານວິຊາການຂອງ DTU. ທ່ານຕ້ອງການຄວາມຊ່ວຍເຫຼືອເລື່ອງການຮຽນ ຫຼື ຂໍ້ມູນໃດຂອງມະຫາວິທະຍາໄລ?",
   hi: "नमस्ते! मैं DTU में आपकी पढ़ाई और शैक्षणिक जानकारी में मदद करने के लिए यहाँ हूँ। आप क्या जानना चाहते हैं?",
   ko: "안녕하세요! DTU 학업 및 학교 관련 정보를 도와드리는 학사 도우미입니다. 무엇을 도와드릴까요?",
   zh: "你好！我是 DTU 学业助手，可以帮你查询学业规定和学校信息。你想了解什么？",
@@ -22,6 +27,11 @@ const greetingByLang: Record<ConcreteLanguage, string> = {
 const identityByLang: Record<ConcreteLanguage, string> = {
   vi: "Mình là Trợ lý học vụ DTU. Mình có thể tra cứu thông tin của trường, giải thích quy định và giúp bạn chuẩn bị công việc học tập.",
   en: "I'm the DTU Academic Assistant. I can help you find university information, understand academic requirements, and prepare for your studies.",
+  "en-GB": "I'm the DTU Academic Assistant. I can help you find university information, understand academic requirements, and prepare for your studies.",
+  "en-AU": "I'm the DTU Academic Assistant. I can help you find university information, understand academic requirements, and prepare for your studies.",
+  th: "ฉันคือผู้ช่วยด้านวิชาการของ DTU สามารถช่วยค้นหาข้อมูลของมหาวิทยาลัย อธิบายระเบียบการศึกษา และช่วยเตรียมความพร้อมด้านการเรียนให้คุณได้",
+  ja: "私はDTU学事アシスタントです。大学情報の検索、学則の説明、学習計画や手続きの準備をお手伝いできます。",
+  lo: "ຂ້ອຍແມ່ນຜູ້ຊ່ວຍດ້ານວິຊາການ DTU. ຂ້ອຍສາມາດຊ່ວຍຄົ້ນຫາຂໍ້ມູນຂອງມະຫາວິທະຍາໄລ, ອະທິບາຍລະບຽບການຮຽນ ແລະ ຊ່ວຍກຽມວຽກການຮຽນໃຫ້ທ່ານໄດ້.",
   hi: "मैं DTU शैक्षणिक सहायक हूँ। मैं विश्वविद्यालय की जानकारी खोजने, शैक्षणिक नियमों को समझने और आपकी पढ़ाई की तैयारी में मदद कर सकता हूँ।",
   ko: "저는 DTU 학사 도우미입니다. 학교 정보 조회, 학사 규정 안내 및 학습 준비를 도와드릴 수 있습니다.",
   zh: "我是 DTU 学业助手，可以帮你查询学校信息、解读学业规定并协助准备学习事项。",
@@ -29,6 +39,11 @@ const identityByLang: Record<ConcreteLanguage, string> = {
 const thanksByLang: Record<ConcreteLanguage, string> = {
   vi: "Không có gì đâu bạn! Cần hỗ trợ thêm điều gì thì cứ hỏi mình nhé.",
   en: "You're welcome! Let me know if you need anything else.",
+  "en-GB": "You're welcome! Do let me know if you need anything else.",
+  "en-AU": "No worries! Let me know if you need anything else.",
+  th: "ยินดีครับ/ค่ะ! หากต้องการความช่วยเหลือเพิ่มเติมสามารถถามได้เสมอ",
+  ja: "どういたしまして！他にもお手伝いできることがあればいつでも聞いてください。",
+  lo: "ບໍ່ເປັນຫຍັງເລີຍ! ຖ້າຕ້ອງການຄວາມຊ່ວຍເຫຼືອເພີ່ມເຕີມ ສາມາດຖາມໄດ້ຕະຫຼອດ.",
   hi: "कोई बात नहीं! यदि आपको और किसी सहायता की आवश्यकता हो तो पूछें।",
   ko: "천만에요! 더 궁금한 점이 있으면 언제든 물어보세요.",
   zh: "不客气！如果还有其他需要帮助的地方，随时问我。",
@@ -36,6 +51,11 @@ const thanksByLang: Record<ConcreteLanguage, string> = {
 const moneyHypotheticalByLang: Record<ConcreteLanguage, string> = {
   vi: "Nếu được chọn, mình sẽ dùng tiền để làm thêm học liệu miễn phí và hỗ trợ sinh viên có điều kiện học tốt hơn.",
   en: "If I could choose, I would use it to create free study materials and help students learn more comfortably.",
+  "en-GB": "If I could choose, I would use it to create free study materials and help students learn more comfortably.",
+  "en-AU": "If I could choose, I'd use it to create free study materials and help students learn more comfortably.",
+  th: "หากเลือกได้ ฉันจะนำไปจัดทำสื่อการเรียนฟรีและสนับสนุนให้นักศึกษามีสภาพแวดล้อมการเรียนที่ดียิ่งขึ้น",
+  ja: "もし選べるなら、無料の学習教材を作成し、学生がより良い環境で学べるよう支援するために使いたいです。",
+  lo: "ຖ້າເລືອກໄດ້, ຂ້ອຍຈະນຳໄປສ້າງເອກະສານການຮຽນຟຣີ ແລະ ຊ່ວຍໃຫ້ນັກສຶກສາມີເງື່ອນໄຂການຮຽນທີ່ດີຂຶ້ນ.",
   hi: "अगर मुझे चुनने का मौका मिले, तो मैं इसे मुफ़्त अध्ययन सामग्री बनाने और छात्रों की मदद करने में लगाऊँगा।",
   ko: "선택할 수 있다면 무료 학습 자료를 만들고 학생들이 더 좋은 환경에서 공부하도록 돕는 데 쓰고 싶습니다.",
   zh: "如果可以选择，我会用它来制作免费学习资料，帮助学生获得更好的学习条件。",
@@ -62,6 +82,12 @@ export function greetingReply(question: string, targetLanguage?: ConcreteLanguag
     return greetingByLang[targetLanguage ?? "zh"];
   if (/^(?:नमस्ते|नमस्कार|हैलो|हेलो|हाय)[\s!,.?।👋😊🙂]*$/u.test(raw))
     return greetingByLang[targetLanguage ?? "hi"];
+  if (/^(?:สวัสดี(?:ครับ|ค่ะ)?|หวัดดี)[\s!,.?👋😊🙂]*$/u.test(raw))
+    return greetingByLang[targetLanguage ?? "th"];
+  if (/^(?:こんにちは|こんばんは|おはよう(?:ございます)?|はじめまして)[\s!！,，.。?？👋😊🙂]*$/u.test(raw))
+    return greetingByLang[targetLanguage ?? "ja"];
+  if (/^(?:ສະບາຍດີ)[\s!,.?👋😊🙂]*$/u.test(raw))
+    return greetingByLang[targetLanguage ?? "lo"];
   return null;
 }
 

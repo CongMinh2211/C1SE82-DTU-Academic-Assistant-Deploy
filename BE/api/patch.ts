@@ -18,9 +18,9 @@ function ensureAnswerLanguages() {
     const constraint = await row<{ definition: string }>(
       "SELECT pg_get_constraintdef(oid) definition FROM pg_constraint WHERE conrelid='user_language_preferences'::regclass AND conname='user_language_preferences_answer_language_check'",
     );
-    if (constraint?.definition.includes("'ko'")) return;
+    if (constraint?.definition.includes("'en-AU'")) return;
     await db().prepare("ALTER TABLE user_language_preferences DROP CONSTRAINT IF EXISTS user_language_preferences_answer_language_check").run();
-    await db().prepare("ALTER TABLE user_language_preferences ADD CONSTRAINT user_language_preferences_answer_language_check CHECK(answer_language IN ('auto','vi','en','hi','ko','zh'))").run();
+    await db().prepare("ALTER TABLE user_language_preferences ADD CONSTRAINT user_language_preferences_answer_language_check CHECK(answer_language IN ('auto','vi','en','en-GB','en-AU','th','ja','lo','hi','ko','zh'))").run();
   })().catch(error => {
     answerLanguagesMigration = undefined;
     throw error;
@@ -52,8 +52,8 @@ export const patchResource = async (request: Request) => {
     return {ok:true};
   }
   if (path[0] === "language-preferences" && !path[1]) {
-    const input = await jsonBody(request, z.object({ui_language:z.enum(["vi","en","hi"]),answer_language:z.enum(["auto","vi","en","hi","ko","zh"])}).strict());
-    if (input.answer_language === "ko" || input.answer_language === "zh") await ensureAnswerLanguages();
+    const input = await jsonBody(request, z.object({ui_language:z.enum(["vi","en","hi"]),answer_language:z.enum(["auto","vi","en","en-GB","en-AU","th","ja","lo","hi","ko","zh"])}).strict());
+    if (["ko", "zh", "th", "ja", "lo", "en-GB", "en-AU"].includes(input.answer_language)) await ensureAnswerLanguages();
     await db().prepare("INSERT INTO user_language_preferences(user_id,ui_language,answer_language,updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ui_language=excluded.ui_language,answer_language=excluded.answer_language,updated_at=excluded.updated_at").run(user.id,input.ui_language,input.answer_language,now());
     return input;
   }
