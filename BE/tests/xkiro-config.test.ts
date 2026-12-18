@@ -516,3 +516,108 @@ test("academicModel('hard') escalates to LLM_HARD_MODEL and free-model failures 
   assert.equal(resHang, "saved-by-xkiro-fallback-2");
   assert.deepEqual(hangCalls, ["xkiro", "xkiro-fallback-1", "xkiro-fallback-2"]);
 });
+
+test("5-model xKiro rotation pool alternates per call, cools down 429/503 slot immediately, and fails over through all 5 + Gemini", async (t) => {
+  const old = process.env;
+  t.after(() => {
+    process.env = old;
+    resetProviderHealthForTests();
+  });
+  process.env = {
+    NODE_ENV: "test",
+    LLM_PROVIDER: "xkiro",
+    LLM_API_KEY: "test",
+    LLM_CONSERVE_PAID_KEYS: "true",
+    LLM_HARD_MODEL: "qwen/qwen3.8-max",
+    LLM_ROTATION_MODELS: [
+      "deepseek/deepseek-v4.1-flash-1214",
+      "qwen/qwen3.8-max",
+      "google/gemini-3.8-flash",
+      "openai/gpt-6.1-sol",
+      "z-ai/glm-5.3-flash",
+    ].join(","),
+    LLM_FAST_ROTATION_MODELS: [
+      "deepseek/deepseek-v4.1-flash-1214",
+      "openai/gpt-6-luna",
+      "z-ai/glm-5.3-flash",
+      "google/gemini-3.8-flash",
+    ].join(","),
+    GEMINI_API_KEY: "test-gemini",
+  };
+  resetProviderHealthForTests();
+  assert.equal(hasAcademicProvider(), true);
+
+  // Round-robin rotation across all 5 reasoning models, then wraps to #1.
+  const firstModels: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const list = academicModel("reasoning");
+    assert.equal(list.length, 6);
+    assert.equal(list[5].id, "gemini");
+    firstModels.push(list[0].model.id);
+    if (i === 0) {
+      assert.equal(list[0].id, "xkiro-pool-1");
+      assert.equal(list[0].fetchOptions?.reasoning_effort, "none");
+      assert.equal(list[1].id, "xkiro-pool-2");
+      assert.equal(list[3].fetchOptions?.reasoning_effort, "none");
+    }
+  }
+  assert.deepEqual(firstModels, [
+    "custom/deepseek/deepseek-v4.1-flash-1214",
+    "custom/qwen/qwen3.8-max",
+    "custom/google/gemini-3.8-flash",
+    "custom/openai/gpt-6.1-sol",
+    "custom/z-ai/glm-5.3-flash",
+    "custom/deepseek/deepseek-v4.1-flash-1214",
+  ]);
+
+  // Fast role rotates independently.
+  assert.equal(academicModel("fast")[0].model.id, "custom/deepseek/deepseek-v4.1-flash-1214");
+  assert.equal(academicModel("fast")[0].model.id, "custom/openai/gpt-6-luna");
+  assert.equal(academicModel("fast")[0].model.id, "custom/z-ai/glm-5.3-flash");
+
+  // Hard role keeps LLM_HARD_MODEL first without duplicating it.
+  const hard = academicModel("hard");
+  assert.equal(hard[0].model.id, "custom/qwen/qwen3.8-max");
+  assert.equal(hard.filter((p) => p.model.id === "custom/qwen/qwen3.8-max").length, 1);
+  assert.equal(hard.length, 6);
+
+  // A 429 on pool-1 fails over to pool-2 and immediately cools down ONLY pool-1 on subsequent calls.
+  resetProviderHealthForTests();
+  const batch1 = academicModel("reasoning");
+  const seen1: string[] = [];
+  const res1 = await withAcademicProvider("ai", "grounded_draft", modelDeadline(12_000), async (provider) => {
+    seen1.push(provider.id);
+    if (provider.id === "xkiro-pool-1") throw Object.assign(new Error("rate limited"), { statusCode: 429 });
+    return `ok:${provider.id}`;
+  }, batch1);
+  assert.equal(res1, "ok:xkiro-pool-2");
+  assert.deepEqual(seen1, ["xkiro-pool-1", "xkiro-pool-2"]);
+
+  // Even when the same list has xkiro-pool-1 first, it is skipped while on cooldown.
+  const seen2: string[] = [];
+  const res2 = await withAcademicProvider("ai", "grounded_draft", modelDeadline(12_000), async (provider) => {
+    seen2.push(provider.id);
+    return `ok:${provider.id}`;
+  }, batch1);
+  assert.equal(res2, "ok:xkiro-pool-2");
+  assert.deepEqual(seen2, ["xkiro-pool-2"]);
+
+  // If all 5 xKiro pool models fail with 503, Gemini (6th) still rescues the turn.
+  resetProviderHealthForTests();
+  const batchAll = academicModel("reasoning");
+  const seenAll: string[] = [];
+  const rescued = await withAcademicProvider("ai", "grounded_draft", modelDeadline(12_000), async (provider) => {
+    seenAll.push(provider.id);
+    if (provider.id !== "gemini") throw Object.assign(new Error("upstream_overloaded"), { statusCode: 503 });
+    return "rescued-by-gemini";
+  }, batchAll);
+  assert.equal(rescued, "rescued-by-gemini");
+  assert.deepEqual(seenAll, [
+    "xkiro-pool-1",
+    "xkiro-pool-2",
+    "xkiro-pool-3",
+    "xkiro-pool-4",
+    "xkiro-pool-5",
+    "gemini",
+  ]);
+});

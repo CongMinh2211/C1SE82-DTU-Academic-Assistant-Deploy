@@ -97,13 +97,14 @@ type FetchProviderOptions = {
 
 export function hasAcademicProvider() {
   try {
-    return academicModel("reasoning").length > 0 || academicModel("fast").length > 0;
+    return academicModel("reasoning", { advanceRotation: false }).length > 0
+      || academicModel("fast", { advanceRotation: false }).length > 0;
   } catch {
     return false;
   }
 }
 
-export function academicModel(role: ModelRole = "reasoning") {
+export function academicModel(role: ModelRole = "reasoning", options?: { advanceRotation?: boolean }) {
   // Mỗi nhà cung cấp dùng key riêng ở máy chủ, không gửi key sang trình duyệt.
   const providers: {
     id: string;
@@ -175,6 +176,62 @@ export function academicModel(role: ModelRole = "reasoning") {
     ? Math.min(timeoutSeconds, 60) * 1000 : xkiroSelected ? 60000 : 9000;
   const conservePaidKeys = llmConservePaidKeys();
   const backupXkiro = () => {
+    const parseModelList = (raw: string | undefined) => {
+      if (!raw?.trim()) return [];
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const part of raw.split(/[,;]+/)) {
+        const cleaned = part.trim();
+        if (!cleaned || seen.has(cleaned)) continue;
+        seen.add(cleaned);
+        out.push(cleaned);
+      }
+      return out;
+    };
+    const poolRaw = xkiroSelected
+      ? (role === "fast" ? process.env.LLM_FAST_ROTATION_MODELS : process.env.LLM_ROTATION_MODELS)
+      : undefined;
+    const poolModels = parseModelList(poolRaw);
+    const hardModel = xkiroSelected && role === "hard" ? process.env.LLM_HARD_MODEL?.trim() : undefined;
+    const addedModels = new Set<string>();
+
+    if (xkiroSelected && poolModels.length >= 2) {
+      const cursorKey: "fast" | "reasoning" = role === "fast" ? "fast" : "reasoning";
+      const offset = rotationCursors[cursorKey] % poolModels.length;
+      if (options?.advanceRotation !== false) {
+        rotationCursors[cursorKey] = (rotationCursors[cursorKey] + 1) % 1_000_000;
+      }
+      const rotated = poolModels
+        .map((model, originalIndex) => ({ model, slotId: `xkiro-pool-${originalIndex + 1}` }))
+        .slice(offset)
+        .concat(
+          poolModels
+            .map((model, originalIndex) => ({ model, slotId: `xkiro-pool-${originalIndex + 1}` }))
+            .slice(0, offset),
+        );
+      if (hardModel && rotated[0]?.model !== hardModel) {
+        add("xkiro-hard", xkiroKey, hardModel, xkiroUrl, xkiroTimeout);
+        addedModels.add(hardModel);
+      }
+      for (const entry of rotated) {
+        if (addedModels.has(entry.model)) continue;
+        add(entry.slotId, xkiroKey, entry.model, xkiroUrl, xkiroTimeout);
+        addedModels.add(entry.model);
+      }
+      const extraFallbacks = [
+        process.env.LLM_FALLBACK_MODEL?.trim(),
+        process.env.LLM_SECONDARY_FALLBACK_MODEL?.trim(),
+      ];
+      let fallbackIdx = 1;
+      for (const model of extraFallbacks) {
+        if (model && !addedModels.has(model)) {
+          add(`xkiro-fallback-${fallbackIdx++}`, xkiroKey, model, xkiroUrl, xkiroTimeout);
+          addedModels.add(model);
+        }
+      }
+      return;
+    }
+
     const primaryModel = xkiroSelected && role === "fast"
       ? (process.env.LLM_FAST_MODEL?.trim()
         || (conservePaidKeys
@@ -188,7 +245,6 @@ export function academicModel(role: ModelRole = "reasoning") {
       : ((xkiroSelected ? process.env.LLM_PRIMARY_MODEL?.trim() : undefined)
         || process.env.XKIRO_MODEL?.trim()
         || "qwen/qwen3.7-flash:free");
-    const hardModel = xkiroSelected && role === "hard" ? process.env.LLM_HARD_MODEL?.trim() : undefined;
     if (hardModel && hardModel !== primaryModel) {
       add("xkiro-hard", xkiroKey, hardModel, xkiroUrl, xkiroTimeout);
     }
@@ -274,7 +330,7 @@ export function academicModel(role: ModelRole = "reasoning") {
   if (primary === "savegate" || primary === "xkiro") {
     const priority = (id: string) => {
       if (id === `${primary}-hard`) return 6;
-      if (id === primary) return 5;
+      if (id === primary || id.startsWith(`${primary}-pool-`)) return 5;
       if (conservePaidKeys) {
         if (id === `${primary}-fallback-1` || id === `${primary}-fast`) return 4;
         if (id.startsWith(`${primary}-fallback-`)) return 3;
@@ -304,9 +360,12 @@ function isPaidDirectProvider(provider: AcademicProvider): boolean {
 
 const providerHealth = new Map<string, { failures: number; retryAt: number }>();
 const providerSlowness = new Map<string, { losses: number; demotedUntil: number }>();
+const rotationCursors: Record<"reasoning" | "fast", number> = { reasoning: 0, fast: 0 };
 export function resetProviderHealthForTests() {
   providerHealth.clear();
   providerSlowness.clear();
+  rotationCursors.reasoning = 0;
+  rotationCursors.fast = 0;
 }
 const slowDemoteThresholdMs = () => Math.max(50, Number(process.env.LLM_SLOW_DEMOTE_MS) || 2800);
 const providerKey = (p: AcademicProvider) => p.id + "|" + p.model.url + "|" + p.model.id;
@@ -362,10 +421,15 @@ function recordUnavailability(stage: "ai" | "verify", provider: AcademicProvider
   const failures = (providerHealth.get(key)?.failures ?? 0) + 1;
   if (providerHealth.size >= 32 && !providerHealth.has(key)) providerHealth.delete(providerHealth.keys().next().value!);
   const immediateCooldown = status === 401 || status === 403 || status === 404 || (status !== undefined && status >= 520);
+  const poolTransientCooldown = provider.id.startsWith("xkiro-pool-") && (status === 429 || status === 503);
   const cooldownMs = status === 429 || status === 503 ? 30_000 : 45_000;
   providerHealth.set(key, {
     failures,
-    retryAt: immediateCooldown ? Date.now() + 120_000 : failures >= 2 ? Date.now() + cooldownMs : 0,
+    retryAt: immediateCooldown
+      ? Date.now() + 120_000
+      : poolTransientCooldown
+        ? Date.now() + (failures >= 2 ? 45_000 : 25_000)
+        : failures >= 2 ? Date.now() + cooldownMs : 0,
   });
 }
 
@@ -398,7 +462,10 @@ export async function withAcademicProvider<T>(
   // (or up to 5 when conserving paid keys or using a hard-escalation tier so all configured
   // free, Pro, and last-resort Gemini fallbacks participate in sequential failover).
   const conservePaidKeys = llmConservePaidKeys();
-  const maxHealthy = conservePaidKeys || orderedReady[0]?.id.endsWith("-hard") ? 5 : 3;
+  const hasRotationPool = orderedReady.some((provider) => provider.id.startsWith("xkiro-pool-"));
+  const maxHealthy = hasRotationPool
+    ? Math.max(6, Math.min(8, orderedReady.length))
+    : conservePaidKeys || orderedReady[0]?.id.endsWith("-hard") ? 5 : 3;
   const availableProviders = orderedReady.length
     ? orderedReady.slice(0, maxHealthy)
     : providers.slice().sort((a, b) => retryAt(a) - retryAt(b)).slice(0, 1);
@@ -460,9 +527,14 @@ export async function withAcademicProvider<T>(
   const available = remainingModelTime(phase);
   const fallbackReserveMs = 5_000;
   // Reserve fallback time so a silent hang on primary cannot exhaust the phase deadline.
-  const primaryBudgetMs = Number.isFinite(available) && available > 8_000
+  // When a multi-model rotation pool has >= 2 reserves and a large draft budget (>= 30s),
+  // cap primary at 35s so reserves #3..#5 still have a full window if primary+backup stall.
+  const rawPrimaryBudgetMs = Number.isFinite(available) && available > 8_000
     ? Math.max(1, available - fallbackReserveMs)
     : available;
+  const primaryBudgetMs = hasRotationPool && reserves.length >= 2 && Number.isFinite(available) && available >= 30_000
+    ? Math.min(rawPrimaryBudgetMs, 35_000)
+    : rawPrimaryBudgetMs;
   const winnerAbort = new AbortController();
   let backupTimer: ReturnType<typeof setTimeout> | undefined;
   let primaryError: unknown;
@@ -524,9 +596,12 @@ export async function withAcademicProvider<T>(
           handleFailure(phase.reason ?? new Error("Aborted"));
           return;
         }
-        const budget = reserves.length > 0 && Number.isFinite(remainingForBackup) && remainingForBackup > 7_000
+        const rawBackupBudget = reserves.length > 0 && Number.isFinite(remainingForBackup) && remainingForBackup > 7_000
           ? remainingForBackup - 3_500
           : remainingForBackup;
+        const budget = hasRotationPool && reserves.length >= 2 && Number.isFinite(remainingForBackup) && remainingForBackup >= 28_000
+          ? Math.min(rawBackupBudget, 25_000)
+          : rawBackupBudget;
         void runOne(backup, budget, winnerAbort, false).then((res) => {
           if (res.ok) {
             if (!settled && !primaryError && performance.now() - primaryStartedAt >= slowDemoteThresholdMs()) {
@@ -549,10 +624,10 @@ export async function withAcademicProvider<T>(
       };
 
       const primaryEffort = primary.fetchOptions?.reasoning_effort;
-      const isSlowReasoningPrimary = (primary.id === "xkiro" || primary.id === "xkiro-hard")
+      const isSlowReasoningPrimary = (primary.id === "xkiro" || primary.id === "xkiro-hard" || primary.id.startsWith("xkiro-pool-"))
         && primary.modelSettings.timeout.stepMs > 15_000
         && primaryEffort !== "none"
-        && !/(?:flash|mini|lite|luna|[:\-]free)$/i.test(primary.model.id);
+        && !/(?:flash(?:-\d+)?|mini|lite|luna|[:\-]free)$/i.test(primary.model.id);
       const fastStage = stage === "verify" || step === "plan" || step === "replan" || step === "translate";
       const configuredStagger = llmHedgeStaggerMs(fastStage);
       let staggerMs: number | undefined;
