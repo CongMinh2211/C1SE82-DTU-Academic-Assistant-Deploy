@@ -80,6 +80,9 @@ export function courseTask(question: string, history: Turn[], resolvedQuestion =
     (resolvedQuestion !== question && courseMatches(resolvedQuestion).length === 1 &&
       courseMatches(resolvedQuestion)[0] === currentCourse)) ? currentCourse : undefined);
   if (!chosen) return;
+  // Khi sinh viên ghi rõ mã học phần (VD: CMU-IS 451), tuyệt đối không trả học phần khác mã chỉ vì trùng tên chung ("Capstone 2").
+  const explicitCodes = [...q.matchAll(/\b(?:[a-z]{2,}[-–—])*[a-z]{2,}\s*\d{3}\b/g)].map(m => courseWords(m[0]));
+  if (explicitCodes.length && !explicitCodes.some(code => code === courseWords(chosen.code))) return;
   const citation = {
     id: "1", chunkId: "web:" + chosen.url + "#" + chosen.code, documentId: "web", revisionId: "web", version: 1,
     title: "Mô tả học phần · " + chosen.name, section: chosen.code, page: 1, pageEnd: 1, url: chosen.url,
