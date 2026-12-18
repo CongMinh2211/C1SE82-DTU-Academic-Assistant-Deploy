@@ -95,6 +95,7 @@ export function draftValidationIssues(draft: Draft, evidence: Evidence[], questi
   const asksSpecificDetail = asksStrictFact || (!broadEnumerationQuery && /\b(?:dia chi|where)\b/.test(qNorm));
   const broadOverviewOrProcedureQuery = Boolean(qNorm) && !asksSpecificDetail && (
     broadEnumerationQuery ||
+    Boolean(previousAnswerIntent(question)) ||
     /\b(?:nhu the nao|nhu nao|the nao|ra sao|gom (?:nhung )?gi|co (?:nhung )?gi|noi dung(?: chinh)?|thong tin(?: chinh)?(?: nao)?|quy dinh (?:nhung |cac )?(?:dieu|noi dung|thong tin)|nhung dieu gi|tong quan|khung ke hoach|quy trinh|thu tuc|huong dan|mau don|bieu mau|can nop (?:giay to|ho so) gi|nop (?:don |ho so )?o dau|co ngoai le|overview|procedure|process|how (?:does|do|to))\b/.test(qNorm) ||
     /(?:방법|어떻게|무엇|절차|怎么|如何|流程|步骤|哪些|कैसे|प्रक्रिया)/.test(question) ||
     procedureRequest(question)
