@@ -342,3 +342,179 @@ test("R2: explain, confused, and example chips after procedural turn 1 are not s
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("R2: explanation follow-ups retain P* prior-cited chunks and do not inject K* continuation chunks that evict P*", async () => {
+  const { storeDocumentPages } = await import("../rag/document-pages");
+  const docId = "cont-expl-doc";
+  const revId = "cont-expl-rev";
+  const title = "Hướng dẫn thủ tục ABC nhiều trang";
+  await connection
+    .prepare("INSERT OR REPLACE INTO documents(id,title,topic,source_kind,scope,active_revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+    .run(docId, title, "Học vụ", "upload", "Sinh viên DTU", revId, "2026-01-01", "2026-01-01");
+  await connection
+    .prepare("INSERT OR REPLACE INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,source_url,status,created_at,effective_from,effective_until) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run(revId, docId, 1, "sha-cont-expl", "abc.pdf", "application/pdf", title, "Sinh viên DTU", "https://files01.duytan.edu.vn/abc.pdf", "published", "2026-01-01", "2026-01-01", "2099-12-31");
+
+  const docPages = [
+    { page: 1, text: "Bước 1: Mở biểu mẫu thủ tục ABC trên cổng thông tin." },
+    { page: 2, text: "Phần I · Bước 2: Điền hồ sơ thủ tục ABC, xem tiếp trang sau để xem Phần II và phụ lục kèm theo." },
+    { page: 3, text: "Phần II · Mục 3: Kiểm tra minh chứng trang 3." },
+    { page: 4, text: "Phần II · Mục 4: Nộp xác nhận trang 4." },
+    { page: 5, text: "Phụ lục 1 · Trang 5: Quy định bổ sung." },
+    { page: 6, text: "Phụ lục 2 · Trang 6: Quy định cuối." },
+  ];
+  for (const p of docPages) {
+    const id = `${docId}-p${p.page}`;
+    const norm = normalize(`${title}\n${p.text}`);
+    await connection
+      .prepare("INSERT OR REPLACE INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES(?,?,?,?,?,?,?,?,?)")
+      .run(id, revId, docId, p.page, p.page, `Trang ${p.page}`, p.text, norm, "{}");
+    await connection.prepare("INSERT OR REPLACE INTO chunks_fts(id,text) VALUES(?,?)").run(id, norm);
+  }
+  await storeDocumentPages(revId, docPages);
+
+  const captured: Record<string, unknown>[] = [];
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const messages = JSON.parse(raw).messages as { role: string; content: string | { text: string }[] }[];
+    const userMsg = messages.findLast((m) => m.role === "user");
+    const userText = typeof userMsg?.content === "string" ? userMsg.content : userMsg?.content?.[0]?.text ?? "{}";
+    let body: Record<string, unknown> = {};
+    try {
+      body = JSON.parse(userText);
+    } catch {
+      /* ignore */
+    }
+    captured.push(body);
+
+    let out: unknown;
+    if (body.ALL_EVIDENCE) {
+      out = {
+        complete: true,
+        followUpSafe: true,
+        requirements: [{ requirement: "Explain cited rule clearly", addressed: true }],
+        checks: ((body.claims as unknown[]) ?? []).map((_, index) => ({ index, supported: true, reason: "Supported." })),
+      };
+    } else if (body.EVIDENCE) {
+      const ev = body.EVIDENCE as { id: string; text: string }[];
+      const prior = ev.find((e) => e.id.startsWith("P")) ?? ev[0];
+      out = {
+        status: "answered",
+        claims: [{ text: `Giải thích: ${prior.text}`, evidence: [{ sourceId: prior.id, passage: true }] }],
+        followUp: "",
+      };
+    } else {
+      out = {
+        mode: "lookup",
+        relation: "continue",
+        tool: "documents",
+        reply: "",
+        context: { topic: "thủ tục ABC", cohort: "", major: "", program: "", academicYear: "" },
+        resolvedQuestion: String(body.question ?? ""),
+        searchQueries: ["thủ tục ABC"],
+      };
+    }
+
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        id: "cont-expl-test",
+        object: "chat.completion",
+        created: 1,
+        model: "cont-expl-model",
+        choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(out) }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }),
+    );
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error("Missing test port");
+
+  const envKeys = [
+    "AI_PRIMARY_PROVIDER",
+    "AI_DISABLE_GATEWAY_FALLBACK",
+    "SAVEGATE_BASE_URL",
+    "SAVEGATE_API_KEY",
+    "SAVEGATE_MODEL",
+    "SAVEGATE_FAST_MODEL",
+    "SAVEGATE_FALLBACK_MODELS",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "XKIRO_API_KEY",
+    "LLM_HARD_MODEL",
+  ] as const;
+  const saved = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
+
+  process.env.AI_PRIMARY_PROVIDER = "savegate";
+  process.env.AI_DISABLE_GATEWAY_FALLBACK = "false";
+  process.env.SAVEGATE_API_KEY = "cont-expl-key";
+  process.env.SAVEGATE_MODEL = "cont-expl-model";
+  process.env.SAVEGATE_BASE_URL = `http://127.0.0.1:${addr.port}/v1`;
+  delete process.env.SAVEGATE_FAST_MODEL;
+  delete process.env.SAVEGATE_FALLBACK_MODELS;
+  delete process.env.OPENAI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.XKIRO_API_KEY;
+  delete process.env.LLM_HARD_MODEL;
+  resetProviderHealthForTests();
+
+  try {
+    const priorHistory: Turn[] = [
+      { role: "user", content: "Hướng dẫn thủ tục ABC?" },
+      {
+        role: "assistant",
+        status: "answered",
+        content: "Bước 2: Điền hồ sơ thủ tục ABC [1].",
+        citations: [
+          {
+            id: "1",
+            chunkId: `${docId}-p2`,
+            documentId: docId,
+            revisionId: revId,
+            title,
+            version: 1,
+            page: 2,
+            pageEnd: 2,
+            section: "Trang 2",
+            scope: "Sinh viên DTU",
+            quote: docPages[1].text,
+          },
+        ],
+      },
+    ];
+
+    for (const chip of [UI_CHIPS.explain, UI_CHIPS.confused]) {
+      captured.length = 0;
+      const res = await answerQuestion(chip, priorHistory, false, AbortSignal.timeout(15000), true);
+      assert.equal(res.status, "answered", `expected answered for "${chip}", got ${JSON.stringify(res)}`);
+      const draftBody = captured.find((b) => Boolean(b.EVIDENCE));
+      assert.ok(draftBody, `expected draft call for "${chip}"`);
+      const ev = draftBody.EVIDENCE as { id: string; page: number; text: string }[];
+      assert.ok(
+        ev.some((e) => /^P\d+$/.test(e.id) && e.page === 2),
+        `expected P* prior-cited page 2 chunk to be retained for "${chip}", got ${JSON.stringify(ev.map((e) => ({ id: e.id, page: e.page })))}`,
+      );
+      assert.equal(
+        ev.some((e) => /^K\d/.test(e.id)),
+        false,
+        `must NOT inject K* continuation chunks that evict P* for "${chip}", got ${JSON.stringify(ev.map((e) => e.id))}`,
+      );
+      assert.ok(
+        res.citations.some((c) => c.chunkId === `${docId}-p2`),
+        `expected P* citation retained for "${chip}"`,
+      );
+    }
+  } finally {
+    for (const k of envKeys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    resetProviderHealthForTests();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

@@ -2134,9 +2134,11 @@ export async function groundAnswer(
   if (isProcedure) {
     evidence = await procedureEvidence(evidence, question + "\n" + contextQuestion, procedureContinuation(question));
   }
-  evidence = await adjacentQualificationEvidence(evidence);
+  if (!illustrative && !isExplanationFollowUp) {
+    evidence = await adjacentQualificationEvidence(evidence);
+  }
   const continuationQuery = contextQuestion === question ? question : `${question}\n${contextQuestion}`;
-  if (!illustrative && evidence.length > 0) {
+  if (!illustrative && !isExplanationFollowUp && evidence.length > 0) {
     const detection = detectMissingContinuation(continuationQuery, evidence);
     if (detection.missing && detection.targets.length) {
       const additions: Evidence[] = [];
@@ -2224,9 +2226,11 @@ export async function groundAnswer(
     const windowTextFor = (source: Evidence) =>
       focusedEvidenceText(source, contextQuestion, focusLimit)
         .replace(/^\[Đầu đoạn đã lược bớt\]\n|\n\[Cuối đoạn đã lược bớt\]$/g, "");
-    const kItems = currentEvidence.filter((source) => /^K\d/.test(source.id)).slice(0, maxChunks);
+    const kItems = isExplanationFollowUp
+      ? currentEvidence.filter((source) => /^P\d/.test(source.id)).slice(0, maxChunks)
+      : currentEvidence.filter((source) => /^K\d/.test(source.id)).slice(0, maxChunks);
     const protectedSet = new Set<Evidence>(kItems);
-    if (!illustrative && (isProcedure || expandedWindow || hasContinuation)) {
+    if (!illustrative && !isExplanationFollowUp && (isProcedure || expandedWindow || hasContinuation)) {
       const conciseProcedureTail = isProcedure && firstTurnConcise;
       const tailCueRe = conciseProcedureTail
         ? /\b(?:thanh cong|da dang ky thanh cong|da nop thanh cong|hoan tat|kiem tra trang thai|danh sach (?:lop |ho so )?da|successfully|completed)\b/
@@ -2492,7 +2496,7 @@ export async function groundAnswer(
     let effectiveMaxAttempts = maxAttempts;
     let continuationRetried = false;
     const tryContinuationRetry = async (attempt: number, rejectedDraft: Draft | undefined, errors: string[] = []) => {
-      if (continuationRetried || attempt !== 1 || illustrative || remainingModelTime(abortSignal) < 6500) {
+      if (continuationRetried || attempt !== 1 || illustrative || isExplanationFollowUp || remainingModelTime(abortSignal) < 6500) {
         return false;
       }
       const detection = detectMissingContinuation(continuationQuery, evidence, rejectedDraft, errors);
