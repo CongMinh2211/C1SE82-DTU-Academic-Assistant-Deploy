@@ -145,6 +145,10 @@ test("R2: explain, confused, and example chips after procedural turn 1 are not s
     { page: 2, section: "Bước 2", text: "Bước 2: Chọn lớp học phần, nhập mã xác nhận và nhấn nút Gửi yêu cầu." },
     { page: 3, section: "Lưu ý bổ sung", text: "Lưu ý (*): Không sử dụng ứng dụng bên thứ ba giữ chỗ; xem danh sách môn tại courses.duytan.edu.vn." },
     { page: 4, section: "Màn hình kết quả", text: "Kiểm tra danh sách các học phần đã đăng ký thành công tại mục Kết quả." },
+    { page: 5, section: "Phụ lục 5", text: "Phụ lục 5: Thông tin bổ sung về quy trình XYZ." },
+    { page: 6, section: "Phụ lục 6", text: "Phụ lục 6: Thông tin bổ sung về quy trình XYZ." },
+    { page: 7, section: "Phụ lục 7", text: "Phụ lục 7: Thông tin bổ sung về quy trình XYZ." },
+    { page: 8, section: "Phụ lục 8", text: "Phụ lục 8: Thông tin bổ sung về quy trình XYZ." },
   ];
   for (const p of pages) {
     const id = `proc-reg-p${p.page}`;
@@ -301,9 +305,15 @@ test("R2: explain, confused, and example chips after procedural turn 1 are not s
     assert.ok(t2.citations.length >= 1, "explain must have citations (Có nguồn)");
     assert.ok(t2.citations.some((c) => c.documentId === "proc-reg"));
     const explainDraft = captured.find((c) => Boolean(c.body.EVIDENCE));
-    assert.ok(explainDraft);
+    const explainVerify = captured.find((c) => Boolean(c.body.ALL_EVIDENCE));
+    assert.ok(explainDraft && explainVerify);
     assert.doesNotMatch(String(explainDraft.body.presentation ?? ""), /For an end-to-end procedure/i);
     assert.match(String(explainDraft.body.presentation ?? ""), /Explain the previous answer/i);
+    assert.ok(
+      (explainDraft.body.EVIDENCE as unknown[]).length <= 5,
+      `expected explain EVIDENCE window capped <= 5, got ${(explainDraft.body.EVIDENCE as unknown[]).length}`,
+    );
+    assert.equal(explainVerify.body.isExplanationFollowUp, true);
     const explainEvidenceTexts = (explainDraft.body.EVIDENCE as { text: string }[]).map((e) => e.text).join("\n");
     assert.match(explainEvidenceTexts, /courses\.duytan\.edu\.vn/, "deepen explain should pull sibling warning chunk from same revision");
     history.push({ role: "user", content: UI_CHIPS.explain }, { role: "assistant", ...t2 });

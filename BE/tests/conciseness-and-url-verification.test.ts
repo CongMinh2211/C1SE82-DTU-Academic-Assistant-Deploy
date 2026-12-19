@@ -355,6 +355,32 @@ test("R1: first-turn conciseness sets concise policy, verificationInput.firstTur
     assert.match(String(draftCall.body.clarificationPolicy ?? ""), /<=\s*(?:6[–-]8|8)\b/);
     assert.equal(Boolean(verifyCall.body.firstTurnConcise ?? verifyCall.body.conciseFirstTurnMode), false);
   });
+
+  // 5. Academic calendar overview ("Khung kế hoạch học tập năm học 2026-2027") -> firstTurnConcise = false
+  await withMockLlm((call) => {
+    if (call.body.ALL_EVIDENCE) {
+      return {
+        complete: true,
+        followUpSafe: true,
+        requirements: [{ requirement: "Cover multiple terms in academic calendar", addressed: true }],
+        checks: [{ index: 0, supported: true, reason: "Supported." }],
+      };
+    }
+    const ev = (call.body.EVIDENCE as { id: string }[]) ?? [];
+    return {
+      status: "answered",
+      claims: [{ text: "Khung kế hoạch học tập gồm học kỳ I, học kỳ II và học kỳ hè.", evidence: [{ sourceId: ev[0].id, passage: true }] }],
+      followUp: "",
+    };
+  }, async (calls) => {
+    const res = await groundAnswer("Khung kế hoạch học tập năm học 2026-2027", [], pool, { isFollowUp: false });
+    assert.equal(res.status, "answered");
+    const draftCall = calls().find((c) => Boolean(c.body.EVIDENCE));
+    const verifyCall = calls().find((c) => Boolean(c.body.ALL_EVIDENCE));
+    assert.ok(draftCall && verifyCall);
+    assert.match(String(draftCall.body.clarificationPolicy ?? ""), /<=\s*(?:6[–-]8|8)\b/);
+    assert.equal(Boolean(verifyCall.body.firstTurnConcise ?? verifyCall.body.conciseFirstTurnMode), false);
+  });
 });
 
 test("R1: brand-new topic in Turn 2 keeps firstTurnConcise=true while continuing follow-up sets isFollowUp=true", async () => {

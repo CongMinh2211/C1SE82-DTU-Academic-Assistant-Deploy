@@ -145,3 +145,60 @@ test("procedure retrieval supports 54-chunk page=1 DOCX procedures without GROUP
   assert.ok(continued.length >= 2 && continued.length <= 6);
   assert.ok(continued.some(item => item.section.includes("II.") || item.section.includes("III.")));
 });
+
+test("procedureEvidence interleaves distinct-document chunks on compound 'A hoặc B' / 'A và B' queries", async () => {
+  const { db } = await import("../db");
+  const { storeDocumentPages } = await import("../rag/document-pages");
+  const { procedureEvidence } = await import("../rag/procedure");
+  const date = "2026-12-01";
+
+  // Seed Doc A with 12 pages and Doc B with 2 pages
+  await db().prepare("INSERT OR REPLACE INTO documents(id,title,topic,source_kind,active_revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
+    .run("comp-doc-a", "Hướng dẫn nộp hồ sơ A", "Học vụ", "upload", "comp-rev-a", date, date);
+  await db().prepare("INSERT OR REPLACE INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+    .run("comp-rev-a", "comp-doc-a", 1, "sha-comp-a", "", "application/pdf", "Hướng dẫn nộp hồ sơ A", "", "published", date);
+  const pagesA = Array.from({ length: 12 }, (_, i) => ({
+    page: i + 1,
+    text: `Bước ${i + 1}: Thực hiện thủ tục nộp hồ sơ A trang ${i + 1}.`,
+  }));
+  for (const p of pagesA) {
+    await db().prepare("INSERT OR REPLACE INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES(?,?,?,?,?,?,?,?,?)")
+      .run(`comp-a-p${p.page}`, "comp-rev-a", "comp-doc-a", p.page, p.page, "", p.text, p.text, "{}");
+  }
+  await storeDocumentPages("comp-rev-a", pagesA);
+
+  await db().prepare("INSERT OR REPLACE INTO documents(id,title,topic,source_kind,active_revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
+    .run("comp-doc-b", "Hướng dẫn nhận kết quả B", "Học vụ", "upload", "comp-rev-b", date, date);
+  await db().prepare("INSERT OR REPLACE INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+    .run("comp-rev-b", "comp-doc-b", 1, "sha-comp-b", "", "application/pdf", "Hướng dẫn nhận kết quả B", "", "published", date);
+  const pagesB = [
+    { page: 1, text: "Bước 1: Kiểm tra thông báo nhận kết quả B trực tuyến." },
+    { page: 2, text: "Bước 2: Ký nhận kết quả B tại quầy." },
+  ];
+  for (const p of pagesB) {
+    await db().prepare("INSERT OR REPLACE INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES(?,?,?,?,?,?,?,?,?)")
+      .run(`comp-b-p${p.page}`, "comp-rev-b", "comp-doc-b", p.page, p.page, "", p.text, p.text, "{}");
+  }
+  await storeDocumentPages("comp-rev-b", pagesB);
+
+  const anchorA: Evidence = {
+    id: "E1", chunkId: "comp-a-p1", revisionId: "comp-rev-a", documentId: "comp-doc-a",
+    title: "Hướng dẫn nộp hồ sơ A", version: 1, page: 1, pageEnd: 1, scope: "", section: "",
+    score: 0.9, mime: "application/pdf", text: pagesA[0].text,
+  };
+  const anchorB: Evidence = {
+    id: "E2", chunkId: "comp-b-p1", revisionId: "comp-rev-b", documentId: "comp-doc-b",
+    title: "Hướng dẫn nhận kết quả B", version: 1, page: 1, pageEnd: 1, scope: "", section: "",
+    score: 0.8, mime: "application/pdf", text: pagesB[0].text,
+  };
+
+  for (const query of [
+    "Hướng dẫn nộp hồ sơ A hoặc nhận kết quả B như thế nào?",
+    "Hướng dẫn nộp hồ sơ A và nhận kết quả B như thế nào?",
+  ]) {
+    const out = await procedureEvidence([anchorA, anchorB], query, false);
+    const docBIdx = out.findIndex(item => item.documentId === "comp-doc-b");
+    assert.ok(docBIdx >= 0, `expected comp-doc-b to be present for query "${query}"`);
+    assert.ok(docBIdx < 8, `expected comp-doc-b interleaved early (idx=${docBIdx}), not pushed past 12 pages of comp-doc-a`);
+  }
+});

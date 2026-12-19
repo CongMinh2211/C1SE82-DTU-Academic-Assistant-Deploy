@@ -22,6 +22,47 @@ export function procedureQuestion(question: string, history: Turn[]) {
   return anchor && procedureRequest(anchor.content) ? anchor.content + "\n" + question : null;
 }
 
+function interleaveProcedureEvidence(
+  expanded: Evidence[],
+  remaining: Evidence[],
+  anchorRevisionId: string,
+  question: string,
+): Evidence[] {
+  const companion = remaining.find(item => item.sourceTier === "official" && item.chunkId.startsWith("curated:"));
+  const isCompound = /\b(?:va|hoac|cung nhu|and|or)\b/.test(normalize(question));
+  const distinctCandidates = remaining
+    .filter(item => item !== companion && item.revisionId !== anchorRevisionId && item.score > 0)
+    .sort((a, b) => b.score - a.score);
+  const interleaved: Evidence[] = [];
+  if (isCompound || distinctCandidates.length > 0) {
+    const seenRevs = new Set<string>();
+    for (const item of distinctCandidates) {
+      if (interleaved.length >= 3) break;
+      const revKey = item.revisionId || item.documentId || item.chunkId;
+      if (!seenRevs.has(revKey)) {
+        seenRevs.add(revKey);
+        interleaved.push(item);
+      }
+    }
+    if (isCompound && interleaved.length < 3) {
+      for (const item of distinctCandidates) {
+        if (interleaved.length >= 3) break;
+        if (!interleaved.includes(item)) interleaved.push(item);
+      }
+    }
+  }
+  const interleavedSet = new Set(interleaved);
+  const tailRemaining = remaining.filter(item => item !== companion && !interleavedSet.has(item));
+  return [
+    ...expanded.slice(0, 2),
+    ...(companion ? [companion] : []),
+    ...expanded.slice(2, 4),
+    ...interleaved,
+    ...expanded.slice(4),
+    ...tailRemaining,
+  ];
+}
+
 // Load contiguous pages or ordered chunks of the same published revision.
 // Multi-page PDFs keep distinct pages; single-page docs keep ordered sections/chunks.
 export async function procedureEvidence(evidence: Evidence[], question: string, continuation: boolean) {
@@ -155,8 +196,7 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
       }],
     });
     const remaining = evidence.filter(item => item.revisionId !== anchor.revisionId);
-    const companion = remaining.find(item => item.sourceTier === "official" && item.chunkId.startsWith("curated:"));
-    return companion ? [...expanded.slice(0, 2), companion, ...expanded.slice(2), ...remaining.filter(item => item !== companion)] : [...expanded, ...remaining];
+    return interleaveProcedureEvidence(expanded, remaining, anchor.revisionId, question);
   }
 
   const minDocPage = orderedChunks[0].page;
@@ -257,9 +297,8 @@ export async function procedureEvidence(evidence: Evidence[], question: string, 
     (item.revisionId !== anchor.revisionId || !used.has(item.page))
     && !(expanded.length >= 2 && isAttachmentStub(item)),
   );
-  // Keep the companion before long trailing PDF pages can exhaust the model window.
-  const companion = remaining.find(item => item.sourceTier === "official" && item.chunkId.startsWith("curated:"));
-  return companion ? [...expanded.slice(0, 2), companion, ...expanded.slice(2), ...remaining.filter(item => item !== companion)] : [...expanded, ...remaining];
+  // Keep the companion and top distinct-document chunks before long trailing PDF pages can exhaust the model window.
+  return interleaveProcedureEvidence(expanded, remaining, anchor.revisionId, question);
 }
 
 // Keep neighboring pages separate so conditions and exceptions cite the page
