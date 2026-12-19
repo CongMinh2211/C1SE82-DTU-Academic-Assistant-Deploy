@@ -1275,13 +1275,21 @@ async function resolveAnswer(
     plan.mode = "lookup";
   }
   // Khi người dùng bấm nút "Giải thích rõ hơn / Tôi chưa hiểu / Cho ví dụ" ngay sau một câu trả lời đã có nguồn,
-  // luôn giữ mode="lookup" để bám thẳng nguồn đã xác minh thay vì hỏi ngược "muốn giải thích câu nào?".
+  // luôn giữ mode="lookup" và không để planner tự chèn thêm số thông báo/đợt/kỳ chưa được hỏi làm loại nhầm nguồn gốc.
   if (
     previousAnswerIntent(question) &&
-    history.some(hasSubstantiveCitedReply) &&
-    plan.mode !== "lookup"
+    history.some(hasSubstantiveCitedReply)
   ) {
     plan.mode = "lookup";
+    const prevText = previousQuestion?.content ?? "";
+    const injectedScopeLock =
+      (Boolean(graduationRound(contextQuestion)) && !graduationRound(prevText)) ||
+      (/\b(?:thong bao|quyet dinh|cong van)\s+\d{2,5}\b/.test(normalize(contextQuestion)) &&
+        !/\b(?:thong bao|quyet dinh|cong van)\s+\d{2,5}\b/.test(normalize(prevText))) ||
+      (extractSemesters(contextQuestion).length > 0 && extractSemesters(prevText).length === 0);
+    if (previousQuestion && !explicitSourceSearch && injectedScopeLock) {
+      contextQuestion = `${previousQuestion.content}. ${question}`;
+    }
   }
   // A planner can prematurely ask about scope even when its rewrite identifies
   // a searchable request. Give retrieval a chance to answer at a useful scope.
