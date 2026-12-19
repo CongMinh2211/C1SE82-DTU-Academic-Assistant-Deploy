@@ -1340,6 +1340,7 @@ async function resolveAnswer(
   if (drift) contextQuestion = tuitionFollowUp(viQuestion, recent) || rewriteAcademicFollowUp(viQuestion, recent) || viQuestion;
   const priorRound = priorScope && graduationRound(priorScope);
   const inheritedRound = priorRound && followUpRelation && !writingTurn &&
+    (!previousAnswerIntent(question) || Boolean(previousQuestion && graduationRound(previousQuestion.content))) &&
     /\btot nghiep\b/.test(normalize(contextQuestion + " " + (previousQuestion?.content ?? ""))) &&
     !/\b(?:dot|thang) (?:thang )?\d{1,2}\b|\b20\d{2}\b/.test(normalize(question)) &&
     !explicitSourceSearch ? priorRound : undefined;
@@ -2407,7 +2408,7 @@ export async function groundAnswer(
         if (illustrative && value.status === "answered") value.followUp = "";
         if (value.followUp) {
           value.followUp = value.followUp
-            .replace(/\{\s*"?sourceId"?\s*:\s*"?[A-Z]\d+(?:_\d+)?"?(?:\s*,\s*"?passage"?\s*:\s*(?:true|false))?(?:\s*,\s*"?quote"?\s*:\s*"[^"]*")?\s*\}/gi, "")
+            .replace(/\{\s*"?sourceId"?\s*:\s*"?[A-Z]{1,3}\d+(?:_\d+)?"?(?:\s*,\s*"?passage"?\s*:\s*(?:true|false))?(?:\s*,\s*"?quote"?\s*:\s*"[^"]*")?\s*\}/gi, "")
             .replace(/\{\s*"?sour[a-zA-Z0-9_:"',.\s-]*$/i, "")
             .replace(state.internalIdPattern, "")
             .replace(/ +/g, " ")
@@ -2427,7 +2428,7 @@ export async function groundAnswer(
         }
         for (const claim of value.claims) {
           claim.text = claim.text
-            .replace(/\{\s*"?sourceId"?\s*:\s*"?[A-Z]\d+(?:_\d+)?"?(?:\s*,\s*"?passage"?\s*:\s*(?:true|false))?(?:\s*,\s*"?quote"?\s*:\s*"[^"]*")?\s*\}/gi, "")
+            .replace(/\{\s*"?sourceId"?\s*:\s*"?[A-Z]{1,3}\d+(?:_\d+)?"?(?:\s*,\s*"?passage"?\s*:\s*(?:true|false))?(?:\s*,\s*"?quote"?\s*:\s*"[^"]*")?\s*\}/gi, "")
             .replace(state.internalIdPattern, "")
             .replace(/\bhttp:\/\/([a-z0-9.-]*duytan\.edu\.vn\b)/gi, "https://$1")
             .replace(/\b(?:ALL_)?EVIDENCE\b/g, "tài liệu nguồn")
