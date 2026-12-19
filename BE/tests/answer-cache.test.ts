@@ -316,6 +316,17 @@ test("2. Follow-up chips cache by anchor+reply and miss when prior reply or anch
   const miss = await answerQuestion(chips[0], historyWithA2, false, AbortSignal.timeout(15000));
   assert.equal(miss.status, "answered");
   assert.ok(modelCalls > beforeChanged, "changed prior reply must miss cache");
+
+  // Clicking chips in a different sequence (after an earlier explain chip reply in the same chat) still hits cache.
+  const historyAfterExplain: Turn[] = [
+    ...historyWithA1,
+    { role: "user", content: chips[0] },
+    { role: "assistant", status: "answered", content: "Giải thích cụ thể hơn ở lượt trước [1].", citations: [baseCitation] },
+  ];
+  const beforeReordered = modelCalls;
+  const reorderedHit = await answerQuestion(chips[2], historyAfterExplain, false, AbortSignal.timeout(15000));
+  assert.equal(reorderedHit.status, "answered");
+  assert.equal(modelCalls, beforeReordered, "follow-up chip must hit cache regardless of earlier chip order");
 });
 
 test("3. Corpus version invalidation clears cached Turn-1 and follow-up answers on revision or FAQ publish", async () => {

@@ -6,8 +6,8 @@ import { hasAcademicProvider } from "./model";
 import type { Answer } from "./answer";
 import type { AnswerLanguage } from "./translate-answer";
 
-export const ANSWER_CACHE_LIMIT = 256;
-export const ANSWER_CACHE_TTL_MS = 30 * 60 * 1000;
+export const ANSWER_CACHE_LIMIT = 512;
+export const ANSWER_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function isAnswerCacheEnabled(): boolean {
   return process.env.ANSWER_CACHE === "1" || (!process.env.NODE_TEST_CONTEXT && process.env.ANSWER_CACHE !== "0");
@@ -140,21 +140,25 @@ export function buildAnswerCacheKey(params: {
   if (history.length > 0 && previousAnswerIntent(question)) {
     const anchor = priorSubstantiveQuestion(history);
     const anchorIdx = anchor ? history.lastIndexOf(anchor) : -1;
-    const citedTurnsSinceAnchor = history
+    // Key follow-up chips to the anchor question + its primary cited reply so clicking
+    // "Giải thích rõ hơn", "Tôi chưa hiểu", and "Cho ví dụ cụ thể" in any order hits cache.
+    const primaryReply = history
       .slice(anchorIdx >= 0 ? anchorIdx + 1 : 0)
-      .filter(hasSubstantiveCitedReply);
+      .find(hasSubstantiveCitedReply);
     anchorSig = [
       anchor?.content ?? "",
-      ...citedTurnsSinceAnchor.map((turn) => ({
-        content: turn.content,
-        citations: (turn.citations ?? []).map((citation) => [
-          citation.documentId,
-          citation.revisionId,
-          citation.chunkId,
-          citation.version,
-          citation.url ?? "",
-        ]),
-      })),
+      primaryReply
+        ? {
+            content: primaryReply.content,
+            citations: (primaryReply.citations ?? []).map((citation) => [
+              citation.documentId,
+              citation.revisionId,
+              citation.chunkId,
+              citation.version,
+              citation.url ?? "",
+            ]),
+          }
+        : null,
     ];
   }
   return createHash("sha256")
