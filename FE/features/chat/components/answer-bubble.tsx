@@ -13,6 +13,11 @@ import { diagnosticLabel } from "@/lib/answer-diagnostic";
 import { Badge } from "@/components/ui";
 import { AnswerMarkdown } from "./answer-markdown";
 import { deduplicateMessageCitations } from "../source-list";
+import {
+  detectFallbackContactLocale,
+  detectFallbackDepartment,
+  shouldShowFallbackContact,
+} from "../fallback-contact";
 
 export function AnswerBubble({
   message,
@@ -51,25 +56,15 @@ export function AnswerBubble({
       </div>
     );
   }
-  // Chỉ gợi ý khoa khi người dùng nêu rõ tên khoa; không đoán từ tên giảng viên.
-  const normalized = question.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
-  const english = !/[àáạảãâăèéẹẻẽêìíịỉĩòóọỏõôơùúụủũưỳýỵỷỹđ]/i.test(question) &&
-    !/\b(?:ban|minh|em|toi|hoc|giup|khoa|nam hoc|diem)\b/.test(normalized) &&
-    /\b(?:what|how|can|when|where|is|are|tuition|graduation|please|my|help|do|exam|schedule)\b/.test(normalized);
-  const departments = [
-    { key:"khoa dao tao quoc te", name:"Khoa Đào tạo Quốc tế", phone:"0236 710 9922 (máy lẻ 137)", tel:"02367109922", url:"https://is.duytan.edu.vn/contact" },
-    { key:"khoa duoc", name:"Khoa Dược", phone:"0236 710 9922 (máy lẻ 302)", tel:"02367109922", url:"https://cmp.duytan.edu.vn/khoa-duoc-1ea/gioi-thieu-khoa-duoc-x2s" },
-    { key:"khoa kien truc", name:"Khoa Kiến trúc", phone:"0236 382 7111 (máy lẻ 203)", tel:"02363827111", url:"https://kkientruc.duytan.edu.vn/lien-he/" },
-    { key:"khoa kinh te tai chinh", name:"Khoa Kinh tế - Tài chính", phone:"0236 365 0403 (máy lẻ 129/405)", tel:"02363650403", url:"https://kkttc.duytan.edu.vn/contact" },
-    { key:"khoa tieng trung", name:"Khoa Tiếng Trung", phone:"0236 365 0403 (máy lẻ 621)", tel:"02363650403", url:"https://ktiengtrung.duytan.edu.vn/contact" },
-  ].filter((item) => normalized.includes(item.key));
-  const department = departments.length === 1 ? departments[0] : null;
+  const department = detectFallbackDepartment(question);
   // Gom các trích dẫn trùng cùng tài liệu/đường dẫn thành 1 số duy nhất khi hiển thị.
   const {
     content: displayContent,
     citations: uniqueCitations,
     byDisplayId,
   } = deduplicateMessageCitations(message.content, message.citations);
+  const contactLocale = detectFallbackContactLocale(question, displayContent, language);
+  const showFallbackContact = shouldShowFallbackContact(message, displayContent, documentOnly);
   // Tách văn bản thành các đoạn thường, số trích dẫn và URL để xử lý từng loại.
 
   return (
@@ -112,28 +107,108 @@ export function AnswerBubble({
           );
         })} />
       </div>
-      {message.status === "insufficient" && !message.diagnostic && !documentOnly && !message.citations.length && (
+      {showFallbackContact && (
         <div className="answer-text">
-          {english ? <p>For confirmation, contact DTU Academic Affairs: <a href="tel:02362243775">0236 224 3775</a>, <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>, or your academic advisor. <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">Official DTU contact directory ↗</a></p> : department ? <p>Để xác nhận, bạn có thể liên hệ <a href={department.url} target="_blank" rel="noreferrer">{department.name}</a>: <a href={`tel:${department.tel}`}>{department.phone}</a> hoặc cố vấn học tập.</p> : <>
-          <p>Nếu cần xác nhận, bạn có thể liên hệ:</p>
-          <p>
-            Ban Đào tạo: K7/25 Quang Trung, Đà Nẵng. Điện thoại:{" "}
-            <a href="tel:02362243775">0236 2 243 775</a>; email:{" "}
-            <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>
-            . Thông tin liên hệ theo{" "}
-            <a
-              href="https://duytan.edu.vn/ContactUs"
-              target="_blank"
-              rel="noreferrer"
-            >
-              danh bạ chính thức của DTU
-            </a>
-            .
-          </p>
-          <p>
-            Bạn cũng có thể liên hệ cố vấn học tập hoặc văn phòng khoa của mình.
-          </p>
-          </>}
+          {contactLocale === "en" ? (
+            <p>
+              For confirmation, contact DTU Academic Affairs:{" "}
+              <a href="tel:02362243775">0236 224 3775</a>,{" "}
+              <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>
+              , your faculty office, or your academic advisor.{" "}
+              <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">
+                Official DTU contact directory ↗
+              </a>
+            </p>
+          ) : contactLocale === "th" ? (
+            <p>
+              หากต้องการยืนยันข้อมูล กรุณาติดต่อฝ่ายวิชาการ DTU โทร{" "}
+              <a href="tel:02362243775">0236 224 3775</a>, อีเมล{" "}
+              <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>
+              , สำนักงานคณะ หรืออาจารย์ที่ปรึกษาวิชาการ{" "}
+              <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">
+                รายชื่อติดต่ออย่างเป็นทางการของ DTU ↗
+              </a>
+            </p>
+          ) : contactLocale === "ja" ? (
+            <p>
+              確認が必要な場合は、DTU教務部（電話:{" "}
+              <a href="tel:02362243775">0236 224 3775</a>、メール:{" "}
+              <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>
+              ）、所属学部事務室、または指導教員（アカデミックアドバイザー）までお問い合わせください。{" "}
+              <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">
+                DTU公式連絡先一覧 ↗
+              </a>
+            </p>
+          ) : contactLocale === "lo" ? (
+            <p>
+              ຫາກຕ້ອງການຢືນຢັນຂໍ້ມູນ, ກະລຸນາຕິດຕໍ່ພະແນກວິຊາການ DTU ໂທ{" "}
+              <a href="tel:02362243775">0236 224 3775</a>, ອີເມວ{" "}
+              <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>
+              , ຫ້ອງການຄະນະ ຫຼື ອາຈານທີ່ປຶກສາການຮຽນ.{" "}
+              <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">
+                ລາຍຊື່ຕິດຕໍ່ທາງການຂອງ DTU ↗
+              </a>
+            </p>
+          ) : contactLocale === "ko" ? (
+            <p>
+              확인이 필요하시면 DTU 교무처(전화:{" "}
+              <a href="tel:02362243775">0236 224 3775</a>, 이메일:{" "}
+              <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>
+              ), 소속 학부 사무실 또는 지도교수(학업 상담 교수)에게 문의해 주세요.{" "}
+              <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">
+                DTU 공식 연락처 안내 ↗
+              </a>
+            </p>
+          ) : contactLocale === "zh" ? (
+            <p>
+              如需进一步确认，请联系维新大学教务处（电话：{" "}
+              <a href="tel:02362243775">0236 224 3775</a>，邮箱：{" "}
+              <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>
+              ）、所属学院办公室或学业导师。{" "}
+              <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">
+                DTU 官方通讯录 ↗
+              </a>
+            </p>
+          ) : contactLocale === "hi" ? (
+            <p>
+              पुष्टि के लिए DTU शैक्षणिक कार्यालय (फ़ोन:{" "}
+              <a href="tel:02362243775">0236 224 3775</a>, ईमेल:{" "}
+              <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>
+              ), अपने संकाय कार्यालय या शैक्षणिक सलाहकार से संपर्क करें।{" "}
+              <a href="https://duytan.edu.vn/ContactUs" target="_blank" rel="noreferrer">
+                DTU आधिकारिक संपर्क निर्देशिका ↗
+              </a>
+            </p>
+          ) : department ? (
+            <p>
+              Để xác nhận, bạn có thể liên hệ{" "}
+              <a href={department.url} target="_blank" rel="noreferrer">
+                {department.name}
+              </a>
+              : <a href={`tel:${department.tel}`}>{department.phone}</a> hoặc cố vấn học tập.
+            </p>
+          ) : (
+            <>
+              <p>Nếu cần xác nhận, bạn có thể liên hệ:</p>
+              <p>
+                Ban Đào tạo: K7/25 Quang Trung, Đà Nẵng. Điện thoại:{" "}
+                <a href="tel:02362243775">0236 2 243 775</a>; email:{" "}
+                <a href="mailto:bandaotao@duytan.edu.vn">bandaotao@duytan.edu.vn</a>
+                . Thông tin liên hệ theo{" "}
+                <a
+                  href="https://duytan.edu.vn/ContactUs"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  danh bạ chính thức của DTU
+                </a>
+                .
+              </p>
+              <p>
+                Bạn cũng có thể liên hệ cố vấn học tập hoặc văn phòng khoa của mình.
+              </p>
+            </>
+          )}
         </div>
       )}
       {uniqueCitations.some((c) => c.url?.startsWith("https://")) && (
