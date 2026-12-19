@@ -124,6 +124,10 @@ export function standaloneAcademicLookup(question: string, history: Turn[]) {
   const text = normalize(question).trim();
   if (/^(?:do an )?capstone\s*[12](?:\s+la gi)?[?.! ]*$/.test(text)) return true;
   if (numberedNoticeLookup(question)) return true;
+  if (
+    /\b(?:thay|co|giang vien|ts|ths|pgs|gs)\s+[a-z]{2,}(?:\s+[a-z]{2,}){1,4}\b/.test(text) &&
+    /\b(?:day|giang day|mon|hoc phan|bo mon|khoa|chuyen mon|chuong trinh|mentor|capstone|sdt|so dien thoai|email|lien he)\b/.test(text)
+  ) return true;
   if (history.length) return false;
   if (!topics(text).some((topic) => topic !== "contact") && !/\b(?:quy che dao tao|hoan thi|thi ghep)\b/.test(text))
     return false;
