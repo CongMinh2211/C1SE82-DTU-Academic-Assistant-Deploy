@@ -6,7 +6,7 @@ import {
   tuitionQuestion,
 } from "./retrieve";
 import { extractSemesters, stripSupersededSemesters } from "./source-scope";
-import { chatOverview, previousAnswerIntent, type Turn } from "./dialogue";
+import { chatOverview, isSourceLookupTurn, previousAnswerIntent, type Turn } from "./dialogue";
 
 // Tìm các cách nói thường dùng khi sinh viên muốn hỏi tiếp thay vì bắt đầu chủ đề mới.
 const followsUp = (q: string) =>
@@ -260,7 +260,7 @@ export function vagueWithoutContext(question: string, history: Turn[]) {
   );
 }
 
-const followUpFacet = /^(?:buoc tiep theo|tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?|giai thich(?: ro| ky)? hon(?: (?:giup|cho) (?:minh|toi|em))?|(?:toi |minh |em )?chua hieu|cho(?: minh| toi| em)? vi du(?: cu the)?|dieu kien lien quan|han (?:nop|chot)(?: la)? (?:khi nao|ngay nao)|nop (?:don |ho so )?o dau(?: va .*)?|can (?:nop |mang |chuan bi )?(?:nhung )?(?:gi|giay to gi|ho so gi)|(?:neu )?(?:nop |dong )?(?:tre|muon|qua han)(?: thi sao)?|tra ket qua (?:o dau|qua dau|khi nao)|what is the deadline|explain (?:it|that|further)|where (?:do i|can i) (?:submit|apply))$/;
+const followUpFacet = /^(?:buoc tiep theo|tra cuu(?: ra)?(?: cho (?:toi|minh|em))?(?: di)?|cu the(?: hon)?|giai thich(?: (?:ro|ky|ki|chi tiet|sau|de hieu|don gian))? hon(?: (?:giup|cho) (?:minh|toi|em))?|(?:toi |minh |em )?(?:chua|khong) hieu|cho(?: minh| toi| em)? vi du(?: cu the)?|dieu kien lien quan|han (?:nop|chot)(?: la)? (?:khi nao|ngay nao)|nop (?:don |ho so )?o dau(?: va .*)?|can (?:nop |mang |chuan bi )?(?:nhung )?(?:gi|giay to gi|ho so gi)|(?:neu )?(?:nop |dong )?(?:tre|muon|qua han)(?: thi sao)?|tra ket qua (?:o dau|qua dau|khi nao)|what is the deadline|explain (?:it|that|further|more|simply|again)|where (?:do i|can i) (?:submit|apply))$/;
 
 const followUpButtons = new Map([
   ["minh can lam buoc gi tiep theo theo nguon vua dung", "buoc tiep theo"],
@@ -300,7 +300,8 @@ export function asksForPreviousExample(question: string) {
 
 export function substantiveAcademicQuestions(history: Turn[]) {
   return history.filter(turn => turn.role === "user" && !chatOverview(turn.content) &&
-    !previousAnswerIntent(turn.content) && !followUpFacet.test(followUpKey(turn.content))).map(turn => turn.content);
+    !previousAnswerIntent(turn.content) && !isSourceLookupTurn(turn.content) &&
+    !followUpFacet.test(followUpKey(turn.content))).map(turn => turn.content);
 }
 
 export function faqExplanationQuestion(question: string, history: Turn[]) {
@@ -342,7 +343,7 @@ export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
   const anchor = users.findLastIndex(text => !facet(text) &&
     !chatOverview(text) && !previousAnswerIntent(text));
   if (anchor < 0 || (!topics(users[anchor]).length && !standaloneAcademicLookup(users[anchor], [])
-      && !/\b(?:hoan thi|thi ghep|bao luu|thoi hoc|chuyen truong|chuyen nganh|rut hoc phan|ren luyen|khoa luan|do an|capstone|canh bao hoc vu|phuc khao|xem lai bai thi|xep loai hoc luc|diem hoc phan|quy doi diem|mien giam|giam hoc phi|bhyt|bao hiem y te|nvqs|nghia vu quan su|giay xac nhan|mydtu|sakai|zoom|thu vien|(?:rot|truot|no) (?:\d+ )?(?:mon|hoc phan))\b/.test(normalize(users[anchor])))) return null;
+      && !/\b(?:hoan thi|thi ghep|bao luu|thoi hoc|chuyen truong|chuyen nganh|rut hoc phan|ren luyen|khoa luan|do an|capstone|canh bao hoc vu|phuc khao|xem lai bai thi|xep loai hoc luc|diem hoc phan|quy doi diem|mien giam|giam hoc phi|bhyt|bao hiem y te|nvqs|nghia vu quan su|giay xac nhan|mydtu|sakai|zoom|thu vien|gdtc|giao duc the chat|tieng anh dau ra|chuan dau ra|muon phong|hoi truong|khao thi|(?:rot|truot|no) (?:\d+ )?(?:mon|hoc phan))\b/.test(normalize(users[anchor])))) return null;
   const qNorm = normalize(question);
   const currentCohorts = questionCohorts(question);
   const currentIntake = /\b(?:khoa tuyen sinh (?:nam )?|khoa |tuyen sinh nam )(20\d{2})\b/.exec(qNorm)?.[1];
@@ -375,6 +376,6 @@ export function rewriteAcademicFollowUp(question: string, history: Turn[]) {
     }
     return out.replace(/\s+/g, " ").trim();
   };
-  const details = users.slice(anchor + 1).filter(facet).slice(-5).map(stripSuperseded).filter(Boolean);
+  const details = users.slice(anchor + 1).filter(text => facet(text) && !previousAnswerIntent(text)).slice(-5).map(stripSuperseded).filter(Boolean);
   return [stripSuperseded(users[anchor]), ...details, question].filter(Boolean).join(" — ");
 }

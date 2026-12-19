@@ -15,6 +15,11 @@ export function hasSubstantiveCitedReply(turn: Turn): boolean {
   return turn.status === "insufficient" && !nonSubstantiveAssistantReply.test(turn.content.trim());
 }
 
+export function isSourceLookupTurn(text: string) {
+  const key = normalize(text).replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
+  return /^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo |dan |lay tu )?)?(?:(?:link )?nguon|link|trich dan|duong dan)(?: do| nay| vua roi| tren)?(?: (?:o )?trang (?:nao|may|bao nhieu)| o dau| dau| nao| nay| do| vay| a| ban| nhe| giup minh| giup em| giup toi)*$|^(?:lay tu |thong tin nay tu )?(?:nguon|tai lieu) nao(?: vay| a| ban)?$/.test(key);
+}
+
 // Source lists and failed follow-ups are not the substantive answer the user
 // wants explained. Keep the original question attached to that answer.
 export function priorSubstantiveQuestion(history: Turn[]): Turn | undefined {
@@ -23,6 +28,7 @@ export function priorSubstantiveQuestion(history: Turn[]): Turn | undefined {
     for (let j = i - 1; j >= 0; j--) {
       const turn = history[j];
       if (turn.role === "user" && !previousAnswerIntent(turn.content) && !chatOverview(turn.content) &&
+          !isSourceLookupTurn(turn.content) &&
           !/^(?:nguồn|trích dẫn|tài liệu|link)\b/iu.test(turn.content.trim())) return turn;
     }
   }
@@ -37,22 +43,63 @@ export function conversationRecall(question: string, history: Turn[]): string | 
   return previous ? `Trong cuộc hội thoại này, câu bạn vừa hỏi là: “${previous}”.` : "Trong cuộc hội thoại này bạn chưa hỏi câu nào trước đó.";
 }
 
-export function previousAnswerIntent(question: string) {
-  const key = normalize(question).replace(/[?!.;,]+/g, " ").replace(/\s+/g, " ").trim()
-    .replace(/^(?:vay |the )/, "").replace(/ (?:a|nhe|voi)$/, "");
-  if (/^(?:cho(?: minh| toi| em)? )?(?:vi du|vd)(?: minh hoa| cu the| de hieu| di)*(?: (?:cho|ve|theo) (?:cau tra loi|phan|noi dung) (?:vua roi|tren)(?: ghi ro do la vi du va khong bia quy dinh)?)?$/.test(key)) return "example";
+function normalizedIntentKey(question: string) {
+  return normalize(question)
+    .replace(/['’]/g, "")
+    .replace(/[?!.;,]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:vay |the )/, "")
+    .replace(/ (?:a|nhe|nha|voi|di)$/, "");
+}
+
+export function previousAnswerIntent(question: string): "explanation" | "example" | null {
+  const key = normalizedIntentKey(question);
+  if (
+    /^(?:(?:cho|lay)(?: minh| toi| em)?(?: xin)?(?: mot| 1)? )?(?:vi du|vd)(?: minh hoa| cu the| de hieu| di)*(?: (?:cho|ve|theo) (?:cau tra loi|phan|noi dung) (?:vua roi|tren)(?: ghi ro do la vi du va khong bia quy dinh)?)?$/.test(key) ||
+    /^(?:(?:can you |please )?(?:give|show)(?: me)? )?(?:an? )?examples?(?: (?:of|for) (?:that|it|the previous answer|your answer))?(?: please)?$/.test(key)
+  ) return "example";
   // A short reference to the previous explanation carries no new topic of its own.
+  const genericWords = new Set([
+    "giai", "thich", "explain", "dieu", "kien", "quan", "trong", "ro", "hon",
+    "ky", "ki", "lai", "them", "cu", "the", "de", "hieu", "don", "gian", "ngan", "gon",
+    "sau", "chi", "tiet", "phan", "noi", "dung", "do", "nay", "hay",
+    "va", "cho", "giup", "minh", "em", "toi", "ban", "xin", "nguon", "trich", "dan",
+    "voi", "nhe", "nha", "di", "a", "cau", "tra", "loi", "vua", "roi", "tren",
+    "it", "that", "again", "more", "further", "detail", "details", "in",
+    "simply", "simpler", "simple", "easier", "easily", "plain", "language", "terms",
+    "clearly", "thoroughly", "please", "can", "you", "previous", "answer", "reply",
+    "response", "your", "the", "so", "understand", "to", "for", "me",
+  ]);
+  const words = key.split(" ").filter(Boolean);
   const genericExplanation = /^(?:giai thich|explain)\b/.test(key)
-    && key.split(" ").length <= 14
-    && key.split(" ").every(word => new Set([
-      "giai", "thich", "explain", "dieu", "kien", "quan", "trong", "ro", "hon",
-      "ky", "ki", "lai", "them", "cu", "the", "de", "hieu", "don", "gian", "ngan", "gon",
-      "va", "cho", "giup", "minh", "em", "toi", "ban", "xin", "nguon", "trich", "dan",
-      "voi", "nhe", "nha", "di", "a", "cau", "tra", "loi", "vua", "roi", "tren", "it", "that", "again",
-    ]).has(word));
-  if (genericExplanation || reviewedIntent(question) === "explanation" ||
-      /^(?:giai thich(?: (?:ro|ky|ki|chi tiet|de hieu))? hon(?: cau tra loi vua roi)?(?: va giu dung nguon neu co)?|giai thich (?:lai|them)|cu the(?: hon)?(?: duoc khong)?|(?:toi |minh |em )?chua hieu(?: cau tra loi vua roi(?: hay giai thich de hieu hon)?)?|(?:please )?explain (?:it|that|further|again))$/.test(key)) return "explanation";
+    && words.length <= 16
+    && words.every(word => genericWords.has(word));
+  if (
+    genericExplanation ||
+    reviewedIntent(question) === "explanation" ||
+    /^(?:giai thich(?: (?:ro|ky|ki|chi tiet|sau|cu the|de hieu|don gian|ngan gon))? hon(?: cau tra loi vua roi)?(?: va giu dung nguon neu co)?|giai thich (?:lai|them)|(?:(?:noi|phan tich|trinh bay)(?: cho(?: minh| toi| em))? )?(?:ro|ky|ki|chi tiet|cu the|sau)(?: hon)?(?: duoc khong| giup(?: minh| toi| em)?)?|(?:toi |minh |em )?(?:chua|khong|ko|k) hieu(?: lam| ro| het)?(?: (?:cau tra loi|phan|noi dung|y)(?: vua roi| tren| nay| do)?)?(?: (?:hay |giup )?(?:giai thich|noi)(?: lai)?(?: cho)?(?: (?:de hieu|don gian|ngan gon|ro))?(?: hon)?)?(?: duoc khong)?|(?:noi|trinh bay)(?: lai)?(?: cho)?(?: (?:de hieu|don gian|ngan gon))?(?: hon)?(?: duoc khong)?|kho hieu(?: qua)?(?: giai thich(?: lai| de hieu hon)?)?|(?:please )?explain (?:it|that|further|more|again)|(?:i )?(?:dont|didnt|still dont|cannot|cant) understand(?: (?:that|it|this|the previous answer|your answer))?(?: please)?|(?:im confused|not clear|too complicated|make it simpler|simpler explanation|easier to understand)(?: please)?|(?:(?:please |can you )?(?:elaborate|go deeper|be more specific|give more details?)|more details?(?: please)?)(?: on (?:that|it|the previous answer))?)$/.test(key)
+  ) return "explanation";
   return null;
+}
+
+export function explanationMode(question: string): "deepen" | "simplify" | null {
+  if (previousAnswerIntent(question) !== "explanation") return null;
+  const trimmed = question.normalize("NFC").trim();
+  const key = normalizedIntentKey(question);
+  if (
+    /\b(?:chua hieu|khong hieu|ko hieu|k hieu|kho hieu|de hieu|don gian|ngan gon|dont understand|didnt understand|cannot understand|cant understand|confused|not clear|complicated|simpler|simply|easier|plain)\b/.test(key) ||
+    /(?:आसान शब्दों|더 쉽게|更简单)/.test(trimmed)
+  ) {
+    return "simplify";
+  }
+  if (
+    /\b(?:ro|ky|ki|chi tiet|cu the|sau|them|more|further|detail|details|elaborate|deeper|specific|thoroughly|clearly)\b/.test(key) ||
+    /(?:विस्तार|자세히|详细)/.test(trimmed)
+  ) {
+    return "deepen";
+  }
+  return "simplify";
 }
 
 export function chatOverview(question: string) {
@@ -60,7 +107,7 @@ export function chatOverview(question: string) {
   const refersToChat = /\b(?:doan chat|cuoc chat|cuoc hoi thoai|hoi thoai|noi dung (?:da|vua) (?:trao doi|noi)|doan tren|phan tren|cau tra loi (?:vua roi|tren)|(?:this|our|the) (?:chat|conversation)|(?:the|your) (?:above|previous) (?:answer|message|reply))\b/.test(q);
   const summary = /^(?:(?:hay|giup|ban|vui long|please) )*(?:tom tat|summari[sz]e|summary)\b/.test(q);
   const explain = /^(?:(?:hay|giup|ban|vui long|please) )*(?:giai thich|explain)\b/.test(q);
-  const compactSummary = /^(?:(?:hay|giup|ban|vui long|please) )*(?:tom tat|summari[sz]e|summary)(?: (?:lai|ngan gon|giup|cho|minh|toi|em|di|nhe|nha|a|voi|it|that|briefly)){0,5}$/.test(q);
+  const compactSummary = /^(?:(?:hay|giup|ban|vui long|please) )*(?:tom tat|summari[sz]e|summary)(?: (?:lai|ngan gon|giup|cho|minh|toi|em|di|nhe|nha|a|voi|it|that|briefly|the|this|our|chat|conversation)){0,6}$/.test(q);
   if (summary && (refersToChat || compactSummary)) return "summary";
   if (previousAnswerIntent(question)) return null;
   return explain && refersToChat ? "explanation" : null;
@@ -117,33 +164,51 @@ export function conversationSummary(question: string, history: Turn[]): { conten
   const clean = (text: string) => text.replace(/\[\d+\]/g, "").trim();
   const exchanges = new Map<string, { question: string; answer: Turn }>();
   let current: string | undefined;
-  const isSourceLookupTurn = (text: string) => {
-    const key = normalize(text).replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
-    return /^(?:(?:cho (?:em|minh|toi) )?(?:xin |xem |mo |dan |lay tu )?)?(?:(?:link )?nguon|link|trich dan|duong dan)(?: do| nay| vua roi| tren)?(?: (?:o )?trang (?:nao|may|bao nhieu)| o dau| dau| nao| nay| do| vay| a| ban| nhe| giup minh| giup em| giup toi)*$|^(?:lay tu |thong tin nay tu )?(?:nguon|tai lieu) nao(?: vay| a| ban)?$/.test(key);
-  };
+  const excludedAssistantPrefix = /^(?:Tóm tắt nội dung|Giải thích đoạn chat|Chưa có nội dung đã trả lời|Cuộc trò chuyện này chưa có các bước|Câu trả lời đó không sử dụng tài liệu|Nguồn (?:mình |tôi )?(?:đã dùng|sử dụng)|Mình đang gặp lỗi|Mình chưa kịp|Mình chưa xác minh|Mình tìm được các đoạn nguồn|Dịch vụ AI tạm thời)/i;
   for (const turn of history) {
     if (turn.role === "user") {
       current = chatOverview(turn.content) || previousAnswerIntent(turn.content) || isSourceLookupTurn(turn.content) ? undefined : turn.content;
-    } else if (current && ((!["insufficient", "error", "clarification", "processing"].includes(turn.status ?? "") || hasSubstantiveCitedReply(turn))) &&
-        !/^(?:Tóm tắt nội dung|Giải thích đoạn chat|Câu trả lời đó không sử dụng tài liệu|Nguồn (?:mình |tôi )?(?:đã dùng|sử dụng)|Mình đang gặp lỗi|Mình chưa kịp|Mình chưa xác minh|Mình tìm được các đoạn nguồn|Dịch vụ AI tạm thời)/i.test(turn.content)) {
+    } else if (current && turn.content.trim() && ((!["insufficient", "error", "clarification", "processing"].includes(turn.status ?? "") || hasSubstantiveCitedReply(turn))) &&
+        !excludedAssistantPrefix.test(turn.content.trim())) {
       const key = normalize(current).replace(/[?!.,]+/g, " ").trim();
       exchanges.delete(key);
       exchanges.set(key, { question: current, answer: turn });
       current = undefined;
     }
   }
+  if (!exchanges.size) {
+    let lastUser: Turn | undefined;
+    for (let i = 0; i < history.length; i++) {
+      const turn = history[i];
+      if (turn.role === "user") {
+        lastUser = turn;
+        continue;
+      }
+      if (
+        turn.status === "conversation" &&
+        turn.content.trim() &&
+        !excludedAssistantPrefix.test(turn.content.trim()) &&
+        (!lastUser || (!previousAnswerIntent(lastUser.content) && !chatOverview(lastUser.content) && !isSourceLookupTurn(lastUser.content)))
+      ) {
+        const label = lastUser?.content.trim() || "Nội dung đã trao đổi";
+        const key = `${normalize(label).replace(/[?!.,]+/g, " ").trim()}::${i}`;
+        exchanges.set(key, { question: label, answer: turn });
+      }
+      lastUser = undefined;
+    }
+  }
   const citations: Citation[] = [];
   if (!exchanges.size) return { content: "Chưa có nội dung đã trả lời để tóm lược trong cuộc hội thoại này.", citations };
   const exchangeList = [...exchanges.values()].slice(explain ? -1 : -5);
   const points = exchangeList.map(({ question, answer }) => {
-    const text = answer.content.split(/\n+/).map(line => line.trim()).filter(Boolean).slice(0, 6).join("\n");
+    const text = answer.content.split(/\n+/).map(line => line.trim()).filter(Boolean).join("\n");
     const limit = explain ? 900 : exchangeList.length <= 2 ? 750 : 480;
     let excerpt: string;
     if (text.length <= limit) {
       excerpt = text;
     } else {
       const extended = text.slice(0, limit + 240);
-      const sentenceEnds = [...extended.matchAll(/[.!?](?: +\[\d+\])?(?=\s|$)|\n/g)];
+      const sentenceEnds = [...extended.matchAll(/[.!?](?:\s*\[\d+\])*(?=\s|$)|\n/g)];
       const atOrAfterLimit = sentenceEnds.find(m => (m.index ?? 0) >= limit * 0.65);
       const beforeLimit = sentenceEnds.filter(m => (m.index ?? 0) <= limit).at(-1);
       const chosenEnd = atOrAfterLimit ?? beforeLimit;
@@ -266,7 +331,7 @@ export function isEnglish(question: string) {
     return false;
   return (
     !/[àáạảãâăèéẹẻẽêìíịỉĩòóọỏõôơùúụủũưỳýỵỷỹđ]/i.test(text) &&
-    /\b(what|how|when|where|is|are|tuition|graduation|please|my|help|do|thanks|hello|hi|give|explain|have|study|revise|exam|timetable|schedule|grades|scholarship|lecturer|professor|fees|payment|courses|campus)\b/i.test(
+    /\b(what|how|when|where|is|are|tuition|graduation|please|my|help|do|thanks|hello|hi|give|explain|have|study|revise|exam|timetable|schedule|grades|scholarship|lecturer|professor|fees|payment|courses|campus|understand|summarize|summarise|summary|conversation|elaborate|simpler|simply|confused|example|details?)\b/i.test(
       text,
     )
   );

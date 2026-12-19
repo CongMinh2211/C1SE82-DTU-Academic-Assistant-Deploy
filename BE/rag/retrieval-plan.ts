@@ -56,6 +56,25 @@ export async function retrieveFacets(question: string, facets: string[], search 
   }
   const batches = await Promise.allSettled(queries.map(lookup));
   if (batches.every(batch => batch.status === "rejected")) throw (batches[0] as PromiseRejectedResult).reason;
+  const hasExplicitYear = /\b20\d{2}\b/.test(question);
+  const isRescuedMydtu = (e: Evidence) =>
+    Boolean(e.scope && /\[Hướng dẫn myDTU bản cũ;|\[Hướng dẫn năm 2021;/.test(e.scope));
+  const isRescuedHistorical = (e: Evidence) =>
+    Boolean(e.scope && /\[Tài liệu đã hết hạn hiệu lực theo ngày ghi nhận;/.test(e.scope));
+  const unexpiredActiveScopeKeys = new Set<string>();
+  for (const batch of batches) {
+    if (batch.status !== "fulfilled") continue;
+    for (const e of batch.value) {
+      if (
+        e.scopeKey &&
+        !isRescuedMydtu(e) &&
+        !isRescuedHistorical(e) &&
+        usableForQuestion({ issued_on: e.issuedOn, effective_from: e.effectiveFrom, effective_until: e.effectiveUntil }, question)
+      ) {
+        unexpiredActiveScopeKeys.add(e.scopeKey);
+      }
+    }
+  }
   const cohorts = questionCohorts(question);
   const merged = new Map<string, { source: Evidence; rank: number }>();
   const perFacet: Evidence[][] = [];
@@ -63,7 +82,11 @@ export async function retrieveFacets(question: string, facets: string[], search 
     if (batch.status !== "fulfilled") continue;
     const candidates = batch.value.filter(e => {
       const sourceCohorts = questionCohorts(e.title);
-      return usableForQuestion({ issued_on: e.issuedOn, effective_from: e.effectiveFrom, effective_until: e.effectiveUntil }, question)
+      const validByDate =
+        usableForQuestion({ issued_on: e.issuedOn, effective_from: e.effectiveFrom, effective_until: e.effectiveUntil }, question) ||
+        isRescuedMydtu(e) ||
+        (!hasExplicitYear && isRescuedHistorical(e) && !(e.scopeKey && unexpiredActiveScopeKeys.has(e.scopeKey)));
+      return validByDate
         && matchesExplicitDocumentScope(question, e.title) && matchesEducationLevel(question, e.title) && matchesCapstone(question, e.title, e.text ?? "")
         && (!cohorts.length || !sourceCohorts.length || sourceCohorts.some(c => cohorts.includes(c)));
     });
@@ -116,6 +139,13 @@ export async function retrieveFacets(question: string, facets: string[], search 
     for (const list of perFacet) {
       const pick = list.find(item => !seen.has(item.chunkId) && ((docCounts.get(item.documentId) ?? 0) < topSlotCap || selected.length >= 6));
       if (pick) tryAdd(pick, true);
+    }
+  }
+  if (perFacet.length >= 2 && selected.length < maxSelected) {
+    for (const list of perFacet) {
+      if (selected.length >= maxSelected) break;
+      const distinctPick = list.find(item => !seen.has(item.chunkId) && (docCounts.get(item.documentId) ?? 0) === 0);
+      if (distinctPick) tryAdd(distinctPick, false);
     }
   }
   const ranked = [...merged.values()].sort((a, b) => b.rank - a.rank).map(r => r.source);

@@ -132,3 +132,73 @@ test("summary skips repeated questions and source links from failed follow-ups",
   assert.doesNotMatch(summary.content, /Chưa đủ nguồn|Nói lại toàn bộ/);
   assert.deepEqual(summary.citations, good.citations);
 });
+
+test("R2: summary keeps lines beyond paragraph 6 and their citations while preserving char limit and excluding previousAnswerIntent turns", () => {
+  const src1 = reviewedDtuAnswer("in bảng điểm")!.citations[0];
+  const src2 = reviewedDtuAnswer("phúc khảo bài thi")!.citations[0];
+  const multiParagraph = [
+    "Đoạn 1: Mở đầu quy trình.",
+    "Đoạn 2: Nộp hồ sơ tại Ban Đào tạo. [1]",
+    "Đoạn 3: Kiểm tra thông tin cá nhân.",
+    "Đoạn 4: Xác nhận mã học phần.",
+    "Đoạn 5: Chờ hệ thống ghi nhận.",
+    "Đoạn 6: Theo dõi trạng thái.",
+    "Đoạn 7: Nếu cần xem lại bài thi, nộp đơn tại Trung tâm Khảo thí. [2]",
+    "Đoạn 8: Hoàn tất và lưu biên nhận.",
+  ].join("\n");
+
+  const summary = conversationSummary("Tóm tắt đoạn chat trên", [
+    { role: "user", content: "Thủ tục in bảng điểm và phúc khảo?" },
+    { role: "assistant", status: "answered", content: multiParagraph, citations: [src1, { ...src2, id: "2" }] },
+    { role: "user", content: "Cho ví dụ minh họa" },
+    { role: "assistant", status: "answered", content: "Ví dụ minh họa riêng không vào tóm tắt [1].", citations: [src1] },
+  ])!;
+
+  assert.match(summary.content, /Trung tâm Khảo thí\. \[2\]/);
+  assert.match(summary.content, /Hoàn tất và lưu biên nhận\./);
+  assert.equal(summary.citations.length, 2);
+  assert.deepEqual(summary.citations.map((c) => c.url), [src1.url, src2.url]);
+  assert.doesNotMatch(summary.content, /Ví dụ minh họa riêng/);
+
+  // Long multi-paragraph answer (> 1200 chars) still respects the per-exchange char limit (~750 + sentence completion tolerance)
+  const veryLong = [
+    "Mục 1: Hướng dẫn chi tiết bước một. [1]",
+    "Mục 2: " + "Nội dung giải thích bổ sung rất dài. ".repeat(10),
+    "Mục 3: " + "Thông tin chi tiết thêm ở đoạn giữa. ".repeat(10),
+    "Mục 4: " + "Các lưu ý mở rộng tiếp theo. ".repeat(10),
+    "Mục 5: " + "Chi tiết bổ sung ở đoạn thứ năm. ".repeat(6),
+    "Mục 6: " + "Chi tiết bổ sung ở đoạn thứ sáu. ".repeat(6),
+    "Mục 7: Kết thúc tại Trung tâm Khảo thí. [2]",
+  ].join("\n");
+  const bounded = conversationSummary("Tóm tắt đoạn chat trên", [
+    { role: "user", content: "Quy trình dài?" },
+    { role: "assistant", status: "answered", content: veryLong, citations: [src1, { ...src2, id: "2" }] },
+  ])!;
+  assert.ok(bounded.content.length <= 1150, `expected bounded excerpt length, got ${bounded.content.length}`);
+});
+
+test("R2: summary falls back to non-error conversation exchanges when exchanges.size === 0 and stays safe on error-only history", () => {
+  const studyPlanHistory: Turn[] = [
+    { role: "user", content: "Lập kế hoạch ôn thi SQL 2 ngày mỗi ngày 45 phút" },
+    {
+      role: "assistant",
+      status: "conversation",
+      content: "Lịch ôn SQL gợi ý trong 2 ngày, mỗi ngày 45 phút.\n\nNgày 1 · SELECT và WHERE.\n\nNgày 2 · JOIN.",
+      citations: [],
+    },
+  ];
+  const summarized = conversationSummary("Tóm tắt đoạn chat trên", studyPlanHistory)!;
+  assert.match(summarized.content, /Tóm tắt nội dung đã trao đổi gần đây/);
+  assert.match(summarized.content, /SQL/);
+  assert.match(summarized.content, /SELECT và WHERE/);
+  assert.deepEqual(summarized.citations, []);
+
+  const insufficientOnly = conversationSummary("Tóm tắt đoạn chat trên", [
+    { role: "user", content: "Hỏi quy định chưa có" },
+    { role: "assistant", status: "insufficient", content: "Mình chưa tìm thấy nguồn phù hợp.", citations: [] },
+    { role: "user", content: "Cho ví dụ" },
+    { role: "assistant", status: "error", content: "Mình đang gặp lỗi khi chuẩn bị câu trả lời.", citations: [] },
+  ])!;
+  assert.match(insufficientOnly.content, /Chưa có nội dung/);
+  assert.deepEqual(insufficientOnly.citations, []);
+});

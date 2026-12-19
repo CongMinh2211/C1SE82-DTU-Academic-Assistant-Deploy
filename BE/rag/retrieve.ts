@@ -258,43 +258,68 @@ export function expand(question: string) {
     [/\b(?:lecturer|lecturers|professor|teacher|faculty)\b/g, "giang vien giang day khoa"],
     [/\b(?:contact|phone|address|office)\b/g, "lien he dien thoai dia chi van phong"],
     [/\b(?:residence|accommodation|off-campus)\b/g, "khai bao ngoai tru noi o"],
+    [/\b(?:ktx|ky tuc xa|noi tru|dorm|dormitory|hostel)\b/g, "ky tuc xa ktx noi tru"],
     [/\b(?:evaluation|evaluate|assessment)\b/g, "danh gia khao sat"],
-    [/\b(?:conduct|training)\b/g, "ren luyen"],
+    [/\b(?:conduct|training)\b/g, "ren luyen diem ren luyen"],
+    [/\b(?:drl|diem rl|diem ren luyen|danh gia ren luyen|cham ren luyen|xep loai ren luyen)\b/g, "diem ren luyen danh gia ren luyen"],
     [/\b(?:rules|regulations|policy)\b/g, "noi quy quy dinh quy che"],
     [/\b(?:classroom|laboratory|lab)\b/g, "lop hoc phong hoc phong may"],
+    [/\b(?:muon phong|dat phong|dang ky phong|co so vat chat|csvc|hoi truong|phong hoi thao|san bai|book(?:ing)? room|auditorium|facilities)\b/g, "muon phong co so vat chat hoi truong su dung phong"],
     [/\b(?:advisor|adviser|co van hoc tap|cvht)\b/g, "co van hoc tap cvht"],
     // Đồng nghĩa thực tế cho hướng dẫn myDTU, Sakai, Zoom và thủ tục sinh viên (tránh chèn từ chung như "sinh vien" hay "tin chi").
     [/\bmic(?:ro)?\b/g, "micro am thanh loa"],
     [/\b(?:dien thoai|smartphone|mobile|ios|android|ung dung|app)\b/g, "dien thoai di dong ung dung mobile"],
-    [/\b(?:mail truong|email truong|mail sv|mail sinh vien|dtu\.edu\.vn)\b/g, "email"],
+    [/\b(?:mail truong|email truong|mail sv|mail sinh vien|email sinh vien|email dtu|mail dtu|dtu\.edu\.vn|tai khoan email|outlook|office 365)\b/g, "email tai khoan dtu"],
+    [/\b(?:quen mat khau|quen pass|quen mk|mat mat khau|doi mat khau|cap lai mat khau|khoi phuc mat khau|reset password|forgot password|bi khoa tai khoan|khoa tai khoan)\b/g, "quen mat khau cap lai mat khau tai khoan dang nhap mydtu"],
+    [/\b(?:the sinh vien|the sv|mat the|lam lai the|cap lai the|doi the|student (?:id|card)|lost (?:id|card))\b/g, "the sinh vien cap lai lam lai mat the"],
     [/\b(?:nvqs|nghia vu quan su|hoan nghia vu)\b/g, "tam hoan nghia vu quan su giay xac nhan"],
+    [/\b(?:giay xac nhan(?: sinh vien)?|xac nhan sinh vien|xac nhan dang hoc)\b/g, "giay xac nhan sinh vien dang hoc"],
+    [/\b(?:gdqp|giao duc quoc phong)\b/g, "giao duc quoc phong an ninh gdqp"],
+    [/\b(?:gdtc|giao duc the chat)\b/g, "giao duc the chat gdtc"],
     [/\b(?:het khoa|qua khoa|tra no)\b/g, "het khoa"],
     [/\b(?:nop bai|bai tap|assignment)\b/g, "nop bai tap lam bai tap tu luan thu muc drop box dropbox assignments gui bai dinh kem tep bai lam sakai"],
-    [/\b(?:dkhp|dang ky mon)\b/g, "dang ky hoc phan"],
+    [/\b(?:dkhp|dkmh|dk\s*hp|dang k[yi] mon|dang k[yi] hoc phan|dang k[yi] tin chi|mo lop|mo hoc phan|mo dang ky|dang k[yi] bo sung)\b/g, "dang ky hoc phan mo lop bo sung"],
+    [/\btc\b/g, "tin chi"],
+    [/\b(?:rut hoc phan|rut mon|rut bot hoc phan|rut bot mon|huy hoc phan|huy mon|huy lop|bo lop|rut w|diem w|diem r|w\/?r|drop course)\b/g, "rut hoc phan huy bo dang ky diem w diem r"],
     [/\b(?:sakai|lms|e-?learning)\b/g, "sakai lms"],
-    [/\b(?:mydtu|cong thong tin)\b/g, "mydtu"],
+    [/\b(?:mydtu|my dtu|cong thong tin|tk mydtu|tai khoan mydtu)\b/g, "mydtu tai khoan"],
     [/\b(?:nghi tet|tet nguyen dan|lich nghi|nghi le|nghi he|holidays?|lunar new year|academic calendar)\b/g, "khung ke hoach hoc tap tet nguyen dan nghi le"],
     [/\b(?:xoa diem f|hoc lai|cai thien diem|diem f|rot mon|truot mon|no mon)\b/g, "hoc lai hoc cai thien cai thien diem quy dinh 3197 tinh diem lan hoc cuoi cung diem lan hoc sau cung"],
     [/\b(?:mien thi|mien khao sat|ielts|toeic|vstep|mos|ic3|chuan dau ra)\b/g, "mien khao sat chuan dau ra ngoai ngu tin hoc ke hoach tot nghiep"],
     [/\b(?:xep loai (?:bang )?tot nghiep|ha (?:mot )?(?:bac|muc) xep loai)\b/g, "quy che dao tao quy dinh 3197 thong tu 56 xep loai tot nghiep ha muc"],
-    [/\b(?:chuyen truong|chuyen nganh)\b/g, "chuyen nganh chuyen truong chuyen chuong trinh quy dinh 3197 dao tao dai hoc don de nghi don xin mau don mau 7.1 mau 7.2"],
-    [/\b(?:bao luu|tam dung hoc|nghi hoc tam thoi)\b/g, "bao luu nghi hoc tam thoi bao luu ket qua hoc tap mau don de nghi bao luu quy dinh 3197 thong tu 56"],
-    [/\b(?:thoi hoc|nghi hoc han|hoc lai sau (?:bao luu|nghi)|quay lai hoc)\b/g, "thoi hoc xet hoc lai sau thoi gian nghi bao luu mau don"],
+    [/\b(?:xet tot nghiep|xet tn|dieu kien tot nghiep|dieu kien tn|cong nhan tot nghiep|tot nghiep som)\b/g, "tot nghiep xet tot nghiep dieu kien cong nhan tot nghiep"],
+    [/\b(?:nhan bang|cap bang|lay bang|phat bang|le tot nghiep)\b/g, "nhan bang tot nghiep van bang chung chi"],
+    [/\b(?:kltn|khoa luan)\b/g, "khoa luan tot nghiep kltn"],
+    [/\b(?:datn|do an tot nghiep)\b/g, "do an tot nghiep datn"],
+    [/\b(?:tttn|thuc tap tot nghiep)\b/g, "thuc tap tot nghiep"],
+    [/\b(?:chuyen truong|chuyen nganh|doi nganh|chuyen chuong trinh|change major)\b/g, "chuyen nganh chuyen truong chuyen chuong trinh quy dinh 3197 dao tao dai hoc don de nghi don xin mau don mau 7.1 mau 7.2"],
+    [/\b(?:chuyen lop|doi lop|chuyen nhom lop|doi nhom lop|switch class|change class)\b/g, "chuyen lop doi lop hoc phan don dang ky"],
+    [/\b(?:bao luu|tam dung hoc|tam ngung hoc|nghi hoc tam thoi|leave of absence|defer)\b/g, "bao luu nghi hoc tam thoi bao luu ket qua hoc tap mau don de nghi bao luu quy dinh 3197 thong tu 56"],
+    [/\b(?:thoi hoc|nghi hoc han|xin nghi hoc|hoc lai sau (?:bao luu|nghi)|quay lai hoc|nhap hoc lai|rut ho so|drop out)\b/g, "thoi hoc xet hoc lai sau thoi gian nghi bao luu mau don"],
     [/\b(?:bang diem|phu luc van bang|giay chung nhan tot nghiep|cap ban sao)\b/g, "don xin bang diem giay chung tot nghiep phu luc van bang"],
     [/\b(?:sai diem|nham diem|sua diem|dieu chinh diem)\b/g, "don de nghi dieu chinh diem qua trinh"],
     [/\b(?:vay von|tin dung sinh vien|ngan hang chinh sach)\b/g, "huong dan vay von tin dung sinh vien giay xac nhan"],
-    [/\b(?:hbkkht|hoc bong khuyen khich|xet hoc bong)\b/g, "hoc bong khuyen khich hoc tap"],
+    [/\b(?:hbkkht|hbkk|hoc bong khuyen khich|xet hoc bong|dieu kien hoc bong|xet hb|nhan hb)\b/g, "hoc bong khuyen khich hoc tap"],
+    [/\b(?:(?:mien|giam|ho tro)(?:\s+dong)?\s+hoc phi|nghi dinh 238|nghi dinh 81|quyet dinh 1229|tuition (?:waiver|discount|reduction|exemption))\b/g, "mien giam hoc phi nghi dinh 238 quyet dinh 1229"],
+    [/\bmien giam\b/g, "mien giam ho tro"],
     [/\b(?:e-?lib|thu vien|muon sach|gia han sach|tra sach)\b/g, "huong dan muon tra gia han sach thu vien elib"],
     [/\b(?:truc tuyen|online)\b/g, "truc tuyen online"],
     [/\b(?:phuc khao|xem lai bai thi|cham lai)\b/g, "phuc khao xem xet lai bai thi kthp trung tam khao thi quyet dinh 300 quy dinh 3197 don de nghi"],
+    [/\b(?:vang thi|bo thi)\b/g, "vang thi bo thi ly do chinh dang hoan thi"],
     [/\b(?:bhyt|bao hiem y te)\b/g, "bhyt bao hiem y te thong bao dot thu bhyt"],
     [/\b(?:ngoai tru|khai bao ngoai tru|dang ky ngoai tru|tam tru)\b/g, "ngoai tru khai bao thong tin ngoai tru quy dinh cong tac sinh vien mydtu"],
     [/\b(?:song bang|hoc 2 nganh|hai chuong trinh|canh bao hoc vu|canh bao ket qua hoc tap|buoc thoi hoc|xu ly ket qua hoc tap)\b/g, "hoc cung luc hai chuong trinh canh bao ket qua hoc tap xu ly ket qua hoc tap buoc thoi hoc quy dinh 3197"],
   ];
+  const dropCourseDiacritic = /(?:^|[^\p{L}\p{N}])bỏ\s+(?:bớt\s+)?(?:môn|học\s+phần)(?![\p{L}\p{N}])/iu.test(
+    question.normalize("NFC"),
+  )
+    ? "rut hoc phan huy bo dang ky diem w diem r "
+    : "";
   return (
     text +
     " " +
     (tuitionQuestion(question) ? "hoc phi don gia tin chi " : "") +
+    dropCourseDiacritic +
     synonyms
       .filter(([re]) => re.test(text))
       .map(([, words]) => words)
@@ -622,12 +647,20 @@ export function scoreTitleMatch(question: string, title: string): number {
     "ren luyen", "nghia vu quan su", "tam hoan", "bao hiem", "nop bai",
     "hoan thi", "thi ghep", "ke hoach hoc tap", "nhan bang", "tot nghiep",
     "quy che dao tao", "quy dinh 3197", "thong tu 56",
+    "the sinh vien", "cap lai the", "diem ren luyen", "chuyen nganh", "chuyen lop",
+    "rut hoc phan", "mien giam", "ky tuc xa", "co so vat chat", "hoi truong",
+    "muon phong", "quen mat khau", "tai khoan mydtu",
   ]) {
     const matchedDirect = qNorm.includes(phrase) && tNorm.includes(phrase);
     const matchedExpanded = !matchedDirect && qExpanded.includes(phrase) && tNorm.includes(phrase);
     if (matchedDirect || matchedExpanded) {
       phraseBonus += matchedDirect ? 0.022 : 0.018;
-      if (["ngoai tru", "khao sat", "thu vien", "hoc bong", "ren luyen", "nghia vu quan su", "bao hiem", "hoan thi", "thi ghep", "ke hoach hoc tap", "quy che dao tao", "quy dinh 3197", "thong tu 56"].includes(phrase)) {
+      if ([
+        "ngoai tru", "khao sat", "thu vien", "hoc bong", "ren luyen", "nghia vu quan su",
+        "bao hiem", "hoan thi", "thi ghep", "ke hoach hoc tap", "quy che dao tao",
+        "quy dinh 3197", "thong tu 56", "the sinh vien", "diem ren luyen", "ky tuc xa",
+        "co so vat chat", "hoi truong", "quen mat khau",
+      ].includes(phrase)) {
         anchorHits++;
       }
     }
@@ -671,6 +704,7 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
     .replace(/\b20\d{2}\s*[-–/]\s*20\d{2}\b|\b20\d{2}\b/g, " ")
     .replace(/\b(?:học\s*k[ỳì]|hoc\s*k[yi]|hk|(?<!đăng\s+|dang\s+|chữ\s+|chu\s+)k[ỳìyi])\s*[-.:]?\s*(?:i{1,3}|[123])\b/giu, " ");
   const activeRows: typeof allActiveRows = [];
+  const deferredRows: typeof allActiveRows = [];
   for (const r of allActiveRows) {
     if (!r.has_chunks) {
       filteredReasons.published_without_chunks = (filteredReasons.published_without_chunks ?? 0) + 1;
@@ -680,6 +714,15 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       activeRows.push(r);
       continue;
     }
+    deferredRows.push(r);
+  }
+  const unexpiredActiveRows = activeRows.slice();
+  const hasActiveTopicMatch = () =>
+    unexpiredActiveRows.some(
+      (row) =>
+        Math.max(scoreTitleMatch(question, row.document_title), scoreTitleMatch(question, row.revision_title)) >= 0.025,
+    );
+  for (const r of deferredRows) {
     const validityState = sourceValidityAt(validity(r), todayDate);
     const titleScore = Math.max(scoreTitleMatch(question, r.document_title), scoreTitleMatch(question, r.revision_title));
     const isMydtu = isMydtuGuideTitle(r.revision_title || r.document_title, r.scope_key);
@@ -694,12 +737,18 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       }
       supersededMydtuGuide = !/\b2021\b/.test(normalize(question));
     }
-    // Khi sinh viên hỏi đích danh một tài liệu cũ đã hết hạn (và không nêu năm khác mâu thuẫn),
-    // vẫn cho phép tra cứu kèm nhãn cảnh báo lịch sử thay vì ẩn hoàn toàn nguồn đó.
-    if (!supersededMydtuGuide && !hasExplicitYear && validityState === "expired" && titleScore >= 0.04) {
-      expiredNamedIds.add(r.active_revision);
-      activeRows.push(r);
-      continue;
+    // Bảo toàn tài liệu hết hạn chưa có bản mới thay thế (khi câu hỏi không nêu năm cụ thể):
+    // - Nếu có scope_key: chỉ chặn khi có tài liệu còn hiệu lực mang cùng scope_key.
+    // - Nếu scope_key trống: chỉ giữ khi tiêu đề khớp câu hỏi (>= 0.025) và chưa có tài liệu còn hiệu lực cùng chủ đề.
+    if (!supersededMydtuGuide && !hasExplicitYear && validityState === "expired") {
+      const canRescue = r.scope_key
+        ? !unexpiredActiveRows.some((row) => row.scope_key === r.scope_key)
+        : !hasActiveTopicMatch() && titleScore >= 0.025;
+      if (canRescue) {
+        expiredNamedIds.add(r.active_revision);
+        activeRows.push(r);
+        continue;
+      }
     }
     const baseScore = Math.max(
       scoreTitleMatch(topicBaseQuestion, r.document_title),
@@ -928,11 +977,18 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
       mismatchedScopeTitles.add(c.title);
       continue;
     }
-    // Tính từ trùng trên cả tiêu đề, đề mục và nội dung đoạn để câu ngắn như "bật mic Zoom" không bị loại oan.
+    // Tính từ trùng trên cả tiêu đề, đề mục và nội dung đoạn để câu ngắn như "bật mic Zoom" không bị loại oan,
+    // đồng thời giữ lại các đoạn có độ tương đồng ngữ nghĩa cao (đặc biệt khi văn bản diễn đạt khác từ khóa câu hỏi).
     const searchable = normalizeText(`${c.title} ${c.section} ${c.search_text}`);
-    const lexicalHits = terms.filter((t) => searchable.includes(t)).length;
+    const searchableTokens = new Set(searchable.match(/[a-z0-9]+/g) ?? []);
+    const lexicalHits = terms.filter((t) => searchableTokens.has(t)).length;
     const minLexicalHits = titleBoost > 0 || terms.length <= 1 ? 1 : 2;
-    if (!namedSource && !policyIds.has(chunkId) && !exactIdSet.has(chunkId) && lexicalHits < minLexicalHits && (semanticScores.get(chunkId) || 0) < 0.81) {
+    const semanticScore = semanticScores.get(chunkId) || 0;
+    const passesLexicalOrSemantic =
+      lexicalHits >= minLexicalHits ||
+      (semanticScore >= 0.74 && lexicalHits >= 1) ||
+      semanticScore >= 0.77;
+    if (!namedSource && !policyIds.has(chunkId) && !exactIdSet.has(chunkId) && !passesLexicalOrSemantic) {
       bumpFiltered("low_lexical_overlap");
       continue;
     }
@@ -1042,12 +1098,13 @@ async function retrieveEvidence(question: string, mode: RetrievalMode): Promise<
   const distinctCandidateRevs = new Set(dedupCandidates.map(item => item.revisionId)).size;
   const chosen: Evidence[] = [];
   if (distinctCandidateRevs >= 2 && !requestedPage && !article) {
+    const revCap = distinctCandidateRevs >= 3 ? 4 : 5;
     const revCounts = new Map<string, number>();
     const chosenSet = new Set<string>();
     for (const item of dedupCandidates) {
       if (chosen.length >= 10) break;
       const count = revCounts.get(item.revisionId) ?? 0;
-      if (count >= 6) continue;
+      if (count >= revCap) continue;
       revCounts.set(item.revisionId, count + 1);
       chosenSet.add(item.chunkId);
       chosen.push(item);

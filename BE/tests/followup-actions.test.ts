@@ -1,9 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatOverview, conversationSummary, previousAnswerIntent, priorSubstantiveQuestion, type Turn } from "../rag/dialogue";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { chatOverview, conversationSummary, explanationMode, previousAnswerIntent, priorSubstantiveQuestion, type Turn } from "../rag/dialogue";
 import { extractActiveContext } from "../rag/conversation-memory";
 import { procedureContinuation, procedureQuestion } from "../rag/procedure";
-import { answerQuestion } from "../rag/answer";
+
+const tempDir = mkdtempSync(path.join(tmpdir(), "dtu-followup-actions-"));
+process.env.APP_DATA_DIR = tempDir;
+delete process.env.DATABASE_URL;
+process.env.RAG_LEXICAL_ONLY = "true";
+
+const { db } = await import("../db");
+const { answerQuestion } = await import("../rag/answer");
+const { resetProviderHealthForTests } = await import("../rag/model");
+const { normalize } = await import("../rag/parser");
+
+const connection = db();
+test.after(async () => {
+  await connection.close();
+  rmSync(tempDir, { recursive: true, force: true });
+});
 
 const UI_CHIPS = {
   summarize: "Tóm tắt đoạn chat trên",
@@ -97,5 +117,218 @@ test("Bước tiếp theo chip matches procedureContinuation and page source que
     assert.equal(replay.reason, "prior_answer_sources");
     assert.equal(replay.citations.length, 1);
     assert.match(replay.content, /Trang 27/);
+  }
+});
+
+test("R2: explanationMode distinguishes deepen vs simplify vs null", () => {
+  assert.equal(explanationMode(UI_CHIPS.explain), "deepen");
+  assert.equal(explanationMode("Giải thích kỹ hơn"), "deepen");
+  assert.equal(explanationMode("Giải thích chi tiết hơn"), "deepen");
+  assert.equal(explanationMode(UI_CHIPS.confused), "simplify");
+  assert.equal(explanationMode("Em chưa hiểu câu trả lời vừa rồi"), "simplify");
+  assert.equal(explanationMode("Giải thích dễ hiểu hơn"), "simplify");
+  assert.equal(explanationMode(UI_CHIPS.example), null);
+  assert.equal(explanationMode(UI_CHIPS.summarize), null);
+  assert.equal(explanationMode("Cách đăng ký học phần?"), null);
+});
+
+test("R2: explain, confused, and example chips after procedural turn 1 are not shadowed by isProcedure and preserve chained anchor citations", async () => {
+  await connection
+    .prepare("INSERT OR REPLACE INTO documents(id,title,topic,source_kind,scope,active_revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+    .run("proc-reg", "Hướng dẫn thao tác quy trình học vụ XYZ trên cổng sinh viên", "Học vụ", "upload", "Sinh viên DTU", "proc-reg-rev", "2026-01-01", "2026-01-01");
+  await connection
+    .prepare("INSERT OR REPLACE INTO revisions(id,document_id,version,sha256,raw_path,mime,title_snapshot,scope_snapshot,source_url,status,created_at,effective_from,effective_until) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run("proc-reg-rev", "proc-reg", 1, "sha-proc-reg", "guide.pdf", "application/pdf", "Hướng dẫn thao tác quy trình học vụ XYZ trên cổng sinh viên", "Sinh viên DTU", "https://mydtu.duytan.edu.vn/guide", "published", "2026-01-01", "2026-01-01", "2099-12-31");
+
+  const pages = [
+    { page: 1, section: "Bước 1", text: "Bước 1: Sinh viên đăng nhập cổng myDTU, mở mục Học tập -> Quy trình XYZ." },
+    { page: 2, section: "Bước 2", text: "Bước 2: Chọn lớp học phần, nhập mã xác nhận và nhấn nút Gửi yêu cầu." },
+    { page: 3, section: "Lưu ý bổ sung", text: "Lưu ý (*): Không sử dụng ứng dụng bên thứ ba giữ chỗ; xem danh sách môn tại courses.duytan.edu.vn." },
+    { page: 4, section: "Màn hình kết quả", text: "Kiểm tra danh sách các học phần đã đăng ký thành công tại mục Kết quả." },
+  ];
+  for (const p of pages) {
+    const id = `proc-reg-p${p.page}`;
+    const norm = normalize(`Hướng dẫn thao tác quy trình học vụ XYZ trên cổng sinh viên\n${p.section}\n${p.text}`);
+    await connection
+      .prepare("INSERT OR REPLACE INTO chunks(id,revision_id,document_id,page,page_end,section,text,search_text,metadata_json) VALUES(?,?,?,?,?,?,?,?,?)")
+      .run(id, "proc-reg-rev", "proc-reg", p.page, p.page, p.section, p.text, norm, "{}");
+    await connection.prepare("INSERT OR REPLACE INTO chunks_fts(id,text) VALUES(?,?)").run(id, norm);
+  }
+
+  const captured: { systemPrompt: string; body: Record<string, unknown> }[] = [];
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const messages = JSON.parse(raw).messages as { role: string; content: string | { text: string }[] }[];
+    const systemPrompt = String(messages.find((m) => m.role === "system")?.content ?? "");
+    const userMsg = messages.findLast((m) => m.role === "user");
+    const userText = typeof userMsg?.content === "string" ? userMsg.content : userMsg?.content?.[0]?.text ?? "{}";
+    let body: Record<string, unknown> = {};
+    try {
+      body = JSON.parse(userText);
+    } catch {
+      /* ignore */
+    }
+    captured.push({ systemPrompt, body });
+
+    let out: unknown;
+    if (body.ALL_EVIDENCE) {
+      const example = body.purpose === "illustrative_example";
+      out = {
+        complete: true,
+        followUpSafe: true,
+        requirements: example ? [] : [{ requirement: "Grounded follow-up explanation", addressed: true }],
+        checks: ((body.claims as unknown[]) ?? []).map((_, index) => ({ index, supported: true, reason: "Supported." })),
+      };
+    } else if (body.EVIDENCE) {
+      const ev = body.EVIDENCE as { id: string; text: string }[];
+      const qNorm = normalize(String(body.question ?? ""));
+      const target =
+        ev.find((e) => e.text.includes("courses.duytan.edu.vn")) ??
+        ev[0];
+      if (qNorm.includes("vi du")) {
+        out = {
+          status: "answered",
+          claims: [
+            {
+              text: "Ví dụ minh họa (giả định): Bạn An đăng nhập myDTU, mở mục Học tập -> Quy trình XYZ và gửi yêu cầu theo Bước 1–2.",
+              evidence: [{ sourceId: ev[0].id, passage: true }],
+            },
+          ],
+          followUp: "",
+        };
+      } else if (qNorm.includes("giai thich") || qNorm.includes("chua hieu")) {
+        out = {
+          status: "answered",
+          claims: [
+            {
+              text: target.text.includes("courses.duytan.edu.vn")
+                ? "Cụ thể hơn: Sinh viên không dùng ứng dụng bên thứ ba và xem danh sách tại https://courses.duytan.edu.vn."
+                : "Nói đơn giản là bạn vào myDTU chọn Quy trình XYZ rồi nhập mã xác nhận để gửi yêu cầu.",
+              evidence: [{ sourceId: target.id, passage: true }],
+            },
+          ],
+          followUp: "",
+        };
+      } else {
+        out = {
+          status: "answered",
+          claims: [
+            {
+              text: "Bạn đăng nhập myDTU -> Học tập -> Quy trình XYZ, nhập mã xác nhận và kiểm tra mục Kết quả.",
+              evidence: [
+                { sourceId: ev[0].id, passage: true },
+                ...(ev.find((e) => e.text.includes("Màn hình") || e.text.includes("Kết quả"))
+                  ? [{ sourceId: ev.find((e) => e.text.includes("Kết quả"))!.id, passage: true }]
+                  : []),
+              ],
+            },
+          ],
+          followUp: "",
+        };
+      }
+    } else {
+      out = {
+        mode: "lookup",
+        relation: body.history && (body.history as unknown[]).length > 0 ? "continue" : "new",
+        tool: "documents",
+        reply: "",
+        context: { topic: "quy trình XYZ", cohort: "", major: "", program: "", academicYear: "" },
+        resolvedQuestion: String(body.question ?? ""),
+        searchQueries: ["quy trình học vụ XYZ myDTU"],
+      };
+    }
+
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        id: "fu-test",
+        object: "chat.completion",
+        created: 1,
+        model: "fu-model",
+        choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(out) }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }),
+    );
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error("Missing test port");
+
+  const envKeys = [
+    "AI_PRIMARY_PROVIDER",
+    "AI_DISABLE_GATEWAY_FALLBACK",
+    "SAVEGATE_BASE_URL",
+    "SAVEGATE_API_KEY",
+    "SAVEGATE_MODEL",
+    "SAVEGATE_FAST_MODEL",
+    "SAVEGATE_FALLBACK_MODELS",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "XKIRO_API_KEY",
+    "LLM_HARD_MODEL",
+  ] as const;
+  const saved = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
+
+  process.env.AI_PRIMARY_PROVIDER = "savegate";
+  process.env.AI_DISABLE_GATEWAY_FALLBACK = "false";
+  process.env.SAVEGATE_API_KEY = "fu-key";
+  process.env.SAVEGATE_MODEL = "fu-model";
+  process.env.SAVEGATE_BASE_URL = `http://127.0.0.1:${addr.port}/v1`;
+  delete process.env.SAVEGATE_FAST_MODEL;
+  delete process.env.SAVEGATE_FALLBACK_MODELS;
+  delete process.env.OPENAI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.XKIRO_API_KEY;
+  delete process.env.LLM_HARD_MODEL;
+  resetProviderHealthForTests();
+
+  try {
+    const history: Turn[] = [];
+
+    // Turn 1: concise procedural reply citing only core steps (pages 1 & 4, NOT page 3 warnings)
+    const t1 = await answerQuestion("Quy trình học vụ XYZ làm như thế nào?", history, false, AbortSignal.timeout(15000), true);
+    assert.equal(t1.status, "answered");
+    assert.ok(t1.citations.length >= 1);
+    history.push({ role: "user", content: "Quy trình học vụ XYZ làm như thế nào?" }, { role: "assistant", ...t1 });
+
+    // Turn 2: "Giải thích rõ hơn" -> NOT shadowed by isProcedure; pulls sibling chunk (page 3) & passes URL check
+    captured.length = 0;
+    const t2 = await answerQuestion(UI_CHIPS.explain, history, false, AbortSignal.timeout(15000), true);
+    assert.equal(t2.status, "answered", `explain failed: ${JSON.stringify(t2)}`);
+    assert.ok(t2.citations.length >= 1, "explain must have citations (Có nguồn)");
+    assert.ok(t2.citations.some((c) => c.documentId === "proc-reg"));
+    const explainDraft = captured.find((c) => Boolean(c.body.EVIDENCE));
+    assert.ok(explainDraft);
+    assert.doesNotMatch(String(explainDraft.body.presentation ?? ""), /For an end-to-end procedure/i);
+    assert.match(String(explainDraft.body.presentation ?? ""), /Explain the previous answer/i);
+    const explainEvidenceTexts = (explainDraft.body.EVIDENCE as { text: string }[]).map((e) => e.text).join("\n");
+    assert.match(explainEvidenceTexts, /courses\.duytan\.edu\.vn/, "deepen explain should pull sibling warning chunk from same revision");
+    history.push({ role: "user", content: UI_CHIPS.explain }, { role: "assistant", ...t2 });
+
+    // Turn 3: Chained "Tôi chưa hiểu" -> preserves anchor citations even after Turn 2 only cited page 3
+    captured.length = 0;
+    const t3 = await answerQuestion(UI_CHIPS.confused, history, false, AbortSignal.timeout(15000), true);
+    assert.equal(t3.status, "answered", `confused failed: ${JSON.stringify(t3)}`);
+    assert.ok(t3.citations.some((c) => c.documentId === "proc-reg"), "chained follow-up must keep anchor citations");
+    const confusedDraft = captured.find((c) => Boolean(c.body.EVIDENCE));
+    assert.ok(confusedDraft);
+    assert.doesNotMatch(String(confusedDraft.body.presentation ?? ""), /For an end-to-end procedure/i);
+    history.push({ role: "user", content: UI_CHIPS.confused }, { role: "assistant", ...t3 });
+
+    // Turn 4: "Cho ví dụ cụ thể" -> succeeds with requirements: [] and anchor citations
+    const t4 = await answerQuestion(UI_CHIPS.example, history, false, AbortSignal.timeout(15000), true);
+    assert.equal(t4.status, "answered", `example failed: ${JSON.stringify(t4)}`);
+    assert.ok(t4.citations.some((c) => c.documentId === "proc-reg"));
+  } finally {
+    for (const k of envKeys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    resetProviderHealthForTests();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
